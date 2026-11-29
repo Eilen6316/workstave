@@ -9,13 +9,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"regexp"
 
 	"workstave/internal/outcome"
+	"workstave/internal/redact"
 	"workstave/internal/store"
 )
-
-var outputSecret = regexp.MustCompile(`sk-[A-Za-z0-9*_-]{6,}`)
 
 // Request is one prompt for one native session.
 type Request struct {
@@ -210,10 +208,9 @@ func ProcessMainMessage(ctx context.Context, db *store.DB, h Harness, p MainPara
 		} else {
 			completion = decoded
 			completion.ReplyID = p.ReplyID
-			if len(decoded.Changes) == 0 {
-				// Decode succeeded but the Run produced no changes. Record this so silent
-				// extraction gaps (e.g. a gateway-injected identity reply) are observable in
-				// the Mailbox rather than indistinguishable from a legitimately empty turn.
+			if len(decoded.Changes) == 0 && completion.ResultDetail == "" {
+				// Record the absence of proposals. The decoder can supply a more specific
+				// result detail using the model's input assessment.
 				completion.ResultDetail = "no_change_extracted"
 			}
 		}
@@ -260,7 +257,7 @@ func runHarness(ctx context.Context, db *store.DB, h Harness, bindingID int64, r
 			idErr = err
 		}
 	})
-	execution.Text = outputSecret.ReplaceAllString(execution.Text, "sk-<redacted>")
+	execution.Text = redact.String(execution.Text)
 	if runErr != nil || idErr != nil || execution.Outcome == "" {
 		execution.Outcome = outcome.Unknown
 	}

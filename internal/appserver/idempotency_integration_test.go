@@ -4,9 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"os"
-	"strings"
 	"testing"
 	"time"
+
+	"workstave/internal/redact"
 )
 
 // Real-harness test: starts `codex app-server` with the user's own configuration and makes
@@ -20,6 +21,27 @@ func mustCall(t *testing.T, c *Client, method string, params any) json.RawMessag
 		t.Fatalf("%s: %v", method, err)
 	}
 	return r
+}
+
+func countCompletedUserMessages(notes []Msg) (int, error) {
+	count := 0
+	for _, note := range notes {
+		if note.Method != "item/completed" {
+			continue
+		}
+		var params struct {
+			Item struct {
+				Type string `json:"type"`
+			} `json:"item"`
+		}
+		if err := json.Unmarshal(note.Params, &params); err != nil {
+			return 0, err
+		}
+		if params.Item.Type == "userMessage" {
+			count++
+		}
+	}
+	return count, nil
 }
 
 func TestRealClientUserMessageIDRetry(t *testing.T) {
@@ -72,14 +94,14 @@ func TestRealClientUserMessageIDRetry(t *testing.T) {
 	}
 
 	counts := map[string]int{}
-	userMsgs := 0
 	for _, n := range c.Notes {
 		counts[n.Method]++
-		if n.Method == "item/completed" && strings.Contains(string(n.Params), "userMessage") {
-			userMsgs++
-		}
+	}
+	userMsgs, err := countCompletedUserMessages(c.Notes)
+	if err != nil {
+		t.Fatalf("decode completed items: %v", err)
 	}
 	t.Logf("turn/started=%d turn/completed=%d userMessage items=%d", counts["turn/started"], counts["turn/completed"], userMsgs)
 	t.Logf("all notification counts: %v", counts)
-	t.Logf("stderr: %q", c.Stderr.String())
+	t.Logf("stderr: %q", redact.String(c.Stderr.String()))
 }

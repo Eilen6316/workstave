@@ -1,9 +1,29 @@
 package claudecode
 
 import (
+	"encoding/json"
 	"reflect"
 	"testing"
 )
+
+func TestAssistantToolEventsUseContentType(t *testing.T) {
+	for _, test := range []struct {
+		raw  string
+		want string
+	}{
+		{raw: `{"type":"assistant","message":{"content":[{"type":"tool_use"}]}}`, want: "tool_use"},
+		{raw: `{ "type": "assistant", "message": { "content": [{ "type": "tool_use" }] } }`, want: "tool_use"},
+		{raw: `{"type":"assistant","message":{"content":[{"type":"text","text":"tool_use"}]}}`, want: "text"},
+	} {
+		var event Event
+		if err := json.Unmarshal([]byte(test.raw), &event); err != nil {
+			t.Fatal(err)
+		}
+		if len(event.Message.Content) != 1 || event.Message.Content[0].Type != test.want {
+			t.Fatalf("decoded content=%+v, want %s", event.Message.Content, test.want)
+		}
+	}
+}
 
 func TestBuildArgsResumeUsesSavedSessionID(t *testing.T) {
 	got := buildArgs(Options{SessionID: "session-1", Resume: true, MaxBudget: "0.05", Model: "claude-haiku-4-5-20251001"})

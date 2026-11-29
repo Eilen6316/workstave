@@ -35,10 +35,16 @@ func TestRealResumeAfterKilledSideEffectTool(t *testing.T) {
 		MaxBudget:    "0.05",
 		OnProcess:    func(p int) { pid = p },
 		OnEvent: func(ev Event) {
-			if ev.Type == "assistant" && !killed && strings.Contains(string(ev.Raw), `"type":"tool_use"`) {
-				killed = true
-				if kerr := procgroup.Kill(pid); kerr != nil {
-					t.Logf("kill: %v", kerr)
+			if ev.Type != "assistant" || killed {
+				return
+			}
+			for _, content := range ev.Message.Content {
+				if content.Type == "tool_use" {
+					killed = true
+					if kerr := procgroup.Kill(pid); kerr != nil {
+						t.Logf("kill: %v", kerr)
+					}
+					return
 				}
 			}
 		},

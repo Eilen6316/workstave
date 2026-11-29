@@ -2,11 +2,52 @@ package workflow
 
 import (
 	"context"
+	"encoding/json"
+	"strings"
 	"testing"
 
 	"workstave/internal/outcome"
 	"workstave/internal/runner"
 )
+
+func TestMainReplyRedactsSupportedCredentialsBeforePersistence(t *testing.T) {
+	for _, prefix := range []string{"sk-", "ghp_", "github_pat_", "Bearer "} {
+		t.Run(prefix, func(t *testing.T) {
+			ctx := context.Background()
+			db := openWorkflowStore(t)
+			if err := db.CreateWork(ctx, "work-1", "main-1"); err != nil {
+				t.Fatal(err)
+			}
+			if err := db.CreateConversation(ctx, "conversation-a", "work-1"); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := Accept(ctx, db, "message-a", "conversation-a", "Report the result."); err != nil {
+				t.Fatal(err)
+			}
+			response, err := json.Marshal(structuredReply{
+				Reply: prefix + strings.Repeat("example", 8), InputAssessment: "other", Changes: []structuredChange{},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			harness := &fakeHarness{name: "codex", ackID: "thread-a", result: runner.Execution{Outcome: outcome.Completed, Text: string(response)}}
+			if err := ProcessPending(ctx, db, "work-1", "/work", func(string) (runner.Harness, error) { return harness, nil }); err != nil {
+				t.Fatal(err)
+			}
+			mainRun, found, err := db.MainRunForMessage(ctx, "message-a")
+			if err != nil || !found {
+				t.Fatalf("Main Run found=%t err=%v", found, err)
+			}
+			reply, err := db.MessageByID(ctx, mainRun.OutputMessageID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if strings.Contains(reply.Body, "example") || !strings.Contains(reply.Body, "<redacted>") {
+				t.Fatal("persisted reply retained a synthetic credential")
+			}
+		})
+	}
+}
 
 func TestInvalidStructuredMainResponseIsConsumedAsVisibleFailure(t *testing.T) {
 	ctx := context.Background()
@@ -67,9 +108,64 @@ func TestFailedHarnessRunKeepsItsFailureInsteadOfInvalidResponse(t *testing.T) {
 }
 
 func TestDecodeMainReplyAcceptsObservedJSONCodeFence(t *testing.T) {
-	completion, err := decodeMainReply("```json\n{\"reply\":\"Recorded.\",\"changes\":[]}\n```")
+	completion, err := decodeMainReply("```json\n{\"reply\":\"Recorded.\",\"changes\":[],\"input_assessment\":\"other\"}\n```")
 	if err != nil || completion.Reply != "Recorded." || completion.Changes == nil || len(completion.Changes) != 0 {
 		t.Fatalf("decoded fenced Main reply=%+v err=%v", completion, err)
+	}
+}
+
+func TestDecodeMainReplyRequiresKnownInputAssessment(t *testing.T) {
+	for _, response := range []string{
+		`{"reply":"Recorded.","changes":[]}`,
+		`{"reply":"Recorded.","changes":[],"input_assessment":"uncertain"}`,
+	} {
+		if _, err := decodeMainReply(response); err == nil {
+			t.Errorf("decodeMainReply(%s) succeeded without a known input assessment", response)
+		}
+	}
+}
+
+func TestMainOutputSchemaIsValidJSON(t *testing.T) {
+	if !json.Valid([]byte(mainOutputSchema)) {
+		t.Fatal("Main output schema is not valid JSON")
+	}
+}
+
+func TestConflictingMainAssessmentCannotConfirmWorkFacts(t *testing.T) {
+	for _, assessment := range []string{"question", "discussion", "other"} {
+		t.Run(assessment, func(t *testing.T) {
+			ctx := context.Background()
+			db := openWorkflowStore(t)
+			if err := db.CreateWork(ctx, "work-1", "main-1"); err != nil {
+				t.Fatal(err)
+			}
+			if err := db.CreateConversation(ctx, "conversation-a", "work-1"); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := Accept(ctx, db, "message-a", "conversation-a", "Could JWT work for authentication?"); err != nil {
+				t.Fatal(err)
+			}
+			harness := &fakeHarness{name: "codex", ackID: "thread-a", result: runner.Execution{
+				Outcome: outcome.Completed,
+				Text: `{"reply":"Recorded JWT.","input_assessment":"` + assessment + `","changes":[
+					{"kind":"requirement","key":"auth_candidate","value":"JWT","status":"candidate","basis":"discussion","evidence":"Could JWT work for authentication?","expected_revision":0},
+					{"kind":"requirement","key":"auth_method","value":"JWT","status":"confirmed","basis":"explicit_user_statement","evidence":"Could JWT work for authentication?","expected_revision":0}]}`,
+			}}
+			if err := ProcessPending(ctx, db, "work-1", "/work", func(string) (runner.Harness, error) { return harness, nil }); err == nil {
+				t.Fatal("conflicting input assessment was accepted")
+			}
+			mailbox, err := db.MailboxByMessage(ctx, "message-a")
+			if err != nil || mailbox.Result != "failed" || mailbox.ResultDetail != "input_assessment_conflict" {
+				t.Fatalf("conflict conclusion=%+v err=%v", mailbox, err)
+			}
+			if facts, err := db.WorkFacts(ctx, "work-1"); err != nil || len(facts) != 0 {
+				t.Fatalf("conflicting response applied facts=%+v err=%v", facts, err)
+			}
+			mainRun, found, err := db.MainRunForMessage(ctx, "message-a")
+			if err != nil || !found || mainRun.Outcome.String != string(outcome.Completed) || mainRun.OutputMessageID == "" {
+				t.Fatalf("conflict Run=%+v found=%v err=%v", mainRun, found, err)
+			}
+		})
 	}
 }
 
@@ -87,7 +183,7 @@ func TestConfirmedWorkChangeMustQuoteItsSourceMessage(t *testing.T) {
 	}
 	harness := &fakeHarness{name: "codex", ackID: "thread-a", result: runner.Execution{
 		Outcome: outcome.Completed,
-		Text:    `{"reply":"I recorded JWT as confirmed.","changes":[{"kind":"requirement","key":"auth_method","value":"JWT","status":"confirmed","basis":"explicit_user_statement","evidence":"We will use JWT.","expected_revision":0}]}`,
+		Text:    `{"reply":"I recorded JWT as confirmed.","changes":[{"kind":"requirement","key":"auth_method","value":"JWT","status":"confirmed","basis":"explicit_user_statement","evidence":"We will use JWT.","expected_revision":0}],"input_assessment":"explicit_requirement"}`,
 	}}
 	if err := ProcessPending(ctx, db, "work-1", "/work", func(string) (runner.Harness, error) { return harness, nil }); err == nil {
 		t.Fatal("Main confirmed a Work change without source-message evidence")
@@ -117,9 +213,9 @@ func TestNaturalLanguageProposalsUseControlledFactVersions(t *testing.T) {
 		t.Fatalf("natural input changed authority before Main proposed it: facts=%+v err=%v", facts, err)
 	}
 	harness := &fakeHarness{name: "codex", ackID: "thread-shared", responses: []runner.Execution{
-		{Outcome: outcome.Completed, Text: `{"reply":"I recorded JWT as the authentication requirement.","changes":[{"kind":"requirement","key":"auth_method","value":"JWT tokens","status":"confirmed","basis":"explicit_user_statement","evidence":"The authentication service must use JWT tokens.","expected_revision":0}]}`},
-		{Outcome: outcome.Completed, Text: `{"reply":"Cookie sessions are a discussion candidate. JWT remains the confirmed requirement.","changes":[{"kind":"requirement","key":"auth_method","value":"Cookie sessions","status":"candidate","basis":"discussion","evidence":"Could Cookie sessions work here?","expected_revision":1}]}`},
-		{Outcome: outcome.Completed, Text: `{"reply":"The authentication requirement is now Cookie sessions.","changes":[{"kind":"requirement","key":"auth_method","value":"Cookie sessions","status":"confirmed","basis":"explicit_user_statement","evidence":"Replace the JWT requirement with Cookie sessions.","expected_revision":2}]}`},
+		{Outcome: outcome.Completed, Text: `{"reply":"I recorded JWT as the authentication requirement.","changes":[{"kind":"requirement","key":"auth_method","value":"JWT tokens","status":"confirmed","basis":"explicit_user_statement","evidence":"The authentication service must use JWT tokens.","expected_revision":0}],"input_assessment":"explicit_requirement"}`},
+		{Outcome: outcome.Completed, Text: `{"reply":"Cookie sessions are a discussion candidate. JWT remains the confirmed requirement.","changes":[{"kind":"requirement","key":"auth_method","value":"Cookie sessions","status":"candidate","basis":"discussion","evidence":"Could Cookie sessions work here?","expected_revision":1}],"input_assessment":"discussion"}`},
+		{Outcome: outcome.Completed, Text: `{"reply":"The authentication requirement is now Cookie sessions.","changes":[{"kind":"requirement","key":"auth_method","value":"Cookie sessions","status":"confirmed","basis":"explicit_user_statement","evidence":"Replace the JWT requirement with Cookie sessions.","expected_revision":2}],"input_assessment":"explicit_requirement"}`},
 	}}
 	process := func() error {
 		return ProcessPending(ctx, db, "work-1", "/work", func(string) (runner.Harness, error) { return harness, nil })
@@ -188,8 +284,8 @@ func TestNormalMessagesFollowCurrentMainHarnessAfterExplicitExperiment(t *testin
 	if _, err := Accept(ctx, db, "message-c", "conversation-a", "Continue with the current Main Harness."); err != nil {
 		t.Fatal(err)
 	}
-	claude := &fakeHarness{name: "claude-code", nativeID: "native-claude", ackID: "native-claude", result: runner.Execution{Outcome: outcome.Completed, Text: `{"reply":"done","changes":[]}`}}
-	codex := &fakeHarness{name: "codex", ackID: "thread-codex", result: runner.Execution{Outcome: outcome.Completed, Text: `{"reply":"done","changes":[]}`}}
+	claude := &fakeHarness{name: "claude-code", nativeID: "native-claude", ackID: "native-claude", result: runner.Execution{Outcome: outcome.Completed, Text: `{"reply":"done","changes":[],"input_assessment":"other"}`}}
+	codex := &fakeHarness{name: "codex", ackID: "thread-codex", result: runner.Execution{Outcome: outcome.Completed, Text: `{"reply":"done","changes":[],"input_assessment":"other"}`}}
 	if err := ProcessPending(ctx, db, "work-1", "/work", func(name string) (runner.Harness, error) {
 		if name == "claude-code" {
 			return claude, nil

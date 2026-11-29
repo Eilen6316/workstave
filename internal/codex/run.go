@@ -10,10 +10,10 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
-	"regexp"
 	"strings"
 
 	"workstave/internal/procgroup"
+	"workstave/internal/redact"
 )
 
 // Event is one JSONL line from stdout. Raw is redacted before it is stored.
@@ -55,11 +55,9 @@ type Result struct {
 	Stderr      string
 }
 
-var secretPattern = regexp.MustCompile(`sk-[A-Za-z0-9*_\-]{6,}`)
-
 // Redact masks API-key-like strings. Codex echoes partial keys inside error messages.
 func Redact(b []byte) []byte {
-	return secretPattern.ReplaceAll(b, []byte("sk-<redacted>"))
+	return redact.Bytes(b)
 }
 
 func buildArgs(o Options) []string {

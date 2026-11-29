@@ -126,15 +126,7 @@ func TestRealInspectEchoProbe(t *testing.T) {
 		}
 	}
 	t.Logf("ExitCode: %d", res.ExitCode)
-	// Report only coarse match information so a response containing user or system prompt
-	// material is not copied into test logs.
-	lower := strings.ToLower(echo)
-	switch {
-	case strings.Contains(lower, "you are claude code"):
-		t.Logf("Echo probe matched the known Claude Code prefix; response bytes=%d", len(echo))
-	case strings.Contains(lower, "you are"):
-		t.Logf("Echo probe returned an unknown identity statement; response bytes=%d", len(echo))
-	default:
-		t.Logf("Echo probe had no recognizable identity prefix; response bytes=%d", len(echo))
-	}
+	// Presence and size are observable. Interpreting the content requires separate review.
+	// Keep user and system prompt material out of test logs.
+	t.Logf("Echo probe response_present=%t response_bytes=%d", echo != "", len(echo))
 }

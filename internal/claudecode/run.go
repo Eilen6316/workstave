@@ -12,17 +12,23 @@ import (
 	"strings"
 
 	"workstave/internal/procgroup"
+	"workstave/internal/redact"
 )
 
-// Event is one JSONL line from stdout. Raw keeps the original bytes for evidence.
+// Event is one JSONL line from stdout. Raw keeps redacted bytes for evidence.
 type Event struct {
-	Type         string          `json:"type"`
-	Subtype      string          `json:"subtype"`
-	IsError      bool            `json:"is_error"`
-	SessionID    string          `json:"session_id"`
-	Result       string          `json:"result"`
-	SystemPrompt string          `json:"system_prompt"`
-	Raw          json.RawMessage `json:"-"`
+	Type         string `json:"type"`
+	Subtype      string `json:"subtype"`
+	IsError      bool   `json:"is_error"`
+	SessionID    string `json:"session_id"`
+	Result       string `json:"result"`
+	SystemPrompt string `json:"system_prompt"`
+	Message      struct {
+		Content []struct {
+			Type string `json:"type"`
+		} `json:"content"`
+	} `json:"message"`
+	Raw json.RawMessage `json:"-"`
 }
 
 // Options describes one print-mode invocation.
@@ -136,7 +142,7 @@ func Run(ctx context.Context, o Options) (Result, error) {
 	sc := bufio.NewScanner(out)
 	sc.Buffer(make([]byte, 64*1024), 16*1024*1024)
 	for sc.Scan() {
-		line := append([]byte(nil), sc.Bytes()...)
+		line := redact.Bytes(append([]byte(nil), sc.Bytes()...))
 		var ev Event
 		if err := json.Unmarshal(line, &ev); err != nil {
 			parseErrs = append(parseErrs, fmt.Errorf("claudecode: line %d: %w", len(res.Events)+len(parseErrs)+1, err))
@@ -153,7 +159,7 @@ func Run(ctx context.Context, o Options) (Result, error) {
 	}
 	scanErr := sc.Err()
 	waitErr := cmd.Wait()
-	res.Stderr = stderr.String()
+	res.Stderr = redact.String(stderr.String())
 
 	var exitErr *exec.ExitError
 	switch {

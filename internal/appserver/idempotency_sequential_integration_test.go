@@ -6,6 +6,8 @@ import (
 	"os"
 	"testing"
 	"time"
+
+	"workstave/internal/redact"
 )
 
 // Real-harness test: repeats turn/start with the same clientUserMessageId after the first turn
@@ -81,5 +83,5 @@ func TestRealClientUserMessageIDAfterCompletion(t *testing.T) {
 	wait(2)
 	t.Logf("first turn id=%s second turn id=%s same=%v", id1, id2, id1 != "" && id1 == id2)
 	t.Logf("turn/completed total: %d", completed())
-	t.Logf("stderr: %q", c.Stderr.String())
+	t.Logf("stderr: %q", redact.String(c.Stderr.String()))
 }

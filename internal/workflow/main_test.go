@@ -49,7 +49,7 @@ func (h *blockingHarness) Execute(_ context.Context, request runner.Request, ack
 		close(h.started)
 		<-h.release
 	}
-	return runner.Execution{Outcome: outcome.Completed, Text: `{"reply":"processed","changes":[]}`}, nil
+	return runner.Execution{Outcome: outcome.Completed, Text: `{"reply":"processed","changes":[],"input_assessment":"other"}`}, nil
 }
 
 func (h *fakeHarness) Name() string        { return h.name }
@@ -99,8 +99,8 @@ func TestTwoConversationsShareWorkFactsAndKeepHistorySeparate(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	claude := &fakeHarness{name: "claude-code", nativeID: "native-a", ackID: "native-a", result: runner.Execution{Outcome: outcome.Completed, Text: `{"reply":"Recorded the weekly TSV requirement.","changes":[]}`}}
-	codex := &fakeHarness{name: "codex", ackID: "thread-b", result: runner.Execution{Outcome: outcome.Completed, Text: `{"reply":"The weekly report should be TSV.","changes":[]}`}}
+	claude := &fakeHarness{name: "claude-code", nativeID: "native-a", ackID: "native-a", result: runner.Execution{Outcome: outcome.Completed, Text: `{"reply":"Recorded the weekly TSV requirement.","changes":[],"input_assessment":"other"}`}}
+	codex := &fakeHarness{name: "codex", ackID: "thread-b", result: runner.Execution{Outcome: outcome.Completed, Text: `{"reply":"The weekly report should be TSV.","changes":[],"input_assessment":"other"}`}}
 	if err := ProcessPending(ctx, db, "work-1", "/work", func(name string) (runner.Harness, error) {
 		switch name {
 		case "claude-code":
@@ -176,7 +176,7 @@ func TestPausedWorkReturnsUnstartedMailboxInputToPending(t *testing.T) {
 	if err := db.SetWorkPaused(ctx, "work-1", true); err != nil {
 		t.Fatal(err)
 	}
-	harness := &fakeHarness{name: "codex", result: runner.Execution{Outcome: outcome.Completed, Text: `{"reply":"done","changes":[]}`}}
+	harness := &fakeHarness{name: "codex", result: runner.Execution{Outcome: outcome.Completed, Text: `{"reply":"done","changes":[],"input_assessment":"other"}`}}
 	err := ProcessPending(ctx, db, "work-1", "/work", func(string) (runner.Harness, error) { return harness, nil })
 	if err == nil || harness.callCount != 0 {
 		t.Fatalf("ProcessPending err=%v harness calls=%d, want pause error and no launch", err, harness.callCount)
@@ -377,8 +377,8 @@ func TestClaudeMainReceivesAppendSystemPromptCodexDoesNot(t *testing.T) {
 	if _, err := AcceptCrossHarnessExperiment(ctx, db, "msg-codex", "conv-codex", "codex", "Note something."); err != nil {
 		t.Fatal(err)
 	}
-	claude := &fakeHarness{name: "claude-code", nativeID: "nat-c", ackID: "nat-c", result: runner.Execution{Outcome: outcome.Completed, Text: `{"reply":"ok","changes":[]}`}}
-	codex := &fakeHarness{name: "codex", ackID: "thread-x", result: runner.Execution{Outcome: outcome.Completed, Text: `{"reply":"ok","changes":[]}`}}
+	claude := &fakeHarness{name: "claude-code", nativeID: "nat-c", ackID: "nat-c", result: runner.Execution{Outcome: outcome.Completed, Text: `{"reply":"ok","changes":[],"input_assessment":"other"}`}}
+	codex := &fakeHarness{name: "codex", ackID: "thread-x", result: runner.Execution{Outcome: outcome.Completed, Text: `{"reply":"ok","changes":[],"input_assessment":"other"}`}}
 	if err := ProcessPending(ctx, db, "work-1", "/work", func(name string) (runner.Harness, error) {
 		switch name {
 		case "claude-code":
@@ -403,32 +403,48 @@ func TestClaudeMainReceivesAppendSystemPromptCodexDoesNot(t *testing.T) {
 	}
 }
 
-func TestNoChangeExtractedDetailWhenChangesEmpty(t *testing.T) {
-	ctx := context.Background()
-	db := openWorkflowStore(t)
-	if err := db.CreateWork(ctx, "work-1", "main-1"); err != nil {
-		t.Fatal(err)
-	}
-	if err := db.CreateConversation(ctx, "conv-a", "work-1"); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := Accept(ctx, db, "msg-a", "conv-a", "Just a question, no fact change."); err != nil {
-		t.Fatal(err)
-	}
-	// Harness returns valid JSON with an empty changes array — decode succeeds but nothing extracted.
-	harness := &fakeHarness{name: "codex", ackID: "thread-1", result: runner.Execution{Outcome: outcome.Completed, Text: `{"reply":"No changes needed.","changes":[]}`}}
-	if err := ProcessPending(ctx, db, "work-1", "/work", func(string) (runner.Harness, error) { return harness, nil }); err != nil {
-		t.Fatal(err)
-	}
-	mailbox, err := db.MailboxByMessage(ctx, "msg-a")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if mailbox.Result != "completed" {
-		t.Fatalf("Mailbox.Result = %q, want completed", mailbox.Result)
-	}
-	if mailbox.ResultDetail != "no_change_extracted" {
-		t.Fatalf("Mailbox.ResultDetail = %q, want no_change_extracted", mailbox.ResultDetail)
+func TestEmptyChangesUsesMainInputAssessment(t *testing.T) {
+	for _, test := range []struct {
+		name       string
+		body       string
+		assessment string
+		wantDetail string
+	}{
+		{name: "English requirement omitted", body: "The authentication service must use JWT tokens.", assessment: "explicit_requirement", wantDetail: "explicit_requirement_not_extracted"},
+		{name: "Chinese requirement omitted", body: "认证服务必须使用 JWT。", assessment: "explicit_requirement", wantDetail: "explicit_requirement_not_extracted"},
+		{name: "question", body: "Could the authentication service use JWT tokens?", assessment: "question", wantDetail: "no_change_extracted"},
+		{name: "conditional discussion", body: "If the authentication service must use JWT, should we document it?", assessment: "discussion", wantDetail: "no_change_extracted"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			ctx := context.Background()
+			db := openWorkflowStore(t)
+			if err := db.CreateWork(ctx, "work-1", "main-1"); err != nil {
+				t.Fatal(err)
+			}
+			if err := db.CreateConversation(ctx, "conv-a", "work-1"); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := Accept(ctx, db, "msg-a", "conv-a", test.body); err != nil {
+				t.Fatal(err)
+			}
+			// The fake supplies each assessment with an empty changes array to exercise the
+			// Kernel's resulting Mailbox detail.
+			response := `{"reply":"No changes needed.","changes":[],"input_assessment":"` + test.assessment + `"}`
+			harness := &fakeHarness{name: "codex", ackID: "thread-1", result: runner.Execution{Outcome: outcome.Completed, Text: response}}
+			if err := ProcessPending(ctx, db, "work-1", "/work", func(string) (runner.Harness, error) { return harness, nil }); err != nil {
+				t.Fatal(err)
+			}
+			mailbox, err := db.MailboxByMessage(ctx, "msg-a")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if mailbox.Result != "completed" {
+				t.Fatalf("Mailbox.Result = %q, want completed", mailbox.Result)
+			}
+			if mailbox.ResultDetail != test.wantDetail {
+				t.Fatalf("Mailbox.ResultDetail = %q, want %q", mailbox.ResultDetail, test.wantDetail)
+			}
+		})
 	}
 }
 
@@ -452,7 +468,7 @@ func TestBusyWorkDoesNotBlockAnotherWork(t *testing.T) {
 		blockedResult <- ProcessPending(ctx, db, "work-a", "/work-a", func(string) (runner.Harness, error) { return blocked, nil })
 	}()
 	<-blocked.started
-	other := &fakeHarness{name: "codex", ackID: "thread-b", result: runner.Execution{Outcome: outcome.Completed, Text: `{"reply":"done","changes":[]}`}}
+	other := &fakeHarness{name: "codex", ackID: "thread-b", result: runner.Execution{Outcome: outcome.Completed, Text: `{"reply":"done","changes":[],"input_assessment":"other"}`}}
 	if err := ProcessPending(ctx, db, "work-b", "/work-b", func(string) (runner.Harness, error) { return other, nil }); err != nil {
 		t.Fatalf("independent Work was blocked: %v", err)
 	}

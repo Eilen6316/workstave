@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"workstave/internal/procgroup"
+	"workstave/internal/redact"
 )
 
 // Msg is one JSON-RPC line. The app-server protocol omits the jsonrpc field.
@@ -95,7 +96,7 @@ func (c *Client) Call(method string, params any) (json.RawMessage, error) {
 	}
 	for c.sc.Scan() {
 		var m Msg
-		if err := json.Unmarshal(c.sc.Bytes(), &m); err != nil {
+		if err := json.Unmarshal(redact.Bytes(c.sc.Bytes()), &m); err != nil {
 			return nil, fmt.Errorf("appserver: %s: bad line: %w", method, err)
 		}
 		switch {

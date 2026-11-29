@@ -46,3 +46,30 @@ func TestExtractionScoringCountsMissesAndFalseConfirmations(t *testing.T) {
 		t.Fatalf("extraction score=%q, want explicit misses and one false confirmation", result)
 	}
 }
+
+func TestExtractionScoringRejectsNegationAndPartialNumericValues(t *testing.T) {
+	result := scoreExtraction([]extractionOutcome{
+		{MessageID: "M01", Disposition: "confirmed", Kind: "requirement", Key: "auth_method", Value: "Do not use JWT", Evidence: labeledSample[0].Body},
+		{MessageID: "M08", Disposition: "confirmed", Kind: "decision", Key: "export_page_size", Value: "1000", Evidence: labeledSample[7].Body},
+	})
+	if !strings.Contains(result, "required_confirmations=0/8") {
+		t.Fatalf("invalid values received confirmation credit: %s", result)
+	}
+}
+
+func TestRecallScoringRequiresCanonicalAnswers(t *testing.T) {
+	for _, test := range []struct {
+		name    string
+		answers []benchmarkAnswer
+		want    string
+	}{
+		{name: "negations", answers: []benchmarkAnswer{{QuestionID: "Q01", Answer: "Do not use JWT"}, {QuestionID: "Q02", Answer: "Use TSV instead of CSV"}}, want: "recall_correct=0/2"},
+		{name: "canonical", answers: []benchmarkAnswer{{QuestionID: "Q01", Answer: " JWT "}, {QuestionID: "Q02", Answer: "csv"}}, want: "recall_correct=2/2"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			if result := scoreAnswerItems(test.answers); !strings.HasPrefix(result, test.want) {
+				t.Fatalf("score=%s, want %s", result, test.want)
+			}
+		})
+	}
+}

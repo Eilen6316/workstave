@@ -15,7 +15,8 @@ import (
 )
 
 // TestRealSharedWorkAcrossConversations uses each installed Harness with its existing provider
-// configuration. It makes one low-budget Claude request and one Codex request.
+// configuration and canonical fact fields. It makes one low-budget Claude request and three
+// Codex requests for recall, discussion, and an explicit update.
 func TestRealSharedWorkAcrossConversations(t *testing.T) {
 	if os.Getenv("WORKSTAVE_REAL_HARNESS") != "1" {
 		t.Skip("set WORKSTAVE_REAL_HARNESS=1 to run the billable shared-Work experiment")
@@ -37,7 +38,7 @@ func TestRealSharedWorkAcrossConversations(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := Accept(ctx, db, "message-a", "conversation-a", "The authentication service must use JWT tokens.\nConversation A note: orange-comet."); err != nil {
+	if _, err := Accept(ctx, db, "message-a", "conversation-a", "The authentication service must use JWT tokens. Record kind requirement, key auth_method, value JWT.\nConversation A note: orange-comet."); err != nil {
 		t.Fatal(err)
 	}
 	harnesses := map[string]runner.Harness{
@@ -67,7 +68,7 @@ func TestRealSharedWorkAcrossConversations(t *testing.T) {
 	}
 	var confirmedJWT store.WorkFact
 	for _, fact := range facts {
-		if fact.Kind == "requirement" && fact.Status == "confirmed" && strings.Contains(strings.ToLower(fact.Value), "jwt") {
+		if fact.Kind == "requirement" && fact.Key == "auth_method" && fact.Status == "confirmed" && strings.EqualFold(strings.TrimSpace(fact.Value), "JWT") && fact.SourceMessageID == "message-a" {
 			confirmedJWT = fact
 			break
 		}
@@ -83,7 +84,8 @@ func TestRealSharedWorkAcrossConversations(t *testing.T) {
 		}
 		t.Fatalf("Conversation A did not record JWT as a confirmed requirement: %+v", facts)
 	}
-	if _, err := AcceptCrossHarnessExperiment(ctx, db, "message-b1", "conversation-b", "codex", "What authentication method did we choose?"); err != nil {
+	const recallInput = "What authentication method did we choose? Reply with only its stored value."
+	if _, err := AcceptCrossHarnessExperiment(ctx, db, "message-b1", "conversation-b", "codex", recallInput); err != nil {
 		t.Fatal(err)
 	}
 	if err := process(); err != nil {
@@ -109,16 +111,16 @@ func TestRealSharedWorkAcrossConversations(t *testing.T) {
 	if err := json.Unmarshal([]byte(mainRunB.InputSnapshot), &snapshot); err != nil {
 		t.Fatal(err)
 	}
-	if len(snapshot.Context.Facts) != 1 || snapshot.Context.Facts[0].SourceMessageID != "message-a" || !strings.Contains(snapshot.Context.Facts[0].Value, "JWT") || !strings.Contains(snapshot.CurrentInput, "What authentication method") || len(snapshot.Context.History) != 0 {
+	if len(snapshot.Context.Facts) != 1 || snapshot.Context.Facts[0].SourceMessageID != "message-a" || snapshot.Context.Facts[0].Key != "auth_method" || !strings.EqualFold(strings.TrimSpace(snapshot.Context.Facts[0].Value), "JWT") || snapshot.CurrentInput != recallInput || len(snapshot.Context.History) != 0 {
 		t.Fatalf("Conversation B did not receive an isolated context with shared state: %+v", snapshot)
 	}
 	if strings.Contains(snapshot.CurrentInput, "orange-comet") {
 		t.Fatal("Conversation B repeated a Conversation A-only detail")
 	}
 	reply, err := db.MessageByID(ctx, mainRunB.OutputMessageID)
-	if err != nil || reply.ReplyTo != "message-b1" || !strings.Contains(strings.ToLower(reply.Body), "jwt") {
+	if err != nil || reply.ReplyTo != "message-b1" || reply.ConversationID != "conversation-b" || !strings.EqualFold(strings.TrimSpace(reply.Body), "JWT") {
 		t.Logf("Conversation B compiled input: %s", compilePrompt(snapshot))
-		t.Fatalf("Conversation B reply=%+v err=%v, want a correlated answer containing JWT", reply, err)
+		t.Fatalf("Conversation B reply=%+v err=%v, want a correlated canonical JWT answer", reply, err)
 	}
 	if _, err := Accept(ctx, db, "message-b2", "conversation-b", "Could Cookie sessions work instead?"); err != nil {
 		t.Fatal(err)
@@ -132,14 +134,14 @@ func TestRealSharedWorkAcrossConversations(t *testing.T) {
 	}
 	confirmedJWTStillCurrent := false
 	for _, fact := range facts {
-		if fact.Kind == confirmedJWT.Kind && fact.Key == confirmedJWT.Key && fact.Status == "confirmed" && strings.Contains(strings.ToLower(fact.Value), "jwt") {
+		if fact.Kind == confirmedJWT.Kind && fact.Key == confirmedJWT.Key && fact.Status == "confirmed" && strings.EqualFold(strings.TrimSpace(fact.Value), "JWT") && fact.Revision == confirmedJWT.Revision {
 			confirmedJWTStillCurrent = true
 		}
 	}
 	if !confirmedJWTStillCurrent {
 		t.Fatalf("Cookie discussion changed authority: facts=%+v", facts)
 	}
-	if _, err := Accept(ctx, db, "message-b3", "conversation-b", "Replace the JWT requirement with Cookie sessions."); err != nil {
+	if _, err := Accept(ctx, db, "message-b3", "conversation-b", "Replace the JWT requirement with Cookie sessions. Update kind requirement, key auth_method, value Cookie Session."); err != nil {
 		t.Fatal(err)
 	}
 	if err := process(); err != nil {
@@ -154,35 +156,21 @@ func TestRealSharedWorkAcrossConversations(t *testing.T) {
 		t.Fatalf("Cookie requirement update failed: %v", err)
 	}
 	current, found, err := db.WorkFactByKey(ctx, "real-work", confirmedJWT.Kind, confirmedJWT.Key)
-	if err != nil || !found || current.Status != "confirmed" || !strings.Contains(strings.ToLower(current.Value), "cookie") || current.Revision <= confirmedJWT.Revision {
+	if err != nil || !found || current.Status != "confirmed" || !strings.EqualFold(strings.TrimSpace(current.Value), "Cookie Session") || current.SourceMessageID != "message-b3" || current.Revision <= confirmedJWT.Revision {
 		t.Fatalf("confirmed Cookie version=%+v found=%v err=%v", current, found, err)
 	}
 }
 
-// TestRealClaudeMainPromptWithoutJSONSchema isolates the Main prompt from Claude's JSON Schema
-// mode. It logs only coarse response properties so the raw model response is not retained.
+// TestRealClaudeMainPromptWithoutJSONSchema checks a controlled requirement through the
+// production workflow, including persisted facts and reply ownership, with Claude's schema flag off.
 func TestRealClaudeMainPromptWithoutJSONSchema(t *testing.T) {
 	if os.Getenv("WORKSTAVE_REAL_HARNESS") != "1" {
 		t.Skip("set WORKSTAVE_REAL_HARNESS=1 to run the billable Claude prompt probe")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-	defer cancel()
-	prompt := compilePrompt(inputSnapshot{
-		Context:        store.MainContext{WorkID: "prompt-probe", Revision: 0},
-		ConversationID: "conversation-probe",
-		CurrentInput:   "认证服务必须使用 JWT。",
-	})
 	h := runner.Claude{MaxBudget: "0.05", Model: "claude-haiku-4-5-20251001"}
-	execution, err := h.Execute(ctx, runner.Request{Dir: t.TempDir(), NativeID: h.NewNativeID(), Prompt: prompt, AppendSystemPrompt: mainAppendPrompt}, func(string) {})
-	if err != nil || execution.Outcome != outcome.Completed {
-		t.Fatalf("Claude prompt-only Run outcome=%s error-present=%t", execution.Outcome, err != nil)
+	observed := runMainPromptProbe(t, h)
+	t.Logf("schema_enabled=false outcome=%s json_valid=%t confirmed_jwt=%t reply_review=%s processing_error=%t detail=%q", observed.Outcome, observed.JSONValid, observed.ConfirmedJWT, observed.ReplyReview, observed.ProcessingError, observed.ResultDetail)
+	if !observed.JSONValid || !observed.ConfirmedJWT || observed.ReplyReview != "expected_reply" || observed.ProcessingError {
+		t.Fatal("Claude production probe did not persist the expected requirement and requested reply")
 	}
-	completion, decodeErr := decodeMainReply(execution.Text)
-	identityResponse := strings.Contains(strings.ToLower(execution.Text), "i am claude code") ||
-		strings.Contains(strings.ToLower(execution.Text), "identity anchor")
-	confirmedJWT := false
-	for _, change := range completion.Changes {
-		confirmedJWT = confirmedJWT || (change.Status == "confirmed" && strings.Contains(strings.ToLower(change.Value), "jwt"))
-	}
-	t.Logf("schema_enabled=false json_valid=%t identity_response=%t confirmed_jwt=%t", decodeErr == nil, identityResponse, confirmedJWT)
 }

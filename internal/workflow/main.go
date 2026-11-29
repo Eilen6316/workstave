@@ -34,8 +34,9 @@ type structuredChange struct {
 }
 
 type structuredReply struct {
-	Reply   string             `json:"reply"`
-	Changes []structuredChange `json:"changes"`
+	Reply           string             `json:"reply"`
+	Changes         []structuredChange `json:"changes"`
+	InputAssessment string             `json:"input_assessment"`
 }
 
 // ConfirmedFacts parses an explicit fixture format for deterministic tests. Accept does not
@@ -120,7 +121,8 @@ func ProcessPending(ctx context.Context, db *store.DB, workID, workingDir string
 			RunID: runID, OpID: item.OpID, WorkingDir: workingDir, OutputSchema: outputSchema,
 			AppendSystemPrompt: appendSystemPrompt,
 			InputSnapshot:      string(encoded), ContextRevision: state.Revision, Prompt: prompt,
-			DecodeReply: decodeMainReply, CrossHarnessExperiment: item.CrossHarnessExperiment,
+			DecodeReply:            decodeMainReply,
+			CrossHarnessExperiment: item.CrossHarnessExperiment,
 		})
 		if err != nil {
 			mainRun, found, lookupErr := db.MainRunForMessage(ctx, item.MessageID)
@@ -157,7 +159,7 @@ func errorsReturnPending(ctx context.Context, db *store.DB, sequence int64, caus
 
 func compilePrompt(input inputSnapshot) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "Process the current user message for Work %s and return one JSON object with keys reply and changes. Each change must have kind, key, value, status, basis, evidence, and expected_revision. Use status confirmed only for a clear user requirement or decision. Use basis explicit_user_statement for that case and set evidence to an exact quote from the current user message. Questions and discussions may create candidate changes with basis discussion and an exact quote in evidence, but never replace a confirmed fact. Use basis model_inference for unverified model conclusions and keep them candidate. expected_revision is the latest revision shown for that same fact key, or 0 if none is shown. Use an empty changes array when no state change is justified. The source message is supplied by the Kernel and must not be invented.\n", input.Context.WorkID)
+	fmt.Fprintf(&b, "Process the current user message for Work %s and return one JSON object with keys reply, changes, and input_assessment. Set input_assessment to explicit_requirement when the current message states a requirement, decision, correction, or delegated choice that should update Work State, discussion for a proposal or hypothetical, question for a question, or other when none apply. Assess the source message independently of whether a change was extracted. Each change must have kind, key, value, status, basis, evidence, and expected_revision. Use status confirmed only for a clear user requirement or decision. Use basis explicit_user_statement for that case and set evidence to an exact quote from the current user message. Questions and discussions may create candidate changes with basis discussion and an exact quote in evidence, but never replace a confirmed fact. Use basis model_inference for unverified model conclusions and keep them candidate. expected_revision is the latest revision shown for that same fact key, or 0 if none is shown. Use an empty changes array when no state change is justified. The source message is supplied by the Kernel and must not be invented.\n", input.Context.WorkID)
 	fmt.Fprintf(&b, "Work revision %d. Confirmed facts:\n", input.Context.Revision)
 	hasConfirmed := false
 	for _, fact := range input.Context.Facts {
@@ -186,16 +188,14 @@ func compilePrompt(input inputSnapshot) string {
 	return b.String()
 }
 
-// mainAppendPrompt is appended to the active system prompt for Claude Code Main runs. It places
-// the task constraint after any gateway-injected content so it takes effect regardless of what
-// the upstream system prompt contains. Keep it compact: longer appended prompts reduce extraction
-// reliability on this Harness (observed in 16-sample comparison).
-const mainAppendPrompt = "For this request only: return one JSON object with keys reply and changes as instructed in the user message. Begin the reply field with the direct answer. Do not include a self-introduction, role description, or meta-commentary. Do not use tools."
+// mainAppendPrompt supplies the output constraints through Claude Code's appended system prompt.
+// Its effect on extraction quality requires real-Harness measurements with the production schema.
+const mainAppendPrompt = "For this request only: return one JSON object with keys reply, changes, and input_assessment as instructed in the user message. Begin the reply field with the direct answer. Do not include a self-introduction, role description, or meta-commentary. Do not use tools."
 
 // mainOutputSchema describes the structured Main response. A Harness that supports schema-
 // validated output returns the answer in this shape instead of free text; decodeMainReply still
 // validates it, because the Kernel does not trust the Harness to have enforced the schema.
-const mainOutputSchema = `{"type":"object","additionalProperties":false,"properties":{"reply":{"type":"string","description":"Only the direct answer to the current user message, grounded in relevant Work facts. Do not include a self-introduction, role confirmation, or meta-commentary."},"changes":{"type":"array","items":{"type":"object","additionalProperties":false,"properties":{"kind":{"type":"string"},"key":{"type":"string"},"value":{"type":"string"},"status":{"type":"string"},"basis":{"type":"string"},"evidence":{"type":"string"},"expected_revision":{"type":"integer"}},"required":["kind","key","value","status","basis","evidence","expected_revision"]}}},"required":["reply","changes"]}`
+const mainOutputSchema = `{"type":"object","additionalProperties":false,"properties":{"reply":{"type":"string","description":"Only the direct answer to the current user message, grounded in relevant Work facts. Do not include a self-introduction, role confirmation, or meta-commentary."},"changes":{"type":"array","items":{"type":"object","additionalProperties":false,"properties":{"kind":{"type":"string"},"key":{"type":"string"},"value":{"type":"string"},"status":{"type":"string"},"basis":{"type":"string"},"evidence":{"type":"string"},"expected_revision":{"type":"integer"}},"required":["kind","key","value","status","basis","evidence","expected_revision"]}},"input_assessment":{"type":"string","enum":["explicit_requirement","discussion","question","other"],"description":"Assess the current user message independently of changes extraction."}},"required":["reply","changes","input_assessment"]}`
 
 func decodeMainReply(text string) (store.MainCompletion, error) {
 	text = strings.TrimSpace(text)
@@ -212,14 +212,26 @@ func decodeMainReply(text string) (store.MainCompletion, error) {
 	if response.Changes == nil {
 		return store.MainCompletion{}, fmt.Errorf("workflow: Main response has no changes array")
 	}
+	switch response.InputAssessment {
+	case "explicit_requirement", "discussion", "question", "other":
+	default:
+		return store.MainCompletion{}, fmt.Errorf("workflow: Main response has invalid or missing input assessment %q", response.InputAssessment)
+	}
 	changes := make([]store.WorkChange, 0, len(response.Changes))
 	for _, change := range response.Changes {
+		if change.Status == "confirmed" && response.InputAssessment != "explicit_requirement" {
+			return store.MainCompletion{Reply: response.Reply, Result: "failed", ResultDetail: "input_assessment_conflict"}, nil
+		}
 		changes = append(changes, store.WorkChange{
 			Kind: change.Kind, Key: change.Key, Value: change.Value, Status: change.Status,
 			Basis: change.Basis, Evidence: change.Evidence, ExpectedRevision: change.ExpectedRevision,
 		})
 	}
-	return store.MainCompletion{Reply: response.Reply, Changes: changes, Result: "completed"}, nil
+	completion := store.MainCompletion{Reply: response.Reply, Changes: changes, Result: "completed"}
+	if response.InputAssessment == "explicit_requirement" && len(changes) == 0 {
+		completion.ResultDetail = "explicit_requirement_not_extracted"
+	}
+	return completion, nil
 }
 
 func newID(prefix string) (string, error) {
