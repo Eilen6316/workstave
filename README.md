@@ -15,7 +15,7 @@ Workstave is an early-stage, local-first persistent work runtime written in Go. 
 
 ### Important notes
 
-- **A run without a terminal event is recorded as `unknown`**, never as success or failure. Exit codes are not trusted.
+- **An execution whose end becomes unobservable is recorded as `unknown`.** Terminal events determine success and failure.
 - Workstave uses **your own harness configuration** (provider, endpoint, keys). It does not override it. Never commit API keys or tokens.
 - Tests that talk to a real harness are **opt-in and billable**: they only run with `WORKSTAVE_REAL_HARNESS=1`.
 - Verification so far: local tests run on Windows (amd64); GitHub Actions runs build, vet and race tests on Ubuntu, macOS and Windows. Other architectures are cross-compile checked only.
@@ -41,6 +41,10 @@ workstave ask -wait -conversation requirements -message request-1 -prompt "Revie
 ```
 
 Ctrl+C ends client waiting with exit code 130. The Daemon owns the accepted execution. Repeat the same message ID and prompt to retrieve its existing result or continue waiting.
+
+### Recover recorded processes
+
+`workstave recover -db PATH` checks each unfinished Run's recorded PID and OS start identity. A matching live process keeps its Run unfinished and blocks conflicting dispatch. Missing identities, exited processes and mismatches produce `unknown`. Inspection errors are reported. The current stdio adapters report reattach as unsupported. A process observed alive at startup may subsequently exit, and another explicit recovery can inspect it again.
 
 ### Build and test
 
@@ -70,7 +74,7 @@ Workstave 是一个使用 Go 编写、处于早期阶段的本地优先持久化
 
 ### 重要说明
 
-- **没有终态事件的运行一律记为 `unknown`**，不会记成成功或失败，也不信任退出码。
+- **执行结束时若未观察到终态，记录为 `unknown`。** 成功与失败依据终态事件。
 - Workstave 使用**你自己的 Harness 配置**（provider、endpoint、密钥），不会覆盖它。请不要提交 API Key 或令牌。
 - 会连接真实 Harness 的测试**需要主动开启且会产生费用**：只有设置 `WORKSTAVE_REAL_HARNESS=1` 才会运行。
 - 目前的验证情况：本机在 Windows（amd64）运行测试；GitHub Actions 在 Ubuntu、macOS 和 Windows 上运行 build、vet 与 race 测试。其他架构只做了交叉编译检查。
@@ -96,6 +100,10 @@ workstave ask -wait -conversation requirements -message request-1 -prompt "检�
 ```
 
 Ctrl+C 以退出码 130 结束客户端等待，已受理执行由 Daemon 持有。使用相同消息 ID 和原提示再次执行，可取得已有结果或继续等待。
+
+### 恢复已记录的进程
+
+`workstave recover -db PATH` 核对未完成 Run 保存的 PID 与操作系统启动身份。匹配的存活进程保留未完成 Run，并阻止冲突派发。缺失身份、进程退出或身份不匹配时记为 `unknown`，查询失败会报告原因。当前 stdio adapter 的重连能力为 Unsupported。启动时观察到的进程之后仍可能退出，可再次执行恢复进行检查。
 
 ### 构建与测试
 

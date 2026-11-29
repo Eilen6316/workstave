@@ -412,8 +412,12 @@ func TestEmptyChangesUsesMainInputAssessment(t *testing.T) {
 	}{
 		{name: "English requirement omitted", body: "The authentication service must use JWT tokens.", assessment: "explicit_requirement", wantDetail: "explicit_requirement_not_extracted"},
 		{name: "Chinese requirement omitted", body: "认证服务必须使用 JWT。", assessment: "explicit_requirement", wantDetail: "explicit_requirement_not_extracted"},
+		{name: "decision without modal keywords", body: "我们决定采用 JWT。", assessment: "explicit_requirement", wantDetail: "explicit_requirement_not_extracted"},
+		{name: "correction without modal keywords", body: "Correction: use Cookie sessions for authentication.", assessment: "explicit_requirement", wantDetail: "explicit_requirement_not_extracted"},
 		{name: "question", body: "Could the authentication service use JWT tokens?", assessment: "question", wantDetail: "no_change_extracted"},
+		{name: "quoted requirement question", body: `What does "authentication must use JWT" mean?`, assessment: "question", wantDetail: "no_change_extracted"},
 		{name: "conditional discussion", body: "If the authentication service must use JWT, should we document it?", assessment: "discussion", wantDetail: "no_change_extracted"},
+		{name: "fixture text assessed as discussion", body: "Confirmed requirement auth_method: JWT", assessment: "discussion", wantDetail: "no_change_extracted"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			ctx := context.Background()
@@ -443,6 +447,30 @@ func TestEmptyChangesUsesMainInputAssessment(t *testing.T) {
 			}
 			if mailbox.ResultDetail != test.wantDetail {
 				t.Fatalf("Mailbox.ResultDetail = %q, want %q", mailbox.ResultDetail, test.wantDetail)
+			}
+			if facts, err := db.WorkFacts(ctx, "work-1"); err != nil || len(facts) != 0 {
+				t.Fatalf("empty changes applied Work facts=%+v err=%v", facts, err)
+			}
+			history, err := db.ConversationMessages(ctx, "conv-a")
+			if err != nil || len(history) != 2 {
+				t.Fatalf("completed input history=%+v err=%v", history, err)
+			}
+			for _, message := range history {
+				if message.MailboxResult != "completed" || message.MailboxResultDetail != test.wantDetail {
+					t.Fatalf("history lost the processing conclusion: %+v", message)
+				}
+			}
+			next, err := Accept(ctx, db, "msg-next", "conv-a", "Continue.")
+			if err != nil {
+				t.Fatal(err)
+			}
+			state, err := db.MainContext(ctx, "work-1", "conv-a", next.Sequence)
+			if err != nil {
+				t.Fatal(err)
+			}
+			prompt := compilePrompt(inputSnapshot{Context: state, ConversationID: "conv-a", CurrentInput: next.Body})
+			if !strings.Contains(prompt, "Kernel processing result completed, detail "+test.wantDetail) {
+				t.Fatal("next Main input lost the prior extraction assessment")
 			}
 		})
 	}
