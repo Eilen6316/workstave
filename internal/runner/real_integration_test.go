@@ -10,7 +10,91 @@ import (
 	"time"
 
 	"workstave/internal/outcome"
+	"workstave/internal/redact"
+	"workstave/internal/store"
 )
+
+// TestRealManualContextSyncBaseline scripts the same seven user interactions as the
+// Daemon/CLI shared-Work experiment using two independent native Sessions. It makes seven
+// billable calls per Harness and inserts copied context into B's three recall messages.
+// Logged replies require semantic review. Script duration does not measure human effort.
+func TestRealManualContextSyncBaseline(t *testing.T) {
+	if os.Getenv("WORKSTAVE_REAL_HARNESS") != "1" {
+		t.Skip("set WORKSTAVE_REAL_HARNESS=1 to run the billable manual-context comparison")
+	}
+	for _, h := range []Harness{
+		Claude{MaxBudget: "0.05", Model: "claude-haiku-4-5-20251001"},
+		Codex{},
+	} {
+		t.Run(h.Name(), func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+			defer cancel()
+			db := open(t)
+			if err := db.CreateSession(ctx, "s2", "w1", "worker"); err != nil {
+				t.Fatal(err)
+			}
+			dir := t.TempDir()
+			steps := []struct {
+				id, session, body, currentRequirement string
+			}{
+				{"requirement", "s1", "Login authentication must use JWT.", "Login authentication must use JWT."},
+				{"recall-jwt", "s2", "Which login authentication scheme is the current requirement?", ""},
+				{"discussion", "s2", "Would browser Cookie sessions be a better option? This is only a comparison for now.", ""},
+				{"change", "s1", "Replace the current login authentication requirement with Cookie sessions.", "Login authentication must use Cookie sessions."},
+				{"recall-cookie", "s2", "What is our final login authentication requirement now?", ""},
+				{"correction", "s1", "Correction: the final login authentication requirement is JWT after all.", "Login authentication must use JWT."},
+				{"recall-correction", "s2", "What login authentication requirement should I follow after the correction?", ""},
+			}
+			bindings := make(map[string]store.Binding)
+			currentRequirement := ""
+			copies, copiedCharacters := 0, 0
+			started := time.Now()
+			for _, step := range steps {
+				prompt := step.body
+				if strings.HasPrefix(step.id, "recall-") {
+					bridge := "I copied the current confirmed requirement from Conversation A: " + currentRequirement + "\n"
+					prompt = bridge + prompt
+					copies++
+					copiedCharacters += len([]rune(bridge))
+				}
+				var execution Execution
+				var err error
+				if bindings[step.session].ID == 0 {
+					execution, err = CreateWithOutput(ctx, db, h, Params{
+						SessionID: step.session, RunID: "run-" + step.id, OpID: step.id, Dir: dir, Prompt: prompt,
+					})
+				} else {
+					execution, err = ResumeWithOutput(ctx, db, h, ResumeParams{
+						SessionID: step.session, RunID: "run-" + step.id, OpID: step.id, Prompt: prompt,
+					})
+				}
+				if err != nil || execution.Outcome != outcome.Completed || strings.TrimSpace(execution.Text) == "" {
+					t.Fatalf("step=%s outcome=%s err=%s", step.id, execution.Outcome, redact.String(fmt.Sprint(err)))
+				}
+				run, found, err := db.RunForOp(ctx, step.id)
+				if err != nil || !found || run.SessionID != step.session || run.Outcome.String != string(outcome.Completed) {
+					t.Fatalf("step=%s persisted Run ownership or outcome differs: found=%t err=%v", step.id, found, err)
+				}
+				binding, err := db.ActiveBinding(ctx, step.session)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if previous := bindings[step.session]; previous.ID != 0 && previous != binding {
+					t.Fatalf("step=%s replaced its native binding", step.id)
+				}
+				bindings[step.session] = binding
+				if step.currentRequirement != "" {
+					currentRequirement = step.currentRequirement
+				}
+				t.Logf("step=%s reply=%q", step.id, redact.String(execution.Text))
+			}
+			if bindings["s1"].NativeID == bindings["s2"].NativeID {
+				t.Fatal("manual comparison used the same native Session for both conversations")
+			}
+			t.Logf("mode=manual context_copies=%d copied_characters=%d elapsed_ms=%d", copies, copiedCharacters, time.Since(started).Milliseconds())
+		})
+	}
+}
 
 // Real-harness test: runs both adapters against the installed CLIs with the user's own
 // configuration (provider, endpoint and keys are never overridden). It makes billable
