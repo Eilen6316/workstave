@@ -150,3 +150,23 @@ func TestMainPromptProbeRequiresPersistedExpectedFact(t *testing.T) {
 		})
 	}
 }
+
+func TestMainCreationUsesSnapshotDespiteModelRevision(t *testing.T) {
+	// The two observed Claude failures both proposed version 1 for a fact absent from
+	// their version-0 inputs. Replay that output shape through the normal workflow.
+	response := `{"reply":"已记录 JWT。","input_assessment":"explicit_requirement","changes":[{"kind":"requirement","key":"auth_method","value":"JWT","status":"confirmed","basis":"explicit_user_statement","evidence":"认证服务必须使用 JWT。","expected_revision":1}]}`
+	h := &fakeHarness{name: "codex", ackID: "probe-thread", result: runner.Execution{Outcome: outcome.Completed, Text: response}}
+	observed := runMainPromptProbe(t, h)
+	if !observed.ConfirmedJWT || observed.ProcessingError {
+		t.Fatalf("confirmed_jwt=%t processing_error=%t detail=%q", observed.ConfirmedJWT, observed.ProcessingError, observed.ResultDetail)
+	}
+}
+
+func TestOperationKindIsVisibleMainFailure(t *testing.T) {
+	response := `{"reply":"已记录 JWT。","input_assessment":"explicit_requirement","changes":[{"kind":"add","key":"auth_method","value":"JWT","status":"confirmed","basis":"explicit_user_statement","evidence":"认证服务必须使用 JWT。"}]}`
+	h := &fakeHarness{name: "codex", ackID: "probe-thread", result: runner.Execution{Outcome: outcome.Completed, Text: response}}
+	observed := runMainPromptProbe(t, h)
+	if observed.ConfirmedJWT || !observed.ProcessingError || observed.ResultDetail != "invalid_work_change" {
+		t.Fatalf("unsupported kind observation=%+v", observed)
+	}
+}

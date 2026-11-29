@@ -246,7 +246,7 @@ func cmdHistory(args []string) int {
 		if message.Role == "user" {
 			fmt.Printf("[%s %s %s] %s\n", message.MailboxState, message.MailboxResult, message.MailboxResultDetail, message.Body)
 		} else {
-			fmt.Printf("[%s] %s\n", message.Role, message.Body)
+			fmt.Printf("[%s %s %s] %s\n", message.Role, message.MailboxResult, message.MailboxResultDetail, message.Body)
 		}
 	}
 	return 0

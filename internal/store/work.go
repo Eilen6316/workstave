@@ -46,9 +46,11 @@ type WorkFact struct {
 
 // ContextMessage is a prior message from the current Conversation only.
 type ContextMessage struct {
-	ID   string
-	Role string
-	Body string
+	ID                  string
+	Role                string
+	Body                string
+	MailboxResult       string
+	MailboxResultDetail string
 }
 
 // MainContext is a consistent authority snapshot used to compile one Main input.
@@ -156,7 +158,7 @@ func (d *DB) MainContext(ctx context.Context, workID, conversationID string, bef
 		return MainContext{}, fmt.Errorf("store: read Work facts: %w", err)
 	}
 	if beforeSequence > 0 {
-		rows, err = tx.QueryContext(ctx, `SELECT m.id, m.role, m.body
+		rows, err = tx.QueryContext(ctx, `SELECT m.id, m.role, m.body, COALESCE(b.result,''), COALESCE(b.result_detail,'')
 			FROM messages m JOIN mailbox b ON b.message_id = CASE WHEN m.role = 'user' THEN m.id ELSE m.reply_to END
 			WHERE m.conversation_id = ? AND b.sequence < ?
 			ORDER BY b.sequence DESC, CASE m.role WHEN 'assistant' THEN 1 ELSE 0 END DESC LIMIT 12`, conversationID, beforeSequence)
@@ -166,7 +168,7 @@ func (d *DB) MainContext(ctx context.Context, workID, conversationID string, bef
 		var reverse []ContextMessage
 		for rows.Next() {
 			var m ContextMessage
-			if err := rows.Scan(&m.ID, &m.Role, &m.Body); err != nil {
+			if err := rows.Scan(&m.ID, &m.Role, &m.Body, &m.MailboxResult, &m.MailboxResultDetail); err != nil {
 				_ = rows.Close()
 				return MainContext{}, fmt.Errorf("store: scan Conversation history: %w", err)
 			}
@@ -281,7 +283,7 @@ func (d *DB) ConversationMessages(ctx context.Context, conversationID string) ([
 	return messages, nil
 }
 
-// Message is a persisted Conversation message. MailboxState is empty for assistant messages.
+// Message is a persisted Conversation message with its source input's Mailbox conclusion.
 type Message struct {
 	ID                  string
 	WorkID              string

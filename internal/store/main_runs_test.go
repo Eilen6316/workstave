@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
 
 	"workstave/internal/outcome"
@@ -39,11 +40,17 @@ func prepareVersionedMainRun(t *testing.T) (*DB, MailboxItem, MainContext) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	snapshot, err := json.Marshal(struct {
+		Context MainContext `json:"context"`
+	}{state})
+	if err != nil {
+		t.Fatal(err)
+	}
 	if _, err := db.BeginMainRun(ctx, MainRunStart{
 		RunID: "run-second", OpID: second.OpID, WorkID: "w1", MainSessionID: "main-w1",
 		ConversationID: "conv-a", MailboxSequence: second.Sequence, SourceMessageID: second.MessageID,
 		Harness: "codex", WorkingDir: "/work", NativeID: "thread-main", IntentHash: "intent-second",
-		InputSnapshot: `{"revision":1}`, ContextRevision: state.Revision,
+		InputSnapshot: string(snapshot), ContextRevision: state.Revision,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -51,6 +58,73 @@ func prepareVersionedMainRun(t *testing.T) (*DB, MailboxItem, MainContext) {
 		t.Fatal(err)
 	}
 	return db, second, state
+}
+
+func TestMainProposalUsesPersistedFactVersion(t *testing.T) {
+	for _, test := range []struct {
+		name          string
+		modelRevision int64
+		relatedUpdate bool
+		wantResult    string
+	}{
+		{name: "missing model version", wantResult: "completed"},
+		{name: "invented model version", modelRevision: 99, wantResult: "completed"},
+		{name: "model claims current version after related update", modelRevision: 2, relatedUpdate: true, wantResult: "failed"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			ctx := context.Background()
+			db, input, _ := prepareVersionedMainRun(t)
+			if test.relatedUpdate {
+				if err := db.ApplyUserWorkChanges(ctx, "w1", "msg-control", []WorkChange{{
+					Kind: "requirement", Key: "auth_method", Value: "Passkeys", Status: "confirmed",
+					Basis: "explicit_user_statement", Evidence: "Use Passkeys", ExpectedRevision: 1,
+				}}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := db.CompleteMainRun(ctx, "run-second", MainCompletion{
+				ReplyID: "reply-second", Reply: "Cookie sessions are a candidate.", Result: "completed",
+				Changes: []WorkChange{{Kind: "requirement", Key: "auth_method", Value: "Cookie sessions", Status: "candidate",
+					Basis: "discussion", Evidence: "Should authentication switch to Cookie sessions?", ExpectedRevision: test.modelRevision}},
+			}, outcome.Completed); err != nil {
+				t.Fatal(err)
+			}
+			mailbox, err := db.MailboxByMessage(ctx, input.MessageID)
+			if err != nil || mailbox.Result != test.wantResult {
+				t.Fatalf("Mailbox=%+v err=%v, want result %s", mailbox, err, test.wantResult)
+			}
+			if test.relatedUpdate && mailbox.ResultDetail != "stale_work_state" {
+				t.Fatalf("related update detail=%q, want stale_work_state", mailbox.ResultDetail)
+			}
+		})
+	}
+}
+
+func TestMainChangeRequiresRecordedInputContext(t *testing.T) {
+	for _, snapshot := range []string{`{`, `{}`, `{"context":{"WorkID":"another-work","Revision":1}}`} {
+		t.Run(snapshot, func(t *testing.T) {
+			ctx := context.Background()
+			db, input, _ := prepareVersionedMainRun(t)
+			if err := exec(t, db, `UPDATE main_runs SET input_snapshot = ? WHERE run_id = 'run-second'`, snapshot); err != nil {
+				t.Fatal(err)
+			}
+			if err := db.CompleteMainRun(ctx, "run-second", MainCompletion{
+				ReplyID: "reply-second", Reply: "Cookie sessions are a candidate.", Result: "completed",
+				Changes: []WorkChange{{Kind: "requirement", Key: "auth_method", Value: "Cookie sessions", Status: "candidate",
+					Basis: "discussion", Evidence: "Should authentication switch to Cookie sessions?", ExpectedRevision: 1}},
+			}, outcome.Completed); err != nil {
+				t.Fatal(err)
+			}
+			mailbox, err := db.MailboxByMessage(ctx, input.MessageID)
+			if err != nil || mailbox.Result != "failed" || mailbox.ResultDetail != "invalid_main_input_snapshot" {
+				t.Fatalf("invalid snapshot Mailbox=%+v err=%v", mailbox, err)
+			}
+			current, found, err := db.WorkFactByKey(ctx, "w1", "requirement", "auth_method")
+			if err != nil || !found || current.Value != "JWT" || current.Revision != 1 {
+				t.Fatalf("invalid snapshot changed authority: fact=%+v found=%t err=%v", current, found, err)
+			}
+		})
+	}
 }
 
 func TestRelatedVersionChangeRejectsStaleMainProposal(t *testing.T) {

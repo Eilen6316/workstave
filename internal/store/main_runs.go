@@ -3,8 +3,10 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"workstave/internal/outcome"
@@ -146,10 +148,10 @@ func (d *DB) CompleteMainRun(ctx context.Context, runID string, completion MainC
 		return fmt.Errorf("store: begin Main Run completion %q: %w", runID, err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	var workID, conversationID, sourceMessageID string
-	var sequence, controllerEpoch int64
-	err = tx.QueryRowContext(ctx, `SELECT work_id, conversation_id, mailbox_sequence, source_message_id, controller_epoch
-		FROM main_runs WHERE run_id = ?`, runID).Scan(&workID, &conversationID, &sequence, &sourceMessageID, &controllerEpoch)
+	var workID, conversationID, sourceMessageID, inputSnapshot string
+	var sequence, controllerEpoch, contextRevision int64
+	err = tx.QueryRowContext(ctx, `SELECT work_id, conversation_id, mailbox_sequence, source_message_id, controller_epoch, input_snapshot, context_revision
+		FROM main_runs WHERE run_id = ?`, runID).Scan(&workID, &conversationID, &sequence, &sourceMessageID, &controllerEpoch, &inputSnapshot, &contextRevision)
 	if err != nil {
 		return fmt.Errorf("store: Main Run record %q: %w", runID, err)
 	}
@@ -177,6 +179,28 @@ func (d *DB) CompleteMainRun(ctx context.Context, runID string, completion MainC
 		resultDetail = "main_response_failed"
 	}
 	if runOutcome == outcome.Completed && processingResult == "completed" {
+		changes := slices.Clone(completion.Changes)
+		if len(changes) != 0 {
+			var snapshot struct {
+				Context *MainContext `json:"context"`
+			}
+			if err := json.Unmarshal([]byte(inputSnapshot), &snapshot); err != nil || snapshot.Context == nil ||
+				snapshot.Context.WorkID != workID || snapshot.Context.Revision != contextRevision {
+				processingResult = "failed"
+				resultDetail = "invalid_main_input_snapshot"
+			} else {
+				// Bind each proposal to the facts supplied to this Run. The transaction below
+				// compares those versions with current state, including changes made during inference.
+				for i := range changes {
+					changes[i].ExpectedRevision = 0
+					for _, fact := range snapshot.Context.Facts {
+						if fact.Kind == changes[i].Kind && fact.Key == changes[i].Key && fact.Revision > changes[i].ExpectedRevision {
+							changes[i].ExpectedRevision = fact.Revision
+						}
+					}
+				}
+			}
+		}
 		var currentEpoch int64
 		if err := tx.QueryRowContext(ctx, `SELECT controller_epoch FROM works WHERE id = ?`, workID).Scan(&currentEpoch); err != nil {
 			return fmt.Errorf("store: read Work controller epoch %q: %w", workID, err)
@@ -184,11 +208,13 @@ func (d *DB) CompleteMainRun(ctx context.Context, runID string, completion MainC
 		if currentEpoch != controllerEpoch {
 			processingResult = "failed"
 			resultDetail = "stale_controller_epoch"
-		} else if detail, err := applyMainWorkChangesTx(ctx, tx, workID, sourceMessageID, completion.Changes); err != nil {
-			return err
-		} else if detail != "" {
-			processingResult = "failed"
-			resultDetail = detail
+		} else if processingResult == "completed" {
+			if detail, err := applyMainWorkChangesTx(ctx, tx, workID, sourceMessageID, changes); err != nil {
+				return err
+			} else if detail != "" {
+				processingResult = "failed"
+				resultDetail = detail
+			}
 		}
 	}
 	res, err := tx.ExecContext(ctx, `UPDATE runs SET outcome = ?, ended_at = ? WHERE id = ? AND outcome IS NULL`, string(runOutcome), nowMS(), runID)

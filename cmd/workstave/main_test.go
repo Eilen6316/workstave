@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -15,6 +16,61 @@ import (
 	"workstave/internal/outcome"
 	"workstave/internal/store"
 )
+
+func TestHistoryShowsRejectedAssistantReplyConclusion(t *testing.T) {
+	ctx := context.Background()
+	dbPath := filepath.Join(t.TempDir(), "ws.db")
+	db, closeDB, err := openDB(ctx, dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(closeDB)
+	if err := db.CreateWork(ctx, "work-1", "main-1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.CreateConversation(ctx, "conversation-a", "work-1"); err != nil {
+		t.Fatal(err)
+	}
+	item, err := db.AcceptUserMessage(ctx, "message-a", "conversation-a", "Use JWT.", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, found, err := db.ClaimNextMailbox(ctx, "work-1"); err != nil || !found {
+		t.Fatalf("claim found=%t err=%v", found, err)
+	}
+	if _, err := db.BeginMainRun(ctx, store.MainRunStart{
+		RunID: "run-a", OpID: item.OpID, WorkID: "work-1", MainSessionID: "main-1", ConversationID: "conversation-a",
+		MailboxSequence: item.Sequence, SourceMessageID: item.MessageID, Harness: "codex", IntentHash: "intent-a", InputSnapshot: `{}`,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.CompleteMainRun(ctx, "run-a", store.MainCompletion{
+		ReplyID: "reply-a", Reply: "Recorded JWT.", Result: "failed", ResultDetail: "stale_work_state",
+	}, outcome.Completed); err != nil {
+		t.Fatal(err)
+	}
+	closeDB()
+	output, err := os.CreateTemp(t.TempDir(), "history")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer output.Close()
+	previous := os.Stdout
+	os.Stdout = output
+	defer func() { os.Stdout = previous }()
+	code := run([]string{"history", "-conversation", "conversation-a", "-db", dbPath})
+	os.Stdout = previous
+	if code != 0 {
+		t.Fatalf("history exit=%d", code)
+	}
+	text, err := os.ReadFile(output.Name())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(text), "[assistant failed stale_work_state] Recorded JWT.") {
+		t.Fatalf("history lost the assistant processing conclusion: %s", text)
+	}
+}
 
 // These tests use a real OS file lock and a real SQLite file in a temp directory. They check
 // the CLI wiring only (lock before store, refusal while held); they run no harness.

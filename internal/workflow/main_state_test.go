@@ -8,7 +8,52 @@ import (
 
 	"workstave/internal/outcome"
 	"workstave/internal/runner"
+	"workstave/internal/store"
 )
+
+func TestRejectedMainReplyCarriesProcessingResultIntoContext(t *testing.T) {
+	ctx := context.Background()
+	db := openWorkflowStore(t)
+	if err := db.CreateWork(ctx, "work-1", "main-1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.CreateConversation(ctx, "conversation-a", "work-1"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Accept(ctx, db, "message-a", "conversation-a", "Use JWT."); err != nil {
+		t.Fatal(err)
+	}
+	h := &fakeHarness{name: "codex", ackID: "thread-a", result: runner.Execution{
+		Outcome: outcome.Completed,
+		Text:    `{"reply":"Recorded JWT.","input_assessment":"explicit_requirement","changes":[{"kind":"requirement","key":"auth_method","value":"JWT","status":"confirmed","basis":"explicit_user_statement","evidence":"Use JWT."}]}`,
+	}}
+	h.during = func() {
+		if _, err := Accept(ctx, db, "message-control", "conversation-a", "Use Passkeys."); err != nil {
+			t.Fatal(err)
+		}
+		if err := db.ApplyUserWorkChanges(ctx, "work-1", "message-control", []store.WorkChange{{
+			Kind: "requirement", Key: "auth_method", Value: "Passkeys", Status: "confirmed",
+			Basis: "explicit_user_statement", Evidence: "Use Passkeys.",
+		}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := ProcessPending(ctx, db, "work-1", "/work", func(string) (runner.Harness, error) { return h, nil }); err == nil {
+		t.Fatal("stale proposal was accepted")
+	}
+	control, err := db.MailboxByMessage(ctx, "message-control")
+	if err != nil {
+		t.Fatal(err)
+	}
+	state, err := db.MainContext(ctx, "work-1", "conversation-a", control.Sequence)
+	if err != nil {
+		t.Fatal(err)
+	}
+	prompt := compilePrompt(inputSnapshot{Context: state, ConversationID: "conversation-a", CurrentInput: control.Body})
+	if !strings.Contains(prompt, "Kernel processing result failed, detail stale_work_state") || !strings.Contains(prompt, "Recorded JWT.") {
+		t.Fatalf("recovery prompt lost the rejected reply or processing conclusion: %s", prompt)
+	}
+}
 
 func TestMainReplyRedactsSupportedCredentialsBeforePersistence(t *testing.T) {
 	for _, prefix := range []string{"sk-", "ghp_", "github_pat_", "Bearer "} {
@@ -128,6 +173,29 @@ func TestDecodeMainReplyRequiresKnownInputAssessment(t *testing.T) {
 func TestMainOutputSchemaIsValidJSON(t *testing.T) {
 	if !json.Valid([]byte(mainOutputSchema)) {
 		t.Fatal("Main output schema is not valid JSON")
+	}
+	if strings.Contains(mainOutputSchema, "expected_revision") || strings.Contains(compilePrompt(inputSnapshot{}), "expected_revision") {
+		t.Fatal("Main output still asks the model to supply version preconditions")
+	}
+	var schema struct {
+		Properties struct {
+			Changes struct {
+				Items struct {
+					Properties struct {
+						Kind struct {
+							Enum []string `json:"enum"`
+						} `json:"kind"`
+					} `json:"properties"`
+				} `json:"items"`
+			} `json:"changes"`
+		} `json:"properties"`
+	}
+	if err := json.Unmarshal([]byte(mainOutputSchema), &schema); err != nil {
+		t.Fatal(err)
+	}
+	kinds := schema.Properties.Changes.Items.Properties.Kind.Enum
+	if len(kinds) != 2 || kinds[0] != "requirement" || kinds[1] != "decision" {
+		t.Fatalf("Main kind vocabulary=%v", kinds)
 	}
 }
 
