@@ -24,12 +24,13 @@ type inputSnapshot struct {
 }
 
 type structuredChange struct {
-	Kind     string `json:"kind"`
-	Key      string `json:"key"`
-	Value    string `json:"value"`
-	Status   string `json:"status"`
-	Basis    string `json:"basis"`
-	Evidence string `json:"evidence"`
+	Kind     string                `json:"kind"`
+	Key      string                `json:"key"`
+	Value    string                `json:"value"`
+	Status   string                `json:"status"`
+	Basis    string                `json:"basis"`
+	Evidence string                `json:"evidence"`
+	Target   *store.WorkFactTarget `json:"target"`
 }
 
 type structuredReply struct {
@@ -155,7 +156,7 @@ func errorsReturnPending(ctx context.Context, db *store.DB, sequence int64, caus
 
 func compilePrompt(input inputSnapshot) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "Process the current user message for Work %s and return one JSON object with keys reply, changes, and input_assessment. Set input_assessment to explicit_requirement when the current message states a requirement, decision, correction, or delegated choice that should update Work State, discussion for a proposal or hypothetical, question for a question, or other when none apply. Assess the source message independently of whether a change was extracted. Each change must have kind, key, value, status, basis, and evidence. Use kind requirement for a work requirement or constraint, and decision for a chosen technical approach. When revising an existing fact, preserve its kind and key from the supplied Work facts so the new version supersedes that fact. An explicit decision to replace a requirement updates the existing requirement identity. Use status confirmed only for a clear user requirement or decision. Use basis explicit_user_statement for that case and set evidence to an exact quote from the current user message. Questions and discussions may create candidate changes with basis discussion and an exact quote in evidence, but never replace a confirmed fact. Use basis model_inference for unverified model conclusions and keep them candidate. The Kernel binds version preconditions from this Run's persisted input snapshot when it processes proposals. Use an empty changes array when no state change is justified. The source message is supplied by the Kernel and must not be invented.\n", input.Context.WorkID)
+	fmt.Fprintf(&b, "Process the current user message for Work %s and return one JSON object with keys reply, changes, and input_assessment. Set input_assessment to explicit_requirement when the current message states a requirement, decision, correction, or delegated choice that should update Work State, discussion for a proposal or hypothetical, question for a question, or other when none apply. Assess the source message independently of whether a change was extracted. Each change must have kind, key, value, status, basis, evidence, and target. For a new fact, set target to null. For any revision or candidate alternative to an existing fact, set target to an object with that fact's kind and key exactly as supplied in the Work facts, and use that same kind and key on the change. The Kernel rejects missing, unknown, or mismatched revision targets. Use kind requirement for a work requirement or constraint, and decision for a chosen technical approach. When revising an existing fact, preserve its kind and key from the supplied Work facts so the new version supersedes that fact. An explicit decision to replace a requirement updates the existing requirement identity. Use status confirmed only for a clear user requirement or decision. Use basis explicit_user_statement for that case and set evidence to an exact quote from the current user message. Questions and discussions may create candidate changes with basis discussion and an exact quote in evidence, but never replace a confirmed fact. Use basis model_inference for unverified model conclusions and keep them candidate. The Kernel binds version preconditions from this Run's persisted input snapshot when it processes proposals. Use an empty changes array when no state change is justified. The source message is supplied by the Kernel and must not be invented.\n", input.Context.WorkID)
 	fmt.Fprintf(&b, "Work revision %d. Confirmed facts:\n", input.Context.Revision)
 	hasConfirmed := false
 	for _, fact := range input.Context.Facts {
@@ -192,7 +193,7 @@ const mainAppendPrompt = "For this request only: return one JSON object with key
 // mainOutputSchema describes the structured Main response. A Harness that supports schema-
 // validated output returns the answer in this shape instead of free text; decodeMainReply still
 // validates it, because the Kernel does not trust the Harness to have enforced the schema.
-const mainOutputSchema = `{"type":"object","additionalProperties":false,"properties":{"reply":{"type":"string","description":"Only the direct answer to the current user message, grounded in relevant Work facts. Do not include a self-introduction, role confirmation, or meta-commentary."},"changes":{"type":"array","items":{"type":"object","additionalProperties":false,"properties":{"kind":{"type":"string","enum":["requirement","decision"]},"key":{"type":"string"},"value":{"type":"string"},"status":{"type":"string"},"basis":{"type":"string"},"evidence":{"type":"string"}},"required":["kind","key","value","status","basis","evidence"]}},"input_assessment":{"type":"string","enum":["explicit_requirement","discussion","question","other"],"description":"Assess the current user message independently of changes extraction."}},"required":["reply","changes","input_assessment"]}`
+const mainOutputSchema = `{"type":"object","additionalProperties":false,"properties":{"reply":{"type":"string","description":"Only the direct answer to the current user message, grounded in relevant Work facts. Do not include a self-introduction, role confirmation, or meta-commentary."},"changes":{"type":"array","items":{"type":"object","additionalProperties":false,"properties":{"kind":{"type":"string","enum":["requirement","decision"]},"key":{"type":"string"},"value":{"type":"string"},"status":{"type":"string"},"basis":{"type":"string"},"evidence":{"type":"string"},"target":{"anyOf":[{"type":"object","additionalProperties":false,"properties":{"kind":{"type":"string","enum":["requirement","decision"]},"key":{"type":"string"}},"required":["kind","key"]},{"type":"null"}]}},"required":["kind","key","value","status","basis","evidence","target"]}},"input_assessment":{"type":"string","enum":["explicit_requirement","discussion","question","other"],"description":"Assess the current user message independently of changes extraction."}},"required":["reply","changes","input_assessment"]}`
 
 func decodeMainReply(text string) (store.MainCompletion, error) {
 	text = strings.TrimSpace(text)
@@ -221,7 +222,7 @@ func decodeMainReply(text string) (store.MainCompletion, error) {
 		}
 		changes = append(changes, store.WorkChange{
 			Kind: change.Kind, Key: change.Key, Value: change.Value, Status: change.Status,
-			Basis: change.Basis, Evidence: change.Evidence,
+			Basis: change.Basis, Evidence: change.Evidence, Target: change.Target,
 		})
 	}
 	completion := store.MainCompletion{Reply: response.Reply, Changes: changes, Result: "completed"}

@@ -282,8 +282,8 @@ func TestNaturalLanguageProposalsUseControlledFactVersions(t *testing.T) {
 	}
 	harness := &fakeHarness{name: "codex", ackID: "thread-shared", responses: []runner.Execution{
 		{Outcome: outcome.Completed, Text: `{"reply":"I recorded JWT as the authentication requirement.","changes":[{"kind":"requirement","key":"auth_method","value":"JWT tokens","status":"confirmed","basis":"explicit_user_statement","evidence":"The authentication service must use JWT tokens.","expected_revision":0}],"input_assessment":"explicit_requirement"}`},
-		{Outcome: outcome.Completed, Text: `{"reply":"Cookie sessions are a discussion candidate. JWT remains the confirmed requirement.","changes":[{"kind":"requirement","key":"auth_method","value":"Cookie sessions","status":"candidate","basis":"discussion","evidence":"Could Cookie sessions work here?","expected_revision":1}],"input_assessment":"discussion"}`},
-		{Outcome: outcome.Completed, Text: `{"reply":"The authentication requirement is now Cookie sessions.","changes":[{"kind":"requirement","key":"auth_method","value":"Cookie sessions","status":"confirmed","basis":"explicit_user_statement","evidence":"Replace the JWT requirement with Cookie sessions.","expected_revision":2}],"input_assessment":"explicit_requirement"}`},
+		{Outcome: outcome.Completed, Text: `{"reply":"Cookie sessions are a discussion candidate. JWT remains the confirmed requirement.","changes":[{"kind":"requirement","key":"auth_method","value":"Cookie sessions","status":"candidate","basis":"discussion","evidence":"Could Cookie sessions work here?","target":{"kind":"requirement","key":"auth_method"},"expected_revision":1}],"input_assessment":"discussion"}`},
+		{Outcome: outcome.Completed, Text: `{"reply":"The authentication requirement is now Cookie sessions.","changes":[{"kind":"requirement","key":"auth_method","value":"Cookie sessions","status":"confirmed","basis":"explicit_user_statement","evidence":"Replace the JWT requirement with Cookie sessions.","target":{"kind":"requirement","key":"auth_method"},"expected_revision":2}],"input_assessment":"explicit_requirement"}`},
 	}}
 	process := func() error {
 		return ProcessPending(ctx, db, "work-1", "/work", func(string) (runner.Harness, error) { return harness, nil })
@@ -331,6 +331,49 @@ func TestNaturalLanguageProposalsUseControlledFactVersions(t *testing.T) {
 	if err != nil || len(history) != 3 || history[0].Status != "superseded" || history[0].Value != "JWT tokens" ||
 		history[1].Status != "superseded" || history[1].Value != "Cookie sessions" || history[2].Value != "Cookie sessions" {
 		t.Fatalf("fact history=%+v err=%v", history, err)
+	}
+}
+
+func TestMainRevisionTargetPreservesRequirementIdentity(t *testing.T) {
+	for _, kind := range []string{"requirement", "decision"} {
+		t.Run(kind, func(t *testing.T) {
+			ctx := context.Background()
+			db := openWorkflowStore(t)
+			if err := db.CreateWork(ctx, "work-1", "main-1"); err != nil {
+				t.Fatal(err)
+			}
+			if err := db.CreateConversation(ctx, "conversation-a", "work-1"); err != nil {
+				t.Fatal(err)
+			}
+			h := &fakeHarness{name: "codex", ackID: "thread-main", responses: []runner.Execution{
+				{Outcome: outcome.Completed, Text: `{"reply":"Recorded JWT.","input_assessment":"explicit_requirement","changes":[{"kind":"requirement","key":"auth_method","value":"JWT","status":"confirmed","basis":"explicit_user_statement","evidence":"Use JWT.","target":null}]}`},
+				{Outcome: outcome.Completed, Text: `{"reply":"Changed to Cookie.","input_assessment":"explicit_requirement","changes":[{"kind":"` + kind + `","key":"auth_method","value":"Cookie","status":"confirmed","basis":"explicit_user_statement","evidence":"Replace JWT with Cookie.","target":{"kind":"requirement","key":"auth_method"}}]}`},
+			}}
+			for i, body := range []string{"Use JWT.", "Replace JWT with Cookie."} {
+				id := []string{"first", "second"}[i]
+				if _, err := Accept(ctx, db, id, "conversation-a", body); err != nil {
+					t.Fatal(err)
+				}
+				err := ProcessPending(ctx, db, "work-1", "/work", func(string) (runner.Harness, error) { return h, nil })
+				if (i == 0 || kind == "requirement") && err != nil {
+					t.Fatal(err)
+				}
+				if i == 1 && kind == "decision" && err == nil {
+					t.Fatal("revision changed the target's kind")
+				}
+			}
+			facts, err := db.WorkFacts(ctx, "work-1")
+			if err != nil || len(facts) != 1 || facts[0].Kind != "requirement" {
+				t.Fatalf("revision split authority into multiple identities: facts=%+v err=%v", facts, err)
+			}
+			wantValue := "Cookie"
+			if kind == "decision" {
+				wantValue = "JWT"
+			}
+			if facts[0].Value != wantValue {
+				t.Fatalf("value=%q, want %q", facts[0].Value, wantValue)
+			}
+		})
 	}
 }
 

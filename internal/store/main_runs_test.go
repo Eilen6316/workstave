@@ -85,7 +85,8 @@ func TestMainProposalUsesPersistedFactVersion(t *testing.T) {
 			if err := db.CompleteMainRun(ctx, "run-second", MainCompletion{
 				ReplyID: "reply-second", Reply: "Cookie sessions are a candidate.", Result: "completed",
 				Changes: []WorkChange{{Kind: "requirement", Key: "auth_method", Value: "Cookie sessions", Status: "candidate",
-					Basis: "discussion", Evidence: "Should authentication switch to Cookie sessions?", ExpectedRevision: test.modelRevision}},
+					Target: &WorkFactTarget{Kind: "requirement", Key: "auth_method"},
+					Basis:  "discussion", Evidence: "Should authentication switch to Cookie sessions?", ExpectedRevision: test.modelRevision}},
 			}, outcome.Completed); err != nil {
 				t.Fatal(err)
 			}
@@ -139,7 +140,8 @@ func TestRelatedVersionChangeRejectsStaleMainProposal(t *testing.T) {
 	completion := MainCompletion{
 		ReplyID: "reply-second", Reply: "The authentication method is Cookie sessions.", Result: "completed",
 		Changes: []WorkChange{{Kind: "requirement", Key: "auth_method", Value: "Cookie sessions", Status: "confirmed",
-			Basis: "explicit_user_statement", Evidence: "Should authentication switch to Cookie sessions?", ExpectedRevision: 1}},
+			Target: &WorkFactTarget{Kind: "requirement", Key: "auth_method"},
+			Basis:  "explicit_user_statement", Evidence: "Should authentication switch to Cookie sessions?", ExpectedRevision: 1}},
 	}
 	if err := db.CompleteMainRun(ctx, "run-second", completion, outcome.Completed); err != nil {
 		t.Fatal(err)
@@ -166,7 +168,8 @@ func TestUnrelatedVersionChangeDoesNotRejectMainProposal(t *testing.T) {
 	completion := MainCompletion{
 		ReplyID: "reply-second", Reply: "Cookie sessions are a candidate.", Result: "completed",
 		Changes: []WorkChange{{Kind: "requirement", Key: "auth_method", Value: "Cookie sessions", Status: "candidate",
-			Basis: "discussion", Evidence: "Should authentication switch to Cookie sessions?", ExpectedRevision: 1}},
+			Target: &WorkFactTarget{Kind: "requirement", Key: "auth_method"},
+			Basis:  "discussion", Evidence: "Should authentication switch to Cookie sessions?", ExpectedRevision: 1}},
 	}
 	if err := db.CompleteMainRun(ctx, "run-second", completion, outcome.Completed); err != nil {
 		t.Fatal(err)

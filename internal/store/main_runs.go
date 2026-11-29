@@ -21,6 +21,13 @@ type WorkChange struct {
 	Basis            string
 	Evidence         string
 	ExpectedRevision int64
+	Target           *WorkFactTarget
+}
+
+// WorkFactTarget identifies an existing fact supplied in a Main Run's input snapshot.
+type WorkFactTarget struct {
+	Kind string `json:"kind"`
+	Key  string `json:"key"`
 }
 
 // MainCompletion records a parsed user reply and the result of processing the Mailbox input.
@@ -197,6 +204,17 @@ func (d *DB) CompleteMainRun(ctx context.Context, runID string, completion MainC
 						if fact.Kind == changes[i].Kind && fact.Key == changes[i].Key && fact.Revision > changes[i].ExpectedRevision {
 							changes[i].ExpectedRevision = fact.Revision
 						}
+					}
+					target := changes[i].Target
+					if target != nil && (changes[i].ExpectedRevision == 0 || target.Kind != changes[i].Kind || target.Key != changes[i].Key) {
+						processingResult = "failed"
+						resultDetail = "invalid_work_change_target"
+						break
+					}
+					if target == nil && changes[i].ExpectedRevision != 0 {
+						processingResult = "failed"
+						resultDetail = "missing_work_change_target"
+						break
 					}
 				}
 			}
