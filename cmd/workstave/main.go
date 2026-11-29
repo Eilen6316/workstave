@@ -2,7 +2,7 @@
 //
 //	workstave work create [-id ID] [-harness codex|claude] [-dir DIR] [-db PATH]
 //	workstave conversation create -work ID [-id ID] [-db PATH]
-//	workstave ask -conversation ID [-message ID] -prompt TEXT [-experiment-harness codex|claude] [-db PATH]
+//	workstave ask -conversation ID [-message ID] -prompt TEXT [-wait] [-experiment-harness codex|claude] [-db PATH]
 //	workstave history -conversation ID [-db PATH]
 //	workstave state -work ID [-history] [-db PATH]
 //	workstave daemon [-db PATH]

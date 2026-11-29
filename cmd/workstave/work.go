@@ -113,10 +113,17 @@ func cmdConversation(args []string) int {
 }
 
 func cmdAsk(args []string) int {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+	return cmdAskContext(ctx, args)
+}
+
+func cmdAskContext(ctx context.Context, args []string) int {
 	fs := flag.NewFlagSet("ask", flag.ContinueOnError)
 	conversationID := fs.String("conversation", "", "Conversation to reply in")
 	messageID := fs.String("message", "", "Stable request identity; reuse it after a lost acceptance receipt")
 	prompt := fs.String("prompt", "", "natural-language message")
+	wait := fs.Bool("wait", false, "wait for the persisted result from an active daemon; Ctrl+C ends waiting")
 	experimentHarness := fs.String("experiment-harness", "", "explicitly rebuild Main on codex or claude")
 	budget := fs.String("budget", "0.05", "claude only: USD cap per Run")
 	dbPath := fs.String("db", defaultDB(), "database path")
@@ -136,8 +143,6 @@ func cmdAsk(args []string) int {
 			return 2
 		}
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
-	defer stop()
 	db, closeDB, err := openDB(ctx, *dbPath)
 	busy := false
 	if errors.Is(err, lock.ErrHeld) {
@@ -152,6 +157,10 @@ func cmdAsk(args []string) int {
 		return 1
 	}
 	defer closeDB()
+	if *wait && !busy {
+		fmt.Fprintln(os.Stderr, "workstave ask: -wait requires a running daemon for this database; start workstave daemon -db PATH first")
+		return 1
+	}
 	if !busy {
 		if _, err := recoverAtOwnerStart(ctx, db); err != nil {
 			fmt.Fprintf(os.Stderr, "workstave ask: runtime recovery: %v\n", err)
@@ -194,9 +203,31 @@ func cmdAsk(args []string) int {
 			}
 		}
 	}
-	item, err := db.MailboxByMessage(ctx, accepted.MessageID)
+	var tick <-chan time.Time
+	if *wait {
+		ticker := time.NewTicker(100 * time.Millisecond)
+		defer ticker.Stop()
+		tick = ticker.C
+	}
+	var item store.MailboxItem
+	for {
+		item, err = db.MailboxByMessage(ctx, accepted.MessageID)
+		if err != nil || !*wait || item.State == "completed" || item.State == "unknown" {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			err = ctx.Err()
+		case <-tick:
+			continue
+		}
+		break
+	}
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "workstave ask: read acceptance result: %v\n", err)
+		if *wait && errors.Is(err, context.Canceled) {
+			return 130
+		}
 		return 1
 	}
 	fmt.Printf("message=%s operation=%s state=%s result=%s\n", item.MessageID, item.OpID, item.State, item.Result)

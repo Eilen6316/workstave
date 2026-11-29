@@ -24,6 +24,24 @@ Workstave is an early-stage, local-first persistent work runtime written in Go. 
 
 `workstave run` currently creates sessions in the `default` work. Use `workstave pause -work default [-db PATH]` to block new dispatch authorizations, including while a run is executing, and `workstave unpause -work default [-db PATH]` to allow them again. Pausing does not stop runs that were already authorized.
 
+### Wait for a Conversation reply
+
+Create a Work and Conversation, then run the Daemon in one terminal.
+
+```powershell
+workstave work create -id review -harness codex -db ./workstave.db
+workstave conversation create -work review -id requirements -db ./workstave.db
+workstave daemon -db ./workstave.db
+```
+
+Send a message from another terminal. `-wait` requires an active Daemon for the same database and returns the persisted processing conclusion and associated reply. A failed or unknown result returns exit code 1.
+
+```powershell
+workstave ask -wait -conversation requirements -message request-1 -prompt "Review the release requirements." -db ./workstave.db
+```
+
+Ctrl+C ends client waiting with exit code 130. The Daemon owns the accepted execution. Repeat the same message ID and prompt to retrieve its existing result or continue waiting.
+
 ### Build and test
 
 Requires Go 1.26 or newer. The harness CLIs are only needed for the opt-in real-harness tests.
@@ -60,6 +78,24 @@ Workstave 是一个使用 Go 编写、处于早期阶段的本地优先持久化
 ### 暂停派发
 
 目前 `workstave run` 创建的 Session 属于 `default` Work。使用 `workstave pause -work default [-db PATH]` 阻止新的派发授权；即使 Run 正在执行也可以提交暂停。使用 `workstave unpause -work default [-db PATH]` 恢复派发。暂停不会停止此前已获授权的 Run。
+
+### 等待 Conversation 回复
+
+创建 Work 和 Conversation，然后在一个终端启动 Daemon。
+
+```powershell
+workstave work create -id review -harness codex -db ./workstave.db
+workstave conversation create -work review -id requirements -db ./workstave.db
+workstave daemon -db ./workstave.db
+```
+
+从另一个终端发送消息。`-wait` 要求同一数据库已有运行中的 Daemon，返回持久化处理结论与关联回复。失败或未知结果返回退出码 1。
+
+```powershell
+workstave ask -wait -conversation requirements -message request-1 -prompt "检查发布验收要求。" -db ./workstave.db
+```
+
+Ctrl+C 以退出码 130 结束客户端等待，已受理执行由 Daemon 持有。使用相同消息 ID 和原提示再次执行，可取得已有结果或继续等待。
 
 ### 构建与测试
 

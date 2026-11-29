@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 
@@ -18,13 +19,8 @@ import (
 	"workstave/internal/store"
 )
 
-// TestRealDaemonCLISharedWork runs the built CLI and an independently owned Daemon.
-// Each subtest makes seven billable calls using the production Main path.
-// Free-form fact values and replies in the test log require semantic review.
-func TestRealDaemonCLISharedWork(t *testing.T) {
-	if os.Getenv("WORKSTAVE_REAL_HARNESS") != "1" {
-		t.Skip("set WORKSTAVE_REAL_HARNESS=1 to run the billable Daemon/CLI experiment")
-	}
+func buildWorkstaveCLI(t *testing.T) string {
+	t.Helper()
 	goTool := filepath.Join(runtime.GOROOT(), "bin", "go")
 	if runtime.GOOS == "windows" {
 		goTool += ".exe"
@@ -33,6 +29,75 @@ func TestRealDaemonCLISharedWork(t *testing.T) {
 	if output, err := exec.Command(goTool, "build", "-o", binary, ".").CombinedOutput(); err != nil {
 		t.Fatalf("build CLI: %v %s", err, redact.String(string(output)))
 	}
+	return binary
+}
+
+func startCLIDaemon(t *testing.T, ctx context.Context, binary, dbPath string, env []string) func() {
+	t.Helper()
+	daemon := exec.Command(binary, "daemon", "-db", dbPath)
+	daemon.Env = env
+	var daemonErrors bytes.Buffer
+	daemon.Stderr = &daemonErrors
+	stdout, err := daemon.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	procgroup.Configure(daemon)
+	if err := daemon.Start(); err != nil {
+		t.Fatal(err)
+	}
+	if err := procgroup.Attach(daemon.Process.Pid); err != nil {
+		_ = daemon.Process.Kill()
+		_ = daemon.Wait()
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- daemon.Wait() }()
+	stopped := false
+	stopDaemon := func() {
+		if stopped {
+			return
+		}
+		stopped = true
+		select {
+		case err := <-done:
+			t.Errorf("Daemon exited before its owner stopped it: %v", err)
+		default:
+			if err := procgroup.Kill(daemon.Process.Pid); err != nil {
+				t.Errorf("stop owned Daemon tree: %v", err)
+			}
+			<-done
+		}
+		procgroup.Release(daemon.Process.Pid)
+		if daemonErrors.Len() != 0 {
+			t.Logf("daemon_stderr=%s", redact.String(daemonErrors.String()))
+		}
+	}
+	t.Cleanup(stopDaemon)
+	ready := make(chan bool, 1)
+	go func() {
+		line, err := bufio.NewReader(stdout).ReadString('\n')
+		ready <- err == nil && line == "daemon=ready\n"
+	}()
+	select {
+	case ok := <-ready:
+		if !ok {
+			t.Fatal("Daemon exited before its ready receipt")
+		}
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	return stopDaemon
+}
+
+// TestRealDaemonCLISharedWork runs the built CLI and an independently owned Daemon.
+// Each subtest makes seven billable calls using the production Main path.
+// Free-form fact values and replies in the test log require semantic review.
+func TestRealDaemonCLISharedWork(t *testing.T) {
+	if os.Getenv("WORKSTAVE_REAL_HARNESS") != "1" {
+		t.Skip("set WORKSTAVE_REAL_HARNESS=1 to run the billable Daemon/CLI experiment")
+	}
+	binary := buildWorkstaveCLI(t)
 	for _, harness := range []string{"claude", "codex"} {
 		t.Run(harness+"/shared", func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
@@ -58,59 +123,7 @@ func TestRealDaemonCLISharedWork(t *testing.T) {
 			cli("work", "create", "-id", "work-a", "-harness", harness, "-dir", dir)
 			cli("conversation", "create", "-work", "work-a", "-id", "conversation-a")
 			cli("conversation", "create", "-work", "work-a", "-id", "conversation-b")
-			daemon := exec.Command(binary, "daemon", "-db", dbPath)
-			daemon.Env = env
-			var daemonErrors bytes.Buffer
-			daemon.Stderr = &daemonErrors
-			stdout, err := daemon.StdoutPipe()
-			if err != nil {
-				t.Fatal(err)
-			}
-			procgroup.Configure(daemon)
-			if err := daemon.Start(); err != nil {
-				t.Fatal(err)
-			}
-			if err := procgroup.Attach(daemon.Process.Pid); err != nil {
-				_ = daemon.Process.Kill()
-				_ = daemon.Wait()
-				t.Fatal(err)
-			}
-			done := make(chan error, 1)
-			go func() { done <- daemon.Wait() }()
-			stopped := false
-			stopDaemon := func() {
-				if stopped {
-					return
-				}
-				stopped = true
-				select {
-				case err := <-done:
-					t.Errorf("Daemon exited before its owner stopped it: %v", err)
-				default:
-					if err := procgroup.Kill(daemon.Process.Pid); err != nil {
-						t.Errorf("stop owned Daemon tree: %v", err)
-					}
-					<-done
-				}
-				procgroup.Release(daemon.Process.Pid)
-				if daemonErrors.Len() != 0 {
-					t.Logf("daemon_stderr=%s", redact.String(daemonErrors.String()))
-				}
-			}
-			t.Cleanup(stopDaemon)
-			ready := make(chan bool, 1)
-			go func() {
-				line, err := bufio.NewReader(stdout).ReadString('\n')
-				ready <- err == nil && line == "daemon=ready\n"
-			}()
-			select {
-			case ok := <-ready:
-				if !ok {
-					t.Fatal("Daemon exited before its ready receipt")
-				}
-			case <-ctx.Done():
-				t.Fatal(ctx.Err())
-			}
+			stopDaemon := startCLIDaemon(t, ctx, binary, dbPath, env)
 			db, err := store.OpenControl(ctx, dbPath)
 			if err != nil {
 				t.Fatal(err)
@@ -153,7 +166,10 @@ func TestRealDaemonCLISharedWork(t *testing.T) {
 			started := time.Now()
 			for i, step := range steps {
 				body := step.body
-				if i != 1 {
+				var waitedOutput string
+				if i > 0 {
+					waitedOutput = cli("ask", "-wait", "-conversation", step.conversation, "-message", step.id, "-prompt", body)
+				} else {
 					cli("ask", "-conversation", step.conversation, "-message", step.id, "-prompt", body)
 				}
 				if i == 0 {
@@ -215,6 +231,9 @@ func TestRealDaemonCLISharedWork(t *testing.T) {
 				reply, err := db.MessageByID(ctx, run.OutputMessageID)
 				if err != nil || reply.ReplyTo != step.id || reply.ConversationID != step.conversation {
 					t.Fatalf("step=%s reply ownership differs err=%v", step.id, err)
+				}
+				if i > 0 && (!strings.Contains(waitedOutput, "result=completed") || !strings.Contains(waitedOutput, reply.Body)) {
+					t.Fatalf("step=%s ask -wait lost its persisted conclusion or reply: %s", step.id, waitedOutput)
 				}
 				binding, err := db.ActiveBinding(ctx, snapshot.Context.MainSessionID)
 				if err != nil {
