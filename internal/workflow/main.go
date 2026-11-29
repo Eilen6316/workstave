@@ -183,6 +183,8 @@ func compilePrompt(input inputSnapshot) string {
 	}
 	fmt.Fprintf(&b, "Current user message from Conversation %s:\n%s\n", input.ConversationID, input.CurrentInput)
 	b.WriteString("The reply field must contain only a direct answer to the current user message, grounded in relevant Work facts. Begin with the answer itself. Do not include a self-introduction, role confirmation, preface, or meta-commentary. Return only JSON matching the requested shape. Do not use tools for this request.")
+	b.WriteString("\nUse normalized canonical Work fact keys. Use requirement/auth_method for an authentication method, requirement/export_format for an export format, and decision/access_token_ttl for an access-token lifetime. For revisions, preserve the existing fact key exactly.")
+	b.WriteString("\nWhen the user delegates a decision, choose and record one concrete value. For access-token lifetime, use a specific duration such as 30 minutes or 60 minutes. Do not confirm vague placeholders such as standard_convention or an unspecified range.")
 	return b.String()
 }
 

@@ -199,6 +199,23 @@ func TestMainOutputSchemaIsValidJSON(t *testing.T) {
 	}
 }
 
+func TestCompilePromptSpecifiesCanonicalFactKeysAndDelegatedValues(t *testing.T) {
+	prompt := compilePrompt(inputSnapshot{})
+	for _, instruction := range []string{
+		"Use normalized canonical Work fact keys.",
+		"requirement/auth_method",
+		"requirement/export_format",
+		"decision/access_token_ttl",
+		"For revisions, preserve the existing fact key exactly.",
+		"choose and record one concrete value",
+		"Do not confirm vague placeholders such as standard_convention",
+	} {
+		if !strings.Contains(prompt, instruction) {
+			t.Errorf("Main prompt is missing instruction %q", instruction)
+		}
+	}
+}
+
 func TestConflictingMainAssessmentCannotConfirmWorkFacts(t *testing.T) {
 	for _, assessment := range []string{"question", "discussion", "other"} {
 		t.Run(assessment, func(t *testing.T) {
