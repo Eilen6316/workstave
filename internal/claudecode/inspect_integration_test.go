@@ -27,6 +27,10 @@ func TestRealInspect(t *testing.T) {
 	t.Logf("CLIPrefix:          %q", report.CLIPrefix)
 	t.Logf("LocalSegments count: %d", len(report.LocalSegments))
 	t.Logf("WireSegments count:  %d", len(report.WireSegments))
+	t.Logf("RequestedModel:     %q", report.RequestedModel)
+	t.Logf("ReturnedModel:      %q", report.ReturnedModel)
+	t.Logf("ModelSwitched:      %v (weak signal; a gateway can forge the returned model)", report.ModelSwitched())
+	t.Logf("Usage input=%d cache_create=%d cache_read=%d (endpoint-reported, forgeable)", report.InputTokens, report.CacheCreationTokens, report.CacheReadTokens)
 
 	if report.CLIPrefix == "" {
 		t.Error("CLIPrefix is empty — first wire segment not found in session JSONL")
@@ -86,6 +90,10 @@ func TestRealInspectDigestStability(t *testing.T) {
 	if r1.InjectionDetected != r2.InjectionDetected {
 		t.Errorf("InjectionDetected result changed between runs: %s vs %s", r1.InjectionDetected, r2.InjectionDetected)
 	}
+	// Log usage and models for both runs. Equal cache counts across identical runs would be
+	// consistent with an unchanged prompt, but this is endpoint-reported and not enforced.
+	t.Logf("run1 models requested=%q returned=%q usage input=%d cache_create=%d cache_read=%d", r1.RequestedModel, r1.ReturnedModel, r1.InputTokens, r1.CacheCreationTokens, r1.CacheReadTokens)
+	t.Logf("run2 models requested=%q returned=%q usage input=%d cache_create=%d cache_read=%d", r2.RequestedModel, r2.ReturnedModel, r2.InputTokens, r2.CacheCreationTokens, r2.CacheReadTokens)
 }
 
 // TestRealInspectEchoProbe sends a prompt asking the model to echo the opening words of its

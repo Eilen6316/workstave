@@ -44,6 +44,23 @@ type PromptReport struct {
 	GatewayURL string
 	// InjectionDetected compares the local snapshot with its CLI-recorded request shape.
 	InjectionDetected InjectionResult
+	// RequestedModel is the model the CLI recorded in the api-request matching the selected shapeHash.
+	RequestedModel string
+	// ReturnedModel is the model reported in the first assistant event. It is whatever the endpoint
+	// returned, so a gateway can forge it; a mismatch is a hint, a match is not proof.
+	ReturnedModel string
+	// InputTokens, CacheCreationTokens and CacheReadTokens come from the terminal result event's
+	// usage block. They are endpoint-reported counts, can be forged, and also include CLI-added
+	// runtime content, so they are a weak indirect signal only. Nil-valued evidence is not a negative.
+	InputTokens         int64
+	CacheCreationTokens int64
+	CacheReadTokens     int64
+}
+
+// ModelSwitched reports whether the requested and returned models are both known and differ.
+// A false result means no mismatch was observed, not that the model was not switched.
+func (r PromptReport) ModelSwitched() bool {
+	return r.RequestedModel != "" && r.ReturnedModel != "" && r.RequestedModel != r.ReturnedModel
 }
 
 // Inspect runs one minimal diagnostic invocation and reads the session JSONL it writes to disk.
@@ -202,13 +219,45 @@ func parseSessionReport(dir, sessionID string) (PromptReport, error) {
 			var req struct {
 				ShapeHash     string `json:"shapeHash"`
 				RequestDigest string `json:"requestDigest"`
+				Params        struct {
+					Model string `json:"model"`
+				} `json:"params"`
 			}
 			if err := json.Unmarshal(sc.Bytes(), &req); err != nil {
 				continue
 			}
-			if shapeSelected && req.ShapeHash == selectedShapeHash && req.RequestDigest != "" {
-				report.RequestDigest = req.RequestDigest
+			if shapeSelected && req.ShapeHash == selectedShapeHash {
+				if req.RequestDigest != "" {
+					report.RequestDigest = req.RequestDigest
+				}
+				if report.RequestedModel == "" && req.Params.Model != "" {
+					report.RequestedModel = req.Params.Model
+				}
 			}
+		case `"assistant"`:
+			// Only the first assistant event counts; later ones belong to the same response.
+			if report.ReturnedModel != "" {
+				continue
+			}
+			// The session JSONL has no result line, so input-side usage is read from the first
+			// assistant message, which carries the same input and cache counts as the final one.
+			var asst struct {
+				Message struct {
+					Model string `json:"model"`
+					Usage struct {
+						InputTokens         int64 `json:"input_tokens"`
+						CacheCreationTokens int64 `json:"cache_creation_input_tokens"`
+						CacheReadTokens     int64 `json:"cache_read_input_tokens"`
+					} `json:"usage"`
+				} `json:"message"`
+			}
+			if err := json.Unmarshal(sc.Bytes(), &asst); err != nil {
+				continue
+			}
+			report.ReturnedModel = asst.Message.Model
+			report.InputTokens = asst.Message.Usage.InputTokens
+			report.CacheCreationTokens = asst.Message.Usage.CacheCreationTokens
+			report.CacheReadTokens = asst.Message.Usage.CacheReadTokens
 		case `"system"`:
 			// system/init carries served_by_anthropic.
 			var init struct {

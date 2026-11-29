@@ -126,7 +126,18 @@ func TestParseSessionReportUsesFirstSnapshotShapeAndMatchingRequest(t *testing.T
 		}},
 	})
 	write(map[string]any{"type": "api-request", "shapeHash": "other-shape", "requestDigest": "wrong-digest"})
-	write(map[string]any{"type": "api-request", "shapeHash": "first-shape", "requestDigest": "first-digest"})
+	write(map[string]any{"type": "api-request", "shapeHash": "first-shape", "requestDigest": "first-digest", "params": map[string]any{"model": "requested-model"}})
+	write(map[string]any{
+		"type": "assistant",
+		"message": map[string]any{
+			"model": "returned-model",
+			"usage": map[string]any{"input_tokens": 3, "cache_creation_input_tokens": 4875, "cache_read_input_tokens": 7},
+		},
+	})
+	write(map[string]any{
+		"type":    "assistant",
+		"message": map[string]any{"model": "later-model", "usage": map[string]any{"input_tokens": 99}},
+	})
 	write(map[string]any{
 		"type": "api-request-shape", "timestamp": "2026-11-28T10:01:00.000Z", "shapeHash": "second-shape",
 		"shape": map[string]any{"system": []any{map[string]any{"type": "text", "text": "Later injected content"}}},
@@ -153,6 +164,37 @@ func TestParseSessionReportUsesFirstSnapshotShapeAndMatchingRequest(t *testing.T
 	}
 	if got := injectionDetected(report.CLIPrefix, report.LocalSegments, report.WireSegments); got != InjectionNotDetected {
 		t.Fatalf("first matched request injection result=%q, want %q", got, InjectionNotDetected)
+	}
+	if report.RequestedModel != "requested-model" || report.ReturnedModel != "returned-model" {
+		t.Fatalf("models requested=%q returned=%q, want requested-model/returned-model from the first matching records", report.RequestedModel, report.ReturnedModel)
+	}
+	if report.InputTokens != 3 || report.CacheCreationTokens != 4875 || report.CacheReadTokens != 7 {
+		t.Fatalf("usage input=%d cache_create=%d cache_read=%d, want 3/4875/7 from the first assistant event", report.InputTokens, report.CacheCreationTokens, report.CacheReadTokens)
+	}
+	if !report.ModelSwitched() {
+		t.Fatal("ModelSwitched() = false, want true for differing requested and returned models")
+	}
+}
+
+func TestModelSwitched(t *testing.T) {
+	for _, test := range []struct {
+		name      string
+		requested string
+		returned  string
+		want      bool
+	}{
+		{"same model", "m-a", "m-a", false},
+		{"different model", "m-a", "m-b", true},
+		{"requested unknown", "", "m-b", false},
+		{"returned unknown", "m-a", "", false},
+		{"both unknown", "", "", false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			r := PromptReport{RequestedModel: test.requested, ReturnedModel: test.returned}
+			if got := r.ModelSwitched(); got != test.want {
+				t.Errorf("ModelSwitched() = %v, want %v", got, test.want)
+			}
+		})
 	}
 }
 
