@@ -39,10 +39,10 @@ func (d *DB) BeginFirstRun(ctx context.Context, runID, sessionID, harness, cwd, 
 	defer func() { _ = tx.Rollback() }()
 
 	var existing Run
-	err = tx.QueryRowContext(ctx, `SELECT id, session_id, binding_id, op_id, intent_hash, dispatch, started_at, ended_at, outcome
+	err = tx.QueryRowContext(ctx, `SELECT id, session_id, binding_id, op_id, intent_hash, dispatch, started_at, ended_at, outcome, process_id, COALESCE(process_start_time,'')
 		FROM runs WHERE op_id = ?`, opID).
 		Scan(&existing.ID, &existing.SessionID, &existing.BindingID, &existing.OpID, &existing.IntentHash, &existing.Dispatch,
-			&existing.StartedAt, &existing.EndedAt, &existing.Outcome)
+			&existing.StartedAt, &existing.EndedAt, &existing.Outcome, &existing.ProcessID, &existing.ProcessStartTime)
 	switch {
 	case err == nil:
 		if existing.SessionID != sessionID || existing.IntentHash != intentHash {

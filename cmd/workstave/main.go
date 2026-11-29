@@ -108,9 +108,15 @@ func openControlDB(ctx context.Context, path string) (*store.DB, func(), error) 
 
 // recoverAtOwnerStart runs once after the Runtime has acquired the state-directory lock.
 func recoverAtOwnerStart(ctx context.Context, db *store.DB) (store.Recovery, error) {
-	recovered, err := db.RecoverOnStart(ctx)
+	recovered, err := runner.RecoverOnStart(ctx, db)
 	if err != nil {
 		return store.Recovery{}, err
+	}
+	for _, detail := range recovered.ProcessErrors {
+		fmt.Fprintf(os.Stderr, "workstave recovery: %s\n", detail)
+	}
+	if recovered.Running != 0 {
+		fmt.Fprintf(os.Stderr, "workstave recovery: %d matching live process(es); stdio reattach unsupported, conflicting dispatch remains blocked\n", recovered.Running)
 	}
 	if err := db.RecoverMailboxOnStart(ctx); err != nil {
 		return store.Recovery{}, err
@@ -290,9 +296,8 @@ func cmdSetPaused(args []string, paused bool) int {
 	return 0
 }
 
-// cmdRecover marks runs without an outcome as unknown. It takes the state-directory lock, so it
-// refuses to run while another workstave process is executing; otherwise a run in flight
-// elsewhere would be marked unknown too.
+// cmdRecover inspects recorded process identities under the state-directory owner lock and
+// reconciles unfinished Runs. Matching live processes retain their unfinished execution.
 func cmdRecover(args []string) int {
 	fs := flag.NewFlagSet("recover", flag.ContinueOnError)
 	dbPath := fs.String("db", defaultDB(), "database path")
@@ -311,6 +316,6 @@ func cmdRecover(args []string) int {
 		fmt.Fprintf(os.Stderr, "workstave recover: %v\n", err)
 		return 1
 	}
-	fmt.Printf("recovered: %d pending run(s) kept, %d run(s) marked unknown\n", rec.Pending, rec.Unknown)
+	fmt.Printf("recovered: %d pending run(s) kept, %d run(s) marked unknown, %d live process(es) observed\n", rec.Pending, rec.Unknown, rec.Running)
 	return 0
 }

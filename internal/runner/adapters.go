@@ -33,6 +33,7 @@ func (c Claude) Execute(ctx context.Context, req Request, onAcknowledged func(st
 		Dir: req.Dir, SessionID: req.NativeID, Resume: req.Resume, Prompt: req.Prompt,
 		MaxBudget: c.MaxBudget, Model: c.Model, JSONSchema: req.OutputSchema,
 		AppendSystemPrompt: req.AppendSystemPrompt,
+		OnProcess:          req.OnProcess,
 		OnEvent: func(ev claudecode.Event) {
 			if ev.Type == "system" && ev.Subtype == "init" {
 				onAcknowledged(ev.SessionID)
@@ -87,6 +88,7 @@ func (c Codex) Execute(ctx context.Context, req Request, onAcknowledged func(str
 		ConfigOverrides:  c.ConfigOverrides,
 		Prompt:           req.Prompt,
 		OutputSchemaPath: schemaPath,
+		OnProcess:        req.OnProcess,
 		OnEvent: func(ev codex.Event) {
 			if ev.Type == "thread.started" {
 				onAcknowledged(ev.ThreadID)

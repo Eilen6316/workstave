@@ -171,27 +171,64 @@ func (d *DB) DispatchState(ctx context.Context, runID string) (string, error) {
 
 // Recovery reports what RecoverOnStart did.
 type Recovery struct {
-	Pending int64 // runs left pending: never dispatched, still eligible for a fresh dispatch authorization
-	Unknown int64 // runs whose external submission may have happened and whose end was not observed
+	Pending       int64    // runs left pending: never dispatched, still eligible for a fresh dispatch authorization
+	Unknown       int64    // runs whose external submission may have happened and whose end was not observed
+	Running       int64    // runs whose recorded PID and start identity matched a live process at startup
+	ProcessErrors []string // failed OS inspections, reported while the affected Run becomes Unknown
 }
 
 // RecoverOnStart applies Engineering Contracts C6.2 to runs without an outcome. Pending runs
-// are left untouched. Dispatching and acknowledged runs become unknown, because this build has
-// no way to find out whether their process is still alive (process discovery is Not Tested), so
-// there is no evidence to keep them running or to prove they never executed. An unknown run
-// restricts only operations that conflict with it. Call it once at start, after the state
-// directory lock is taken and before any new dispatch.
-func (d *DB) RecoverOnStart(ctx context.Context) (Recovery, error) {
-	var r Recovery
-	if err := d.sql.QueryRowContext(ctx, `SELECT COUNT(*) FROM runs WHERE outcome IS NULL AND dispatch = 'pending'`).Scan(&r.Pending); err != nil {
-		return Recovery{}, fmt.Errorf("store: count pending runs: %w", err)
-	}
-	res, err := d.sql.ExecContext(ctx, `UPDATE runs SET outcome = 'unknown', ended_at = ? WHERE outcome IS NULL AND dispatch IN ('dispatching','acknowledged')`, nowMS())
+// are left untouched. The Runtime supplies only identities it just observed alive. Matching
+// Runs retain their unfinished state, and other dispatched Runs become Unknown. Call once
+// after taking the state-directory lock, before new dispatch. Discovery grants no reattach.
+func (d *DB) RecoverOnStart(ctx context.Context, live ...Run) (Recovery, error) {
+	tx, err := d.sql.BeginTx(ctx, nil)
 	if err != nil {
-		return Recovery{}, fmt.Errorf("store: mark undispatched-or-unobserved runs: %w", err)
+		return Recovery{}, fmt.Errorf("store: begin startup recovery: %w", err)
 	}
-	if r.Unknown, err = res.RowsAffected(); err != nil {
-		return Recovery{}, fmt.Errorf("store: count unknown runs: %w", err)
+	defer func() { _ = tx.Rollback() }()
+	rows, err := tx.QueryContext(ctx, `SELECT id, dispatch, process_id, COALESCE(process_start_time,'') FROM runs WHERE outcome IS NULL`)
+	if err != nil {
+		return Recovery{}, fmt.Errorf("store: read recovery Runs: %w", err)
+	}
+	var runs []Run
+	for rows.Next() {
+		var run Run
+		if err := rows.Scan(&run.ID, &run.Dispatch, &run.ProcessID, &run.ProcessStartTime); err != nil {
+			_ = rows.Close()
+			return Recovery{}, fmt.Errorf("store: read recovery Run: %w", err)
+		}
+		runs = append(runs, run)
+	}
+	if err := rows.Err(); err != nil {
+		_ = rows.Close()
+		return Recovery{}, fmt.Errorf("store: read recovery Runs: %w", err)
+	}
+	if err := rows.Close(); err != nil {
+		return Recovery{}, fmt.Errorf("store: close recovery Runs: %w", err)
+	}
+	observed := make(map[string]Run, len(live))
+	for _, run := range live {
+		observed[run.ID] = run
+	}
+	var r Recovery
+	for _, run := range runs {
+		if run.Dispatch == DispatchPending {
+			r.Pending++
+			continue
+		}
+		process, found := observed[run.ID]
+		if found && run.ProcessID.Valid && run.ProcessID == process.ProcessID && run.ProcessStartTime != "" && run.ProcessStartTime == process.ProcessStartTime {
+			r.Running++
+			continue
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE runs SET outcome = 'unknown', ended_at = ? WHERE id = ?`, nowMS(), run.ID); err != nil {
+			return Recovery{}, fmt.Errorf("store: mark Run %q unknown: %w", run.ID, err)
+		}
+		r.Unknown++
+	}
+	if err := tx.Commit(); err != nil {
+		return Recovery{}, fmt.Errorf("store: commit startup recovery: %w", err)
 	}
 	return r, nil
 }

@@ -288,8 +288,8 @@ func applyMessageFacts(ctx context.Context, tx *sql.Tx, workID, messageID string
 }
 
 // RecoverMailboxOnStart reconciles Mailbox inputs left processing by a dead owner. Inputs with
-// no Main Run are safe to return to pending. Inputs with a persisted Run and no terminal result
-// become unknown and are never replayed automatically.
+// no Main Run are safe to return to pending. Call after Run recovery. A live Run remains
+// processing, while inputs whose Run became Unknown remain blocked for reconciliation.
 func (d *DB) RecoverMailboxOnStart(ctx context.Context) error {
 	if _, err := d.sql.ExecContext(ctx, `UPDATE mailbox SET state = 'pending', result = NULL, result_detail = NULL, started_at = NULL
 		WHERE state = 'processing' AND NOT EXISTS (SELECT 1 FROM main_runs WHERE main_runs.mailbox_sequence = mailbox.sequence)`); err != nil {
@@ -298,7 +298,7 @@ func (d *DB) RecoverMailboxOnStart(ctx context.Context) error {
 	if _, err := d.sql.ExecContext(ctx, `UPDATE mailbox SET state = 'unknown', result = 'unknown', result_detail = 'interrupted_main_run', finished_at = ?
 		WHERE state = 'processing' AND EXISTS (
 			SELECT 1 FROM main_runs mr JOIN runs r ON r.id = mr.run_id
-			WHERE mr.mailbox_sequence = mailbox.sequence AND (r.outcome IS NULL OR r.outcome = 'unknown')
+			WHERE mr.mailbox_sequence = mailbox.sequence AND r.outcome = 'unknown'
 		)`, nowMS()); err != nil {
 		return fmt.Errorf("store: mark interrupted Mailbox inputs unknown: %w", err)
 	}

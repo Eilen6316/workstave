@@ -11,6 +11,7 @@ import (
 	"fmt"
 
 	"workstave/internal/outcome"
+	"workstave/internal/procgroup"
 	"workstave/internal/redact"
 	"workstave/internal/store"
 )
@@ -27,6 +28,8 @@ type Request struct {
 	// AppendSystemPrompt, when non-empty, is appended to the active system prompt. Only Claude
 	// Code supports this; other adapters ignore it.
 	AppendSystemPrompt string
+	// OnProcess records the launched OS process before its first acknowledgement is read.
+	OnProcess func(int)
 }
 
 // Execution contains the terminal outcome and final assistant text observed from the Harness.
@@ -236,6 +239,18 @@ func executeAuthorized(ctx context.Context, db *store.DB, h Harness, bindingID i
 func runHarness(ctx context.Context, db *store.DB, h Harness, bindingID int64, runID string, req Request) (Execution, error) {
 	var idErr error
 	recordCtx := context.WithoutCancel(ctx)
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	req.OnProcess = func(pid int) {
+		start, err := procgroup.StartTime(pid)
+		if err == nil {
+			err = db.RecordRunProcess(recordCtx, runID, pid, start)
+		}
+		if err != nil {
+			idErr = fmt.Errorf("runner: record launched process for Run %q: %w", runID, err)
+			cancel()
+		}
+	}
 	execution, runErr := h.Execute(ctx, req, func(id string) {
 		if idErr != nil {
 			return

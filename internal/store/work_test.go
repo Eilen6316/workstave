@@ -185,6 +185,9 @@ func TestRecoverMailboxDoesNotReplayCommittedMainRun(t *testing.T) {
 	if _, err := db.BeginMainRun(ctx, MainRunStart{RunID: "run-a1", OpID: "main-msg-a1", WorkID: "w1", MainSessionID: "main-w1", ConversationID: "conv-a", MailboxSequence: item.Sequence, SourceMessageID: "msg-a1", Harness: "codex", WorkingDir: "/work", IntentHash: "intent-main", InputSnapshot: `{}`}); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := db.RecoverOnStart(ctx); err != nil {
+		t.Fatal(err)
+	}
 	if err := db.RecoverMailboxOnStart(ctx); err != nil {
 		t.Fatal(err)
 	}
