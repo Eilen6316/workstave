@@ -110,6 +110,14 @@ CREATE TABLE IF NOT EXISTS main_runs (
 	started_at        INTEGER NOT NULL,
 	ended_at          INTEGER
 );
+CREATE TABLE IF NOT EXISTS main_run_fact_refs (
+	run_id            TEXT NOT NULL REFERENCES main_runs(run_id),
+	kind              TEXT NOT NULL,
+	key               TEXT NOT NULL,
+	revision          INTEGER NOT NULL,
+	source_message_id TEXT NOT NULL,
+	PRIMARY KEY (run_id, kind, key, revision)
+);
 CREATE TABLE IF NOT EXISTS work_facts (
 	work_id           TEXT NOT NULL REFERENCES works(id),
 	kind              TEXT NOT NULL CHECK (kind IN ('requirement','decision')),
@@ -133,7 +141,7 @@ type DB struct {
 // schemaVersion is stored in PRAGMA user_version. Open refuses a database whose version is
 // newer than this, so an older binary never writes into a schema it does not understand.
 // Databases created before versioning have user_version 0 and are stamped on first open.
-const schemaVersion = 7
+const schemaVersion = 8
 
 // Open opens or creates the database at path and applies the schema. Every connection runs
 // with synchronous=FULL so a committed record survives a power loss, not only a process crash.
@@ -160,6 +168,10 @@ func Open(ctx context.Context, path string) (*DB, error) {
 		return nil, err
 	}
 	if err := migrateIdentityAndResults(ctx, db); err != nil {
+		_ = db.Close()
+		return nil, err
+	}
+	if err := migrateMainFactRefs(ctx, db); err != nil {
 		_ = db.Close()
 		return nil, err
 	}

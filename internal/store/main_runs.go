@@ -162,6 +162,12 @@ func (d *DB) CompleteMainRun(ctx context.Context, runID string, completion MainC
 	if err != nil {
 		return fmt.Errorf("store: Main Run record %q: %w", runID, err)
 	}
+	var snapshot struct {
+		Context *MainContext `json:"context"`
+	}
+	snapshotErr := json.Unmarshal([]byte(inputSnapshot), &snapshot)
+	snapshotValid := snapshotErr == nil && snapshot.Context != nil &&
+		snapshot.Context.WorkID == workID && snapshot.Context.Revision == contextRevision
 	processingResult := completion.Result
 	resultDetail := completion.ResultDetail
 	if processingResult == "" {
@@ -188,11 +194,7 @@ func (d *DB) CompleteMainRun(ctx context.Context, runID string, completion MainC
 	if runOutcome == outcome.Completed && processingResult == "completed" {
 		changes := slices.Clone(completion.Changes)
 		if len(changes) != 0 {
-			var snapshot struct {
-				Context *MainContext `json:"context"`
-			}
-			if err := json.Unmarshal([]byte(inputSnapshot), &snapshot); err != nil || snapshot.Context == nil ||
-				snapshot.Context.WorkID != workID || snapshot.Context.Revision != contextRevision {
+			if !snapshotValid {
 				processingResult = "failed"
 				resultDetail = "invalid_main_input_snapshot"
 			} else {
@@ -232,6 +234,14 @@ func (d *DB) CompleteMainRun(ctx context.Context, runID string, completion MainC
 			} else if detail != "" {
 				processingResult = "failed"
 				resultDetail = detail
+			}
+		}
+	}
+	if snapshotValid {
+		for _, fact := range snapshot.Context.Facts {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO main_run_fact_refs(run_id, kind, key, revision, source_message_id)
+				VALUES (?,?,?,?,?)`, runID, fact.Kind, fact.Key, fact.Revision, fact.SourceMessageID); err != nil {
+				return fmt.Errorf("store: persist fact reference for Main Run %q: %w", runID, err)
 			}
 		}
 	}
