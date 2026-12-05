@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"workstave/internal/daemonapi"
 	"workstave/internal/lock"
 	"workstave/internal/runner"
 	"workstave/internal/store"
@@ -336,6 +337,9 @@ func cmdWorkState(args []string) int {
 func cmdDaemon(args []string) int {
 	fs := flag.NewFlagSet("daemon", flag.ContinueOnError)
 	dbPath := fs.String("db", defaultDB(), "database path")
+	listenAddr := fs.String("listen", "", "optional loopback HTTP/SSE API address (e.g. 127.0.0.1:8787)")
+	tokenFile := fs.String("token-file", "", "optional file path (0600) to write the generated Daemon API bearer token")
+	budget := fs.String("budget", "0.05", "claude only: USD cap per Run")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -351,10 +355,46 @@ func cmdDaemon(args []string) int {
 		fmt.Fprintf(os.Stderr, "workstave daemon: runtime recovery: %v\n", err)
 		return 1
 	}
+	var workers sync.WaitGroup
+	apiErrCh := make(chan error, 1)
+	if *listenAddr != "" {
+		srv, err := daemonapi.New(db, "")
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "workstave daemon: create API server: %v\n", err)
+			return 1
+		}
+		ln, err := daemonapi.ListenLoopback(*listenAddr)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "workstave daemon: %v\n", err)
+			return 1
+		}
+		if *tokenFile != "" {
+			if err := os.WriteFile(*tokenFile, []byte(srv.Token()+"\n"), 0o600); err != nil {
+				_ = ln.Close()
+				fmt.Fprintf(os.Stderr, "workstave daemon: write token file: %v\n", err)
+				return 1
+			}
+			defer func() { _ = os.Remove(*tokenFile) }()
+		}
+		fmt.Printf("api_listen=%s\n", ln.Addr().String())
+		workers.Add(1)
+		go func() {
+			defer workers.Done()
+			if err := srv.Serve(ctx, ln); err != nil {
+				apiErrCh <- err
+			}
+		}()
+	}
 	fmt.Println("daemon=ready")
 	ticker := time.NewTicker(500 * time.Millisecond)
 	defer ticker.Stop()
-	var workers sync.WaitGroup
+
+	var mu sync.Mutex
+	activeWorks := make(map[string]bool)
+	activeTasks := make(map[string]bool)
+	harnessFactory := func(name string) (runner.Harness, error) {
+		return makeHarness(name, *budget)
+	}
 	for {
 		workIDs, err := db.PendingWorkIDs(ctx)
 		if err != nil {
@@ -362,17 +402,62 @@ func cmdDaemon(args []string) int {
 			return 1
 		}
 		for _, workID := range workIDs {
+			mu.Lock()
+			busy := activeWorks[workID]
+			if !busy {
+				activeWorks[workID] = true
+			}
+			mu.Unlock()
+			if busy {
+				continue
+			}
 			workers.Add(1)
 			go func(workID string) {
 				defer workers.Done()
-				if err := workflow.ProcessPending(ctx, db, workID, "", func(name string) (runner.Harness, error) {
-					return makeHarness(name, "0.05")
-				}); err != nil && ctx.Err() == nil {
+				defer func() {
+					mu.Lock()
+					delete(activeWorks, workID)
+					mu.Unlock()
+				}()
+				if err := workflow.ProcessPending(ctx, db, workID, "", harnessFactory); err != nil && ctx.Err() == nil {
 					fmt.Fprintf(os.Stderr, "workstave daemon: work=%s: %v\n", workID, err)
 				}
 			}(workID)
 		}
+		tasks, err := db.RunnableTasks(ctx, "")
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "workstave daemon: list runnable tasks: %v\n", err)
+			return 1
+		}
+		for _, task := range tasks {
+			mu.Lock()
+			busy := activeTasks[task.ID]
+			if !busy {
+				activeTasks[task.ID] = true
+			}
+			mu.Unlock()
+			if busy {
+				continue
+			}
+			workers.Add(1)
+			go func(taskID string) {
+				defer workers.Done()
+				defer func() {
+					mu.Lock()
+					delete(activeTasks, taskID)
+					mu.Unlock()
+				}()
+				if _, err := workflow.RunTask(ctx, db, taskID, harnessFactory); err != nil && ctx.Err() == nil {
+					fmt.Fprintf(os.Stderr, "workstave daemon: task=%s: %v\n", taskID, err)
+				}
+			}(task.ID)
+		}
 		select {
+		case err := <-apiErrCh:
+			fmt.Fprintf(os.Stderr, "workstave daemon: API server: %v\n", err)
+			stop()
+			workers.Wait()
+			return 1
 		case <-ctx.Done():
 			workers.Wait()
 			return 0

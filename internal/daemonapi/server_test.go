@@ -1,0 +1,246 @@
+package daemonapi
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"workstave/internal/store"
+)
+
+func openTestAPI(t *testing.T) (*Server, *store.DB, *httptest.Server) {
+	t.Helper()
+	db, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "workstave.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	srv, err := New(db, "test-local-token")
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv.pollInterval = 20 * time.Millisecond
+	ts := httptest.NewServer(srv.Handler())
+	t.Cleanup(ts.Close)
+	return srv, db, ts
+}
+
+func doJSON(t *testing.T, ts *httptest.Server, token, method, path string, body any) *http.Response {
+	t.Helper()
+	var reader *bytes.Reader
+	if body != nil {
+		raw, err := json.Marshal(body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		reader = bytes.NewReader(raw)
+	} else {
+		reader = bytes.NewReader(nil)
+	}
+	req, err := http.NewRequest(method, ts.URL+path, reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return resp
+}
+
+func TestListenLoopbackRejectsNonLoopbackAddresses(t *testing.T) {
+	if ln, err := ListenLoopback("0.0.0.0:0"); err == nil {
+		_ = ln.Close()
+		t.Fatal("ListenLoopback accepted non-loopback 0.0.0.0")
+	}
+	ln, err := ListenLoopback("127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("ListenLoopback rejected 127.0.0.1: %v", err)
+	}
+	_ = ln.Close()
+}
+
+func TestAuthAndFastPathEndpoints(t *testing.T) {
+	srv, _, ts := openTestAPI(t)
+
+	// Missing or invalid token rejected.
+	resp := doJSON(t, ts, "", http.MethodGet, "/v1/health", nil)
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("unauthenticated status=%d, want 401", resp.StatusCode)
+	}
+	resp = doJSON(t, ts, "wrong-token", http.MethodGet, "/v1/health", nil)
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("wrong-token status=%d, want 401", resp.StatusCode)
+	}
+
+	// Create Work, Conversation, accept message, inspect status, pause/unpause, create & cancel task.
+	resp = doJSON(t, ts, srv.Token(), http.MethodPost, "/v1/works", map[string]any{
+		"id": "work-1", "harness": "claude-code", "working_dir": "/repo",
+	})
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("create work status=%d, want 201", resp.StatusCode)
+	}
+
+	resp = doJSON(t, ts, srv.Token(), http.MethodPost, "/v1/works/work-1/conversations", map[string]any{"id": "conv-a"})
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("create conv status=%d, want 201", resp.StatusCode)
+	}
+
+	resp = doJSON(t, ts, srv.Token(), http.MethodPost, "/v1/conversations/conv-a/messages", map[string]any{
+		"message_id": "msg-1", "body": "Use JWT.",
+	})
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusAccepted {
+		t.Fatalf("accept message status=%d, want 202", resp.StatusCode)
+	}
+
+	resp = doJSON(t, ts, srv.Token(), http.MethodPost, "/v1/works/work-1/pause", nil)
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("pause status=%d, want 200", resp.StatusCode)
+	}
+
+	resp = doJSON(t, ts, srv.Token(), http.MethodGet, "/v1/works/work-1/status", nil)
+	var status store.WorkQueueStatus
+	if err := json.NewDecoder(resp.Body).Decode(&status); err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	if !status.Paused || status.PendingCount != 1 || status.MainState != "idle" {
+		t.Fatalf("status=%+v", status)
+	}
+
+	resp = doJSON(t, ts, srv.Token(), http.MethodPost, "/v1/works/work-1/tasks", map[string]any{
+		"id": "task-1", "op_id": "op-1", "title": "Build auth", "goal": "Implement JWT", "harness": "codex",
+	})
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("create task status=%d, want 201", resp.StatusCode)
+	}
+
+	// Idempotent task creation returns 200.
+	resp = doJSON(t, ts, srv.Token(), http.MethodPost, "/v1/works/work-1/tasks", map[string]any{
+		"id": "task-1-dup", "op_id": "op-1", "title": "Build auth", "goal": "Implement JWT", "harness": "codex",
+	})
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("idempotent task status=%d, want 200", resp.StatusCode)
+	}
+
+	resp = doJSON(t, ts, srv.Token(), http.MethodPost, "/v1/tasks/task-1/cancel", nil)
+	var cancelled store.Task
+	if err := json.NewDecoder(resp.Body).Decode(&cancelled); err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusOK || cancelled.State != store.TaskCancelled {
+		t.Fatalf("cancel task status=%d task=%+v", resp.StatusCode, cancelled)
+	}
+}
+
+func TestSSEEventStreamAndCursorReconnect(t *testing.T) {
+	srv, db, ts := openTestAPI(t)
+	ctx := context.Background()
+	if err := db.CreateWork(ctx, "work-sse", "main-sse"); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.CreateConversation(ctx, "conv-a", "work-sse"); err != nil {
+		t.Fatal(err)
+	}
+
+	// Stream 1: connect, trigger one event, read it, then disconnect (Detach).
+	streamCtx1, cancel1 := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel1()
+	req1, err := http.NewRequestWithContext(streamCtx1, http.MethodGet, ts.URL+"/v1/works/work-sse/events/stream", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req1.Header.Set("Authorization", "Bearer "+srv.Token())
+	resp1, err := http.DefaultClient.Do(req1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp1.Body.Close()
+	if resp1.StatusCode != http.StatusOK || !strings.HasPrefix(resp1.Header.Get("Content-Type"), "text/event-stream") {
+		t.Fatalf("SSE headers=%v status=%d", resp1.Header, resp1.StatusCode)
+	}
+
+	if _, err := db.AcceptUserMessage(ctx, "msg-1", "conv-a", "Hello SSE", nil); err != nil {
+		t.Fatal(err)
+	}
+	firstID, firstType := readOneSSEEvent(t, bufio.NewScanner(resp1.Body))
+	if firstID == "" || firstType != "mailbox.accepted" {
+		t.Fatalf("first SSE event id=%q type=%q", firstID, firstType)
+	}
+	cancel1()
+	_ = resp1.Body.Close()
+
+	// While disconnected, emit another event.
+	if err := db.SetWorkPaused(ctx, "work-sse", true); err != nil {
+		t.Fatal(err)
+	}
+
+	// Stream 2: reconnect with Last-Event-ID and receive only the missed pause event.
+	streamCtx2, cancel2 := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel2()
+	req2, err := http.NewRequestWithContext(streamCtx2, http.MethodGet, ts.URL+"/v1/works/work-sse/events/stream", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req2.Header.Set("Authorization", "Bearer "+srv.Token())
+	req2.Header.Set("Last-Event-ID", firstID)
+	resp2, err := http.DefaultClient.Do(req2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp2.Body.Close()
+
+	secondID, secondType := readOneSSEEvent(t, bufio.NewScanner(resp2.Body))
+	if secondID == firstID || secondType != "work.paused" {
+		t.Fatalf("reconnected SSE event id=%q type=%q, want work.paused after %q", secondID, secondType, firstID)
+	}
+}
+
+func readOneSSEEvent(t *testing.T, scanner *bufio.Scanner) (string, string) {
+	t.Helper()
+	var id, eventType string
+	for scanner.Scan() {
+		line := scanner.Text()
+		if line == "" {
+			if id != "" || eventType != "" {
+				return id, eventType
+			}
+			continue
+		}
+		if strings.HasPrefix(line, ":") {
+			continue
+		}
+		if v, ok := strings.CutPrefix(line, "id: "); ok {
+			id = v
+		} else if v, ok := strings.CutPrefix(line, "event: "); ok {
+			eventType = v
+		}
+	}
+	if err := scanner.Err(); err != nil {
+		t.Fatalf("read SSE stream: %v", err)
+	}
+	t.Fatal("SSE stream ended before an event arrived")
+	return "", ""
+}

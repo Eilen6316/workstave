@@ -5,7 +5,10 @@
 //	workstave ask -conversation ID [-message ID] -prompt TEXT [-wait] [-experiment-harness codex|claude] [-db PATH]
 //	workstave history -conversation ID [-db PATH]
 //	workstave state -work ID [-history] [-db PATH]
-//	workstave daemon [-db PATH]
+//	workstave status -work ID [-db PATH]
+//	workstave events -work ID [-after CURSOR] [-limit N] [-db PATH]
+//	workstave task create|list|show|accept|cancel [flags]
+//	workstave daemon [-listen 127.0.0.1:PORT] [-token-file PATH] [-db PATH]
 //	workstave run -harness codex|claude -prompt TEXT [-dir DIR] [-db PATH] [-op ID] [-budget USD]
 //	workstave resume -session ID -harness codex|claude -prompt TEXT [-db PATH] [-op ID] [-budget USD]
 //	workstave pause -work ID [-db PATH]
@@ -33,7 +36,7 @@ func main() { os.Exit(run(os.Args[1:])) }
 
 func run(args []string) int {
 	if len(args) == 0 {
-		fmt.Fprintln(os.Stderr, "usage: workstave work|conversation|ask|history|state|daemon|run|resume|pause|unpause|recover [flags]")
+		fmt.Fprintln(os.Stderr, "usage: workstave work|conversation|ask|history|state|status|events|task|daemon|run|resume|pause|unpause|recover [flags]")
 		return 2
 	}
 	switch args[0] {
@@ -47,6 +50,12 @@ func run(args []string) int {
 		return cmdHistory(args[1:])
 	case "state":
 		return cmdWorkState(args[1:])
+	case "status":
+		return cmdStatus(args[1:])
+	case "events":
+		return cmdEvents(args[1:])
+	case "task":
+		return cmdTask(args[1:])
 	case "daemon":
 		return cmdDaemon(args[1:])
 	case "run":
@@ -119,6 +128,9 @@ func recoverAtOwnerStart(ctx context.Context, db *store.DB) (store.Recovery, err
 		fmt.Fprintf(os.Stderr, "workstave recovery: %d matching live process(es); stdio reattach unsupported, conflicting dispatch remains blocked\n", recovered.Running)
 	}
 	if err := db.RecoverMailboxOnStart(ctx); err != nil {
+		return store.Recovery{}, err
+	}
+	if err := db.RecoverTasksOnStart(ctx); err != nil {
 		return store.Recovery{}, err
 	}
 	return recovered, nil
