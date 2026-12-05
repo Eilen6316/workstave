@@ -9,6 +9,8 @@ import (
 	"io"
 	"os"
 	"strings"
+
+	"workstave/internal/worktree"
 )
 
 // ArtifactSpec registers an artifact produced by a Task Run.
@@ -109,6 +111,20 @@ func (d *DB) VerifyTaskArtifact(ctx context.Context, artifactID string) (Artifac
 				result.VersionMatch = true
 			} else {
 				result.Reason = fmt.Sprintf("digest mismatch: expected %s, got %s", art.Version, digest)
+			}
+		}
+	case "git_commit":
+		resolved, err := worktree.VerifyCommit(ctx, art.Location, art.Version, art.Retention)
+		if err != nil {
+			result.ActualVersion = resolved
+			result.Reason = err.Error()
+		} else {
+			result.Exists = true
+			result.ActualVersion = resolved
+			if strings.EqualFold(resolved, art.Version) || strings.HasPrefix(strings.ToLower(resolved), strings.ToLower(art.Version)) {
+				result.VersionMatch = true
+			} else {
+				result.Reason = fmt.Sprintf("commit mismatch: expected %s, got %s", art.Version, resolved)
 			}
 		}
 	default:

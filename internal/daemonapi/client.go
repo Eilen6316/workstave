@@ -199,6 +199,25 @@ func (c *Client) CancelTask(ctx context.Context, taskID string) (CancelTaskResul
 	return out, err
 }
 
+// ReconcileTask explicitly resolves a Task in needs_reconciliation via the Daemon API.
+func (c *Client) ReconcileTask(ctx context.Context, taskID, resolution, note string) (store.Task, error) {
+	var out store.Task
+	_, err := c.do(ctx, http.MethodPost, "/v1/tasks/"+url.PathEscape(taskID)+"/reconcile", map[string]any{
+		"resolution": resolution,
+		"note":       note,
+	}, &out)
+	return out, err
+}
+
+// WorkNotifications fetches actionable Work-level notifications via the Daemon API.
+func (c *Client) WorkNotifications(ctx context.Context, workID string) ([]store.WorkNotification, error) {
+	var out struct {
+		Notifications []store.WorkNotification `json:"notifications"`
+	}
+	_, err := c.do(ctx, http.MethodGet, "/v1/works/"+url.PathEscape(workID)+"/notifications", nil, &out)
+	return out.Notifications, err
+}
+
 // StreamEvents subscribes to a Work's SSE stream starting strictly after afterCursor.
 // It delivers each decoded WorkEvent to onEvent until onEvent returns false, ctx is cancelled,
 // or the stream encounters an error.

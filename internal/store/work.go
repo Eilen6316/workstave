@@ -117,6 +117,49 @@ func (d *DB) Work(ctx context.Context, workID string) (Work, error) {
 	return w, nil
 }
 
+// Works lists all persisted Works in creation order.
+func (d *DB) Works(ctx context.Context) ([]Work, error) {
+	rows, err := d.sql.QueryContext(ctx, `SELECT id, main_session_id, main_harness, working_dir, revision, controller_epoch, created_at
+		FROM works ORDER BY created_at ASC, id ASC`)
+	if err != nil {
+		return nil, fmt.Errorf("store: list works: %w", err)
+	}
+	defer rows.Close()
+	out := make([]Work, 0)
+	for rows.Next() {
+		var w Work
+		if err := rows.Scan(&w.ID, &w.MainSessionID, &w.MainHarness, &w.WorkingDir, &w.Revision, &w.ControllerEpoch, &w.CreatedAt); err != nil {
+			return nil, fmt.Errorf("store: scan work: %w", err)
+		}
+		out = append(out, w)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("store: list works: %w", err)
+	}
+	return out, nil
+}
+
+// ConversationsForWork lists all independent Conversations belonging to one Work.
+func (d *DB) ConversationsForWork(ctx context.Context, workID string) ([]Conversation, error) {
+	rows, err := d.sql.QueryContext(ctx, `SELECT id, work_id, created_at FROM conversations WHERE work_id = ? ORDER BY created_at ASC, id ASC`, workID)
+	if err != nil {
+		return nil, fmt.Errorf("store: list conversations for Work %q: %w", workID, err)
+	}
+	defer rows.Close()
+	out := make([]Conversation, 0)
+	for rows.Next() {
+		var c Conversation
+		if err := rows.Scan(&c.ID, &c.WorkID, &c.CreatedAt); err != nil {
+			return nil, fmt.Errorf("store: scan conversation: %w", err)
+		}
+		out = append(out, c)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("store: list conversations for Work %q: %w", workID, err)
+	}
+	return out, nil
+}
+
 // CreateConversation creates a new independent message history inside a Work.
 func (d *DB) CreateConversation(ctx context.Context, id, workID string) error {
 	if _, err := d.sql.ExecContext(ctx, `INSERT INTO conversations(id, work_id, created_at) VALUES (?,?,?)`, id, workID, nowMS()); err != nil {

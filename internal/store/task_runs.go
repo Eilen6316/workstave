@@ -247,7 +247,7 @@ func (d *DB) AcceptTask(ctx context.Context, taskID string, controllerEpoch int6
 		return err
 	}
 	for _, art := range artifacts {
-		if art.Kind != "file" {
+		if art.Kind != "file" && art.Kind != "git_commit" {
 			continue
 		}
 		v, err := d.VerifyTaskArtifact(ctx, art.ID)

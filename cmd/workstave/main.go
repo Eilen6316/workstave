@@ -7,7 +7,8 @@
 //	workstave state -work ID [-history] [-db PATH]
 //	workstave status -work ID [-db PATH]
 //	workstave events -work ID [-after CURSOR] [-limit N] [-db PATH]
-//	workstave task create|list|show|accept|cancel [flags]
+//	workstave notifications -work ID [-db PATH]
+//	workstave task create|list|show|accept|cancel|reconcile [flags]
 //	workstave daemon [-listen 127.0.0.1:PORT] [-token-file PATH] [-db PATH]
 //	workstave run -harness codex|claude -prompt TEXT [-dir DIR] [-db PATH] [-op ID] [-budget USD]
 //	workstave resume -session ID -harness codex|claude -prompt TEXT [-db PATH] [-op ID] [-budget USD]
@@ -36,7 +37,7 @@ func main() { os.Exit(run(os.Args[1:])) }
 
 func run(args []string) int {
 	if len(args) == 0 {
-		fmt.Fprintln(os.Stderr, "usage: workstave work|conversation|ask|history|state|status|events|task|daemon|run|resume|pause|unpause|recover [flags]")
+		fmt.Fprintln(os.Stderr, "usage: workstave work|conversation|ask|history|state|status|events|notifications|task|daemon|run|resume|pause|unpause|recover [flags]")
 		return 2
 	}
 	switch args[0] {
@@ -54,6 +55,8 @@ func run(args []string) int {
 		return cmdStatus(args[1:])
 	case "events":
 		return cmdEvents(args[1:])
+	case "notifications":
+		return cmdNotifications(args[1:])
 	case "task":
 		return cmdTask(args[1:])
 	case "daemon":

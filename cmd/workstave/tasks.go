@@ -101,7 +101,7 @@ func cmdEvents(args []string) int {
 
 func cmdTask(args []string) int {
 	if len(args) == 0 {
-		fmt.Fprintln(os.Stderr, "usage: workstave task create|list|show|accept|cancel [flags]")
+		fmt.Fprintln(os.Stderr, "usage: workstave task create|list|show|accept|cancel|reconcile [flags]")
 		return 2
 	}
 	switch args[0] {
@@ -115,10 +115,47 @@ func cmdTask(args []string) int {
 		return cmdTaskAccept(args[1:])
 	case "cancel":
 		return cmdTaskCancel(args[1:])
+	case "reconcile":
+		return cmdTaskReconcile(args[1:])
 	default:
 		fmt.Fprintf(os.Stderr, "workstave task: unknown subcommand %q\n", args[0])
 		return 2
 	}
+}
+
+func cmdNotifications(args []string) int {
+	fs := flag.NewFlagSet("notifications", flag.ContinueOnError)
+	workID := fs.String("work", "", "Work identity")
+	dbPath := fs.String("db", defaultDB(), "database path")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	if *workID == "" {
+		fmt.Fprintln(os.Stderr, "workstave notifications: -work is required")
+		return 2
+	}
+	ctx := context.Background()
+	var notes []store.WorkNotification
+	var err error
+	if client := tryDaemonClient(ctx, *dbPath); client != nil {
+		notes, err = client.WorkNotifications(ctx, *workID)
+	} else {
+		db, closeDB, openErr := openControlDB(ctx, *dbPath)
+		if openErr != nil {
+			fmt.Fprintf(os.Stderr, "workstave notifications: %v\n", openErr)
+			return 1
+		}
+		defer closeDB()
+		notes, err = db.WorkNotifications(ctx, *workID)
+	}
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "workstave notifications: %v\n", err)
+		return 1
+	}
+	for _, n := range notes {
+		fmt.Printf("kind=%s task=%s run=%s message=%s summary=%s\n", n.Kind, n.TaskID, n.RunID, n.MessageID, n.Summary)
+	}
+	return 0
 }
 
 func cmdTaskCreate(args []string) int {
@@ -363,6 +400,54 @@ func cmdTaskCancel(args []string) int {
 		return 1
 	}
 	fmt.Printf("task=%s state=%s cancel_requested=%t\n", task.ID, task.State, task.CancelRequested)
+	return 0
+}
+
+func cmdTaskReconcile(args []string) int {
+	fs := flag.NewFlagSet("task reconcile", flag.ContinueOnError)
+	taskID := fs.String("id", "", "Task identity")
+	resolution := fs.String("resolution", "", "retry, cancel, or pending_acceptance")
+	note := fs.String("note", "", "reconciliation evidence note")
+	dbPath := fs.String("db", defaultDB(), "database path")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	if *taskID == "" || *resolution == "" {
+		fmt.Fprintln(os.Stderr, "workstave task reconcile: -id and -resolution are required")
+		return 2
+	}
+	ctx := context.Background()
+	if client := tryDaemonClient(ctx, *dbPath); client != nil {
+		task, err := client.ReconcileTask(ctx, *taskID, *resolution, *note)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "workstave task reconcile: %v\n", err)
+			return 1
+		}
+		fmt.Printf("task=%s state=%s\n", task.ID, task.State)
+		return 0
+	}
+	db, closeDB, err := openControlDB(ctx, *dbPath)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "workstave task reconcile: %v\n", err)
+		return 1
+	}
+	defer closeDB()
+	task, err := db.Task(ctx, *taskID)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "workstave task reconcile: %v\n", err)
+		return 1
+	}
+	work, err := db.Work(ctx, task.WorkID)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "workstave task reconcile: %v\n", err)
+		return 1
+	}
+	updated, err := db.ReconcileTask(ctx, *taskID, *resolution, *note, work.ControllerEpoch)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "workstave task reconcile: %v\n", err)
+		return 1
+	}
+	fmt.Printf("task=%s state=%s\n", updated.ID, updated.State)
 	return 0
 }
 

@@ -48,7 +48,7 @@ func (d *DB) verifyTaskArtifactsForActions(ctx context.Context, actions []TaskAc
 			return nil, err
 		}
 		for _, art := range artifacts {
-			if art.Kind != "file" {
+			if art.Kind != "file" && art.Kind != "git_commit" {
 				continue
 			}
 			v, err := d.VerifyTaskArtifact(ctx, art.ID)

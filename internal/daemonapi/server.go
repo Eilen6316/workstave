@@ -130,11 +130,14 @@ func (s *Server) authorized(r *http.Request) bool {
 
 func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("GET /v1/health", s.handleHealth)
+	s.mux.HandleFunc("GET /v1/works", s.handleListWorks)
 	s.mux.HandleFunc("POST /v1/works", s.handleCreateWork)
 	s.mux.HandleFunc("GET /v1/works/{workID}", s.handleGetWork)
 	s.mux.HandleFunc("GET /v1/works/{workID}/status", s.handleWorkStatus)
+	s.mux.HandleFunc("GET /v1/works/{workID}/notifications", s.handleWorkNotifications)
 	s.mux.HandleFunc("POST /v1/works/{workID}/pause", s.handleSetPaused(true))
 	s.mux.HandleFunc("POST /v1/works/{workID}/unpause", s.handleSetPaused(false))
+	s.mux.HandleFunc("GET /v1/works/{workID}/conversations", s.handleListConversations)
 	s.mux.HandleFunc("POST /v1/works/{workID}/conversations", s.handleCreateConversation)
 	s.mux.HandleFunc("POST /v1/conversations/{conversationID}/messages", s.handleAcceptMessage)
 	s.mux.HandleFunc("GET /v1/conversations/{conversationID}/messages", s.handleListMessages)
@@ -147,6 +150,8 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("POST /v1/tasks/{taskID}/artifacts", s.handleRegisterArtifact)
 	s.mux.HandleFunc("POST /v1/tasks/{taskID}/accept", s.handleAcceptTask)
 	s.mux.HandleFunc("POST /v1/tasks/{taskID}/cancel", s.handleCancelTask)
+	s.mux.HandleFunc("POST /v1/tasks/{taskID}/reconcile", s.handleReconcileTask)
+	s.mux.HandleFunc("POST /v1/tasks/{taskID}/revalidate", s.handleRevalidateTask)
 }
 
 func writeJSON(w http.ResponseWriter, status int, value any) {
