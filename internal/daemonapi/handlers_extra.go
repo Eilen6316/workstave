@@ -135,6 +135,20 @@ func (s *Server) handleWorkUsage(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, usage)
 }
 
+func (s *Server) handleWorkTopology(w http.ResponseWriter, r *http.Request) {
+	workID := r.PathValue("workID")
+	topo, err := s.db.WorkTopology(r.Context(), workID)
+	if err != nil {
+		code := http.StatusInternalServerError
+		if errors.Is(err, sql.ErrNoRows) {
+			code = http.StatusNotFound
+		}
+		writeError(w, code, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, topo)
+}
+
 func (s *Server) handleUpsertWorkFact(w http.ResponseWriter, r *http.Request) {
 	workID := r.PathValue("workID")
 	var req struct {

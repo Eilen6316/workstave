@@ -26,6 +26,7 @@ import {
 } from './icons';
 import { Inspector, type InspectorTab } from './Inspector';
 import { Markdown } from './Markdown';
+import { TopologyView } from './TopologyView';
 import type {
   Conversation,
   HarnessInfo,
@@ -37,6 +38,7 @@ import type {
   WorkFact,
   WorkNotification,
   WorkQueueStatus,
+  WorkTopology,
   WorkUsageSummary,
 } from './types';
 
@@ -75,6 +77,7 @@ export function App() {
   const [selectedWorkID, setSelectedWorkID] = useState('');
   const [facts, setFacts] = useState<WorkFact[]>([]);
   const [status, setStatus] = useState<WorkQueueStatus | null>(null);
+  const [topology, setTopology] = useState<WorkTopology | null>(null);
   const [usage, setUsage] = useState<WorkUsageSummary | null>(null);
   const [notifications, setNotifications] = useState<WorkNotification[]>([]);
   const [conversations, setConversations] = useState<Conversation[]>([]);
@@ -82,6 +85,7 @@ export function App() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [events, setEvents] = useState<WorkEvent[]>([]);
+  const [mainView, setMainView] = useState<'chat' | 'topology'>('chat');
   const [inspectorOpen, setInspectorOpen] = useState(true);
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>('state');
 
@@ -129,10 +133,14 @@ export function App() {
       await api.health();
       setConnected(true);
       setConnProblem('');
-      const [res, harnessRes] = await Promise.all([api.listWorks(), api.listHarnesses()]);
+      // Fetch harnesses without blocking the initial Work list render.
+      void api
+        .listHarnesses()
+        .then((h) => setHarnesses(h.harnesses || []))
+        .catch(() => {});
+      const res = await api.listWorks();
       const list = res.works || [];
       setWorks(list);
-      setHarnesses(harnessRes.harnesses || []);
       if (!selectedWorkID && list.length > 0) {
         setSelectedWorkID(list[0].ID);
       }
@@ -164,10 +172,11 @@ export function App() {
     async (workID: string) => {
       if (!api || !workID) return;
       try {
-        const [workRes, statusRes, usageRes, notifRes, convRes, taskRes, evtRes] =
+        const [workRes, statusRes, topoRes, usageRes, notifRes, convRes, taskRes, evtRes] =
           await Promise.all([
             api.getWork(workID),
             api.getWorkStatus(workID),
+            api.getWorkTopology(workID),
             api.getWorkUsage(workID),
             api.getWorkNotifications(workID),
             api.listConversations(workID),
@@ -176,6 +185,7 @@ export function App() {
           ]);
         setFacts(workRes.facts || []);
         setStatus(statusRes);
+        setTopology(topoRes);
         setUsage(usageRes);
         setNotifications(notifRes.notifications || []);
         const convList = convRes.conversations || [];
@@ -618,8 +628,12 @@ export function App() {
               <button
                 key={c.ID}
                 type="button"
-                className={`nav-item ${c.ID === selectedConvID ? 'active' : ''}`}
-                onClick={() => setSelectedConvID(c.ID)}
+                className={`nav-item ${c.ID === selectedConvID && mainView === 'chat' ? 'active' : ''}`}
+                onClick={() => {
+                  setSelectedConvID(c.ID);
+                  setMainView('chat');
+                  setInspectorOpen(true);
+                }}
               >
                 <span className="nav-item-title">
                   {displayConversationName(selectedWorkID, c.ID)}
@@ -628,13 +642,44 @@ export function App() {
             ))}
           </div>
         )}
+        {connected && selectedWorkID && (
+          <div className="nav-section">
+            <div className="nav-header">
+              <h2 className="section-label">{t.viewTopology}</h2>
+            </div>
+            <button
+              type="button"
+              className={`nav-item ${mainView === 'topology' ? 'active' : ''}`}
+              onClick={() => {
+                setMainView('topology');
+                setInspectorOpen(false);
+              }}
+            >
+              <span className="nav-item-title harness-inline">
+                <LayersIcon />
+                <span>{t.topoTitle}</span>
+              </span>
+              {topology && (
+                <span className="nav-item-meta">
+                  {topology.conversations.length} · 1 Main · {topology.workers.length} Worker
+                </span>
+              )}
+            </button>
+          </div>
+        )}
       </aside>
 
       <main className="main-pane">
         <header className="topbar">
           <div className="topbar-title">
-            <h1>{connected ? currentConvLabel || selectedWorkID || t.appName : t.appName}</h1>
-            {selectedWorkID && connected && currentConvLabel && (
+            <h1>
+              {connected
+                ? mainView === 'topology'
+                  ? t.topoTitle
+                  : currentConvLabel || selectedWorkID || t.appName
+                : t.appName}
+            </h1>
+            {selectedWorkID && connected && (mainView === 'topology' || currentConvLabel) && (
               <span className="meta-text mono topbar-work-id">{selectedWorkID}</span>
             )}
           </div>
@@ -775,6 +820,35 @@ export function App() {
           </div>
         )}
 
+        {connected && mainView === 'topology' && topology ? (
+          <TopologyView
+            t={t}
+            topology={topology}
+            harnesses={harnesses}
+            selectedConvID={selectedConvID}
+            onSelectConversation={(cid) => {
+              setSelectedConvID(cid);
+              setMainView('chat');
+              setInspectorOpen(true);
+            }}
+            onOpenStateTab={() => {
+              setInspectorOpen(true);
+              setInspectorTab('state');
+            }}
+            onOpenTasksTab={() => {
+              setInspectorOpen(true);
+              setInspectorTab('tasks');
+            }}
+            onAcceptTask={async (taskID) => {
+              try {
+                await api.acceptTask(taskID);
+                if (selectedWorkID) await refreshWorkDetail(selectedWorkID);
+              } catch (err) {
+                handleError(err);
+              }
+            }}
+          />
+        ) : (
         <div className="thread-scroll">
           {!connected ? (
             <div className="empty-state">
@@ -974,8 +1048,9 @@ export function App() {
             </div>
           )}
         </div>
+        )}
 
-        {connected && (
+        {connected && mainView === 'chat' && (
           <form
             className="composer-wrap"
             onSubmit={(e) => {

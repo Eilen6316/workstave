@@ -181,6 +181,54 @@ export interface WorkNotification {
   updated_at: number;
 }
 
+export interface ConversationNode {
+  id: string;
+  message_count: number;
+  pending_count: number;
+  processing_count: number;
+}
+
+export interface MainSessionNode {
+  session_id: string;
+  harness: string;
+  model?: string;
+  active_native_id?: string;
+  binding_count: number;
+  run_count: number;
+  usage: RunUsage;
+}
+
+export interface WorkerSessionNode {
+  task_id: string;
+  title: string;
+  state: string;
+  harness: string;
+  model?: string;
+  worker_session_id: string;
+  active_native_id?: string;
+  binding_count: number;
+  current_run_id?: string;
+  run_count: number;
+  depends_on: string[];
+  needs_revalidation: boolean;
+  cancel_requested: boolean;
+  result_summary?: string;
+  usage: RunUsage;
+}
+
+export interface WorkTopology {
+  work_id: string;
+  revision: number;
+  controller_epoch: number;
+  paused: boolean;
+  main_state: 'idle' | 'processing' | 'blocked_unknown';
+  confirmed_facts: number;
+  candidate_facts: number;
+  main_session: MainSessionNode;
+  conversations: ConversationNode[];
+  workers: WorkerSessionNode[];
+}
+
 export interface WorkEvent {
   cursor: number;
   work_id: string;
@@ -217,6 +265,7 @@ export interface WorkstaveAPI {
   getWork(workID: string): Promise<{ work: Work; facts: WorkFact[] }>;
   updateWorkModel(workID: string, model: string): Promise<Work>;
   getWorkStatus(workID: string): Promise<WorkQueueStatus>;
+  getWorkTopology(workID: string): Promise<WorkTopology>;
   getWorkUsage(workID: string): Promise<WorkUsageSummary>;
   upsertWorkFact(
     workID: string,

@@ -21,6 +21,7 @@ contextBridge.exposeInMainWorld('workstave', {
   updateWorkModel: (workID, model) =>
     request('POST', `/v1/works/${encodeURIComponent(workID)}/model`, { model }),
   getWorkStatus: (workID) => request('GET', `/v1/works/${encodeURIComponent(workID)}/status`),
+  getWorkTopology: (workID) => request('GET', `/v1/works/${encodeURIComponent(workID)}/topology`),
   getWorkUsage: (workID) => request('GET', `/v1/works/${encodeURIComponent(workID)}/usage`),
   upsertWorkFact: (workID, payload) =>
     request('POST', `/v1/works/${encodeURIComponent(workID)}/facts`, payload),

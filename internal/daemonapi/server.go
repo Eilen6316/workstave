@@ -136,6 +136,7 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("GET /v1/works/{workID}", s.handleGetWork)
 	s.mux.HandleFunc("POST /v1/works/{workID}/model", s.handleUpdateWorkModel)
 	s.mux.HandleFunc("GET /v1/works/{workID}/status", s.handleWorkStatus)
+	s.mux.HandleFunc("GET /v1/works/{workID}/topology", s.handleWorkTopology)
 	s.mux.HandleFunc("GET /v1/works/{workID}/usage", s.handleWorkUsage)
 	s.mux.HandleFunc("POST /v1/works/{workID}/facts", s.handleUpsertWorkFact)
 	s.mux.HandleFunc("GET /v1/works/{workID}/facts/history", s.handleWorkFactHistory)

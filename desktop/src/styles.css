@@ -675,6 +675,179 @@ textarea:focus-visible {
   min-width: 0;
 }
 
+/* Segmented view switcher (Chat / Sessions) */
+.view-switch {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: 9px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  gap: 2px;
+}
+
+.view-switch-btn {
+  padding: 4px 10px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.view-switch-btn:hover {
+  color: var(--text-primary);
+}
+
+.view-switch-btn.active {
+  background: var(--bg-canvas);
+  color: var(--text-primary);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+}
+
+/* Collaboration & Session Topology View */
+.topo-scroll {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 28px 24px 36px;
+  background: var(--bg-canvas);
+  container-type: inline-size;
+}
+
+.topo-canvas {
+  max-width: 1080px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: minmax(170px, 0.85fr) 24px minmax(230px, 1fr) 24px minmax(260px, 1.2fr);
+  align-items: start;
+  gap: 12px;
+}
+
+@container (max-width: 780px) {
+  .topo-canvas {
+    grid-template-columns: 1fr;
+  }
+  .topo-arrow {
+    padding-top: 0 !important;
+    transform: rotate(90deg);
+  }
+}
+
+.topo-col {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.topo-col-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 2px;
+}
+
+.topo-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.topo-node {
+  width: 100%;
+  text-align: left;
+  padding: 14px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--bg-canvas);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.topo-node-main {
+  border-color: var(--border-strong);
+  background: var(--bg-rail);
+}
+
+.topo-node-clickable {
+  cursor: pointer;
+  transition: border-color 120ms ease, background-color 120ms ease;
+}
+
+.topo-node-clickable:hover {
+  border-color: var(--border-strong);
+  background: var(--bg-subtle);
+}
+
+.topo-node-clickable.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.topo-arrow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-top: 56px;
+  color: var(--border-strong);
+}
+
+.topo-vert-connector {
+  width: 1px;
+  height: 14px;
+  background: var(--border-strong);
+  margin: -4px auto;
+}
+
+.topo-kv-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-top: 4px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+}
+
+.topo-kv {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.topo-join-pill {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  padding: 5px 8px;
+  border-radius: 7px;
+  background: var(--bg-subtle);
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.topo-join-pill strong {
+  color: var(--text-primary);
+  font-weight: 500;
+}
+
+.topo-empty {
+  padding: 16px;
+  border-radius: 12px;
+  border: 1px dashed var(--border-strong);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
 /* Right inspector pane */
 .inspector {
   background: var(--bg-rail);

@@ -176,6 +176,20 @@ export interface Messages {
   usageNoData: string;
   usageReportedCost: string;
   rawActivityToggle: string;
+  viewChat: string;
+  viewTopology: string;
+  topoTitle: string;
+  topoConversationsCol: string;
+  topoMainCol: string;
+  topoWorkersCol: string;
+  topoLogicalSession: string;
+  topoNativeBinding: string;
+  topoUnbound: string;
+  topoSharedStateNode: string;
+  topoMessagesCount: (n: number) => string;
+  topoJoinAfter: string;
+  topoNoWorkers: string;
+  topoOpenTaskPanel: string;
   reconcileHint: string;
   reconcileRetry: string;
   reconcileAccept: string;
@@ -310,6 +324,20 @@ const zh: Messages = {
   usageNoData: '当前项目尚无运行记录。开始对话或委派任务后，这里会实时统计各 Harness 的 Token 消耗。',
   usageReportedCost: '已上报费用',
   rawActivityToggle: '底层事件流 (SSE)',
+  viewChat: '对话',
+  viewTopology: '协作视图',
+  topoTitle: '协作与会话拓扑',
+  topoConversationsCol: '独立对话',
+  topoMainCol: '主会话与共享共识',
+  topoWorkersCol: '跨 Harness Worker 会话',
+  topoLogicalSession: '逻辑会话',
+  topoNativeBinding: '原生绑定',
+  topoUnbound: '尚未启动原生会话',
+  topoSharedStateNode: '权威共享共识',
+  topoMessagesCount: (n) => `${n} 条消息`,
+  topoJoinAfter: '等待前置任务',
+  topoNoWorkers: '尚未委派子任务。委派给 Codex、Claude Code 或 Pi 后，对应的独立 Worker 会话与 Join 依赖会实时显示在这里。',
+  topoOpenTaskPanel: '前往委派任务',
   reconcileHint: '上次执行未收到结束信号。请核对本地文件或结果后再决定下一步：',
   reconcileRetry: '重新执行',
   reconcileAccept: '标记待验收',
@@ -479,6 +507,21 @@ const en: Messages = {
   usageNoData: 'No runs recorded yet. Token usage per Harness will appear here automatically.',
   usageReportedCost: 'Reported cost',
   rawActivityToggle: 'Raw Event Stream (SSE)',
+  viewChat: 'Chat',
+  viewTopology: 'Sessions',
+  topoTitle: 'Collaboration & Sessions',
+  topoConversationsCol: 'Conversations',
+  topoMainCol: 'Main Session & Shared State',
+  topoWorkersCol: 'Cross-Harness Worker Sessions',
+  topoLogicalSession: 'Logical Session',
+  topoNativeBinding: 'Native Binding',
+  topoUnbound: 'Not yet bound',
+  topoSharedStateNode: 'Authoritative Shared State',
+  topoMessagesCount: (n) => `${n} msg${n === 1 ? '' : 's'}`,
+  topoJoinAfter: 'Waits on',
+  topoNoWorkers:
+    'No delegated Worker sessions yet. Tasks delegated to Codex, Claude Code, or Pi appear here with live bindings and Join dependencies.',
+  topoOpenTaskPanel: 'Delegate a Task',
   reconcileHint: 'Previous run ended without a terminal event. Verify real files/changes before choosing:',
   reconcileRetry: 'Retry Run',
   reconcileAccept: 'Mark Pending Accept',
