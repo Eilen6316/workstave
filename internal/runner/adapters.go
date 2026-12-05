@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"os"
 
-	"workstave/internal/claudecode"
-	"workstave/internal/codex"
+	"workstave/internal/harness/claudecode"
+	"workstave/internal/harness/codex"
 	"workstave/internal/outcome"
 )
 

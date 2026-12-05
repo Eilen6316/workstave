@@ -8,7 +8,7 @@ Workstave is an early-stage, local-first persistent work runtime written in Go. 
 
 **Status: experimental.** The project is in its first milestone (a unified session runtime). It is not usable as a product yet. What exists today:
 
-- Minimal drivers for the Claude Code CLI and the Codex CLI (`internal/claudecode`, `internal/codex`, `internal/appserver`).
+- Minimal drivers for the Claude Code CLI and the Codex CLI (`internal/harness/claudecode`, `internal/harness/codex`, `internal/harness/codex/appserver`).
 - Cross-platform process-tree termination (`internal/procgroup`): process groups on Linux and macOS, `taskkill /T /F` on Windows.
 - Run outcome classification from terminal events only (`internal/outcome`).
 - A SQLite store for sessions, native bindings and runs (`internal/store`) and a first runner (`internal/runner`).
@@ -67,7 +67,7 @@ Workstave 是一个使用 Go 编写、处于早期阶段的本地优先持久化
 
 **状态：实验阶段。** 项目处于第一个里程碑（统一的 Session 运行时），目前还不能作为产品使用。已有内容：
 
-- Claude Code CLI 与 Codex CLI 的最小驱动（`internal/claudecode`、`internal/codex`、`internal/appserver`）。
+- Claude Code CLI 与 Codex CLI 的最小驱动（`internal/harness/claudecode`、`internal/harness/codex`、`internal/harness/codex/appserver`）。
 - 跨平台的进程树终止（`internal/procgroup`）：Linux 和 macOS 使用进程组，Windows 使用 `taskkill /T /F`。
 - 仅依据终态事件的运行结果分类（`internal/outcome`）。
 - 用于保存 Session、Native Binding 和 Run 的 SQLite 存储（`internal/store`）以及第一个 runner（`internal/runner`）。
