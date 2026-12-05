@@ -138,6 +138,9 @@ export interface Messages {
   roleMain: string;
   thinkingHint: string;
   queuedHint: string;
+  streamingBadge: string;
+  partialInterruptedBadge: string;
+  switchHarnessSafeOnly: string;
   tabState: string;
   tabTasks: string;
   tabUsage: string;
@@ -286,6 +289,9 @@ const zh: Messages = {
   roleMain: '主助手',
   thinkingHint: '主助手正在结合共享共识思考并处理…',
   queuedHint: '消息已受理，正在排队等待主助手处理…',
+  streamingBadge: '实时生成中（临时预览）',
+  partialInterruptedBadge: '未完成（运行中断，未作为最终答复保存）',
+  switchHarnessSafeOnly: '主助手空闲时可安全切换 Harness，保留所有对话与共享共识',
   tabState: '共享共识',
   tabTasks: '委派任务',
   tabUsage: '用量',
@@ -469,6 +475,9 @@ const en: Messages = {
   roleMain: 'Main Assistant',
   thinkingHint: 'Main Assistant is reviewing shared state and responding…',
   queuedHint: 'Message accepted and waiting in the queue…',
+  streamingBadge: 'Streaming preview',
+  partialInterruptedBadge: 'Incomplete (interrupted before final reply)',
+  switchHarnessSafeOnly: 'Switch Main Harness safely while idle (preserves conversations & shared facts)',
   tabState: 'Shared State',
   tabTasks: 'Tasks',
   tabUsage: 'Usage',

@@ -124,15 +124,22 @@ async function startSSE(workID, afterCursor) {
         const frame = buffer.slice(0, idx);
         buffer = buffer.slice(idx + 2);
         const dataLines = [];
+        let eventName = '';
         for (const line of frame.split(/\r?\n/)) {
-          if (line.startsWith('data:')) {
+          if (line.startsWith('event:')) {
+            eventName = line.slice(6).trim();
+          } else if (line.startsWith('data:')) {
             dataLines.push(line.slice(5).trimStart());
           }
         }
         if (dataLines.length > 0 && mainWindow && !mainWindow.isDestroyed()) {
           try {
             const evt = JSON.parse(dataLines.join('\n'));
-            mainWindow.webContents.send('workstave:event', evt);
+            if (eventName === 'live.delta' || eventName === 'live.clear') {
+              mainWindow.webContents.send('workstave:live', evt);
+            } else {
+              mainWindow.webContents.send('workstave:event', evt);
+            }
           } catch {
             // Ignore malformed SSE payload
           }

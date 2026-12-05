@@ -18,6 +18,8 @@ contextBridge.exposeInMainWorld('workstave', {
   listWorks: () => request('GET', '/v1/works'),
   createWork: (payload) => request('POST', '/v1/works', payload),
   getWork: (workID) => request('GET', `/v1/works/${encodeURIComponent(workID)}`),
+  switchWorkHarness: (workID, harness, model = '') =>
+    request('POST', `/v1/works/${encodeURIComponent(workID)}/harness`, { harness, model }),
   updateWorkModel: (workID, model) =>
     request('POST', `/v1/works/${encodeURIComponent(workID)}/model`, { model }),
   getWorkStatus: (workID) => request('GET', `/v1/works/${encodeURIComponent(workID)}/status`),
@@ -65,6 +67,11 @@ contextBridge.exposeInMainWorld('workstave', {
     const wrapped = (_evt, payload) => handler(payload);
     ipcRenderer.on('workstave:event', wrapped);
     return () => ipcRenderer.removeListener('workstave:event', wrapped);
+  },
+  onLive: (handler) => {
+    const wrapped = (_evt, payload) => handler(payload);
+    ipcRenderer.on('workstave:live', wrapped);
+    return () => ipcRenderer.removeListener('workstave:live', wrapped);
   },
   onStreamError: (handler) => {
     const wrapped = (_evt, msg) => handler(msg);

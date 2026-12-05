@@ -30,6 +30,7 @@ import { TopologyView } from './TopologyView';
 import type {
   Conversation,
   HarnessInfo,
+  LiveEvent,
   Message,
   RuntimeMeta,
   Task,
@@ -41,6 +42,14 @@ import type {
   WorkTopology,
   WorkUsageSummary,
 } from './types';
+
+interface LiveDraft {
+  conversationId: string;
+  messageId: string;
+  runId: string;
+  text: string;
+  interrupted: boolean;
+}
 
 function makeID(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
@@ -83,6 +92,7 @@ export function App() {
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [selectedConvID, setSelectedConvID] = useState('');
   const [messages, setMessages] = useState<Message[]>([]);
+  const [liveDraft, setLiveDraft] = useState<LiveDraft | null>(null);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [events, setEvents] = useState<WorkEvent[]>([]);
   const [mainView, setMainView] = useState<'chat' | 'topology'>('chat');
@@ -257,9 +267,38 @@ export function App() {
         void refreshMessages(selectedConvIDRef.current);
       }
     });
+    const offLive = api.onLive((liveEvt: LiveEvent) => {
+      if (liveEvt.work_id !== selectedWorkID) return;
+      if (liveEvt.event_type === 'live.delta' && liveEvt.delta) {
+        setLiveDraft((prev) => {
+          if (prev && prev.runId === (liveEvt.run_id || '')) {
+            return { ...prev, text: prev.text + liveEvt.delta, interrupted: false };
+          }
+          return {
+            conversationId: liveEvt.conversation_id || '',
+            messageId: liveEvt.message_id || '',
+            runId: liveEvt.run_id || '',
+            text: liveEvt.delta || '',
+            interrupted: false,
+          };
+        });
+      } else if (liveEvt.event_type === 'live.clear') {
+        if (liveEvt.outcome === 'completed') {
+          setLiveDraft((prev) => (prev && prev.runId === (liveEvt.run_id || '') ? null : prev));
+        } else {
+          // C4.4: explicitly mark partial text as interrupted/incomplete instead of final.
+          setLiveDraft((prev) =>
+            prev && prev.runId === (liveEvt.run_id || '') && prev.text
+              ? { ...prev, interrupted: true }
+              : null
+          );
+        }
+      }
+    });
     const offErr = api.onStreamError((msg) => handleError(msg));
     return () => {
       offEvent();
+      offLive();
       offErr();
       void api.unsubscribeEvents();
     };
@@ -403,6 +442,18 @@ export function App() {
     if (!selectedWorkID) return;
     try {
       await api!.updateWorkModel(selectedWorkID, model);
+      await refreshWorks();
+      await refreshWorkDetail(selectedWorkID);
+    } catch (err) {
+      handleError(err);
+    }
+  }
+
+  async function handleSwitchWorkHarness(harness: string) {
+    if (!selectedWorkID || !selectedWork || harness === selectedWork.MainHarness) return;
+    try {
+      await api!.switchWorkHarness(selectedWorkID, harness, '');
+      setLiveDraft(null);
       await refreshWorks();
       await refreshWorkDetail(selectedWorkID);
     } catch (err) {
@@ -1038,7 +1089,29 @@ export function App() {
                   )}
                 </article>
               ))}
-              {(activeHere || queuedHere) && (
+              {liveDraft &&
+                liveDraft.conversationId === selectedConvID &&
+                liveDraft.text && (
+                  <article className="message-block assistant live-draft-block">
+                    <div className="message-head">
+                      <span className="message-role">{t.roleMain}</span>
+                      <span
+                        className={`status-pill ${liveDraft.interrupted ? 'err' : 'warn'}`}
+                        style={{ padding: '2px 8px' }}
+                      >
+                        {!liveDraft.interrupted && <span className="dot warn pulse" />}
+                        {liveDraft.interrupted ? t.partialInterruptedBadge : t.streamingBadge}
+                      </span>
+                    </div>
+                    <Markdown
+                      content={liveDraft.text}
+                      copyLabel={t.copyCode}
+                      copiedLabel={t.copied}
+                      onCopy={(txt) => void handleCopyText(txt)}
+                    />
+                  </article>
+                )}
+              {(activeHere || queuedHere) && (!liveDraft || liveDraft.conversationId !== selectedConvID) && (
                 <div className="live-progress">
                   <span className="dot warn pulse" />
                   <span>{activeHere ? t.thinkingHint : t.queuedHint}</span>
@@ -1077,9 +1150,22 @@ export function App() {
                 <div className="composer-model-bar">
                   {selectedWork ? (
                     <>
-                      <HarnessIcon harness={selectedWork.MainHarness} size={15} />
-                      <span className="meta-text" style={{ fontWeight: 500, color: 'var(--text-primary)' }}>
-                        {formatHarnessName(selectedWork.MainHarness)}
+                      <span className="harness-inline" title={t.switchHarnessSafeOnly}>
+                        <HarnessIcon harness={selectedWork.MainHarness} size={15} />
+                        <select
+                          className="model-select-compact"
+                          style={{ fontFamily: 'var(--font-sans)', fontWeight: 500, maxWidth: 128 }}
+                          aria-label={t.assistantLabel}
+                          disabled={status?.main_state !== 'idle'}
+                          value={selectedWork.MainHarness}
+                          onChange={(e) => void handleSwitchWorkHarness(e.target.value)}
+                        >
+                          {HARNESS_OPTIONS.map((h) => (
+                            <option key={h} value={h}>
+                              {formatHarnessName(h)}
+                            </option>
+                          ))}
+                        </select>
                       </span>
                       <ModelSelect
                         harness={selectedWork.MainHarness}
@@ -1093,9 +1179,24 @@ export function App() {
                     </>
                   ) : (
                     <>
-                      <HarnessIcon harness={newWorkHarness} size={15} />
-                      <span className="meta-text" style={{ fontWeight: 500, color: 'var(--text-primary)' }}>
-                        {formatHarnessName(newWorkHarness)}
+                      <span className="harness-inline">
+                        <HarnessIcon harness={newWorkHarness} size={15} />
+                        <select
+                          className="model-select-compact"
+                          style={{ fontFamily: 'var(--font-sans)', fontWeight: 500, maxWidth: 128 }}
+                          aria-label={t.assistantLabel}
+                          value={newWorkHarness}
+                          onChange={(e) => {
+                            setNewWorkHarness(e.target.value);
+                            setNewWorkModel('');
+                          }}
+                        >
+                          {HARNESS_OPTIONS.map((h) => (
+                            <option key={h} value={h}>
+                              {formatHarnessName(h)}
+                            </option>
+                          ))}
+                        </select>
                       </span>
                       <ModelSelect
                         harness={newWorkHarness}

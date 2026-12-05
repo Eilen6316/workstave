@@ -229,6 +229,16 @@ export interface WorkTopology {
   workers: WorkerSessionNode[];
 }
 
+export interface LiveEvent {
+  event_type: 'live.delta' | 'live.clear';
+  work_id: string;
+  conversation_id?: string;
+  message_id?: string;
+  run_id?: string;
+  delta?: string;
+  outcome?: string;
+}
+
 export interface WorkEvent {
   cursor: number;
   work_id: string;
@@ -263,6 +273,7 @@ export interface WorkstaveAPI {
     working_dir?: string;
   }): Promise<Work>;
   getWork(workID: string): Promise<{ work: Work; facts: WorkFact[] }>;
+  switchWorkHarness(workID: string, harness: string, model?: string): Promise<Work>;
   updateWorkModel(workID: string, model: string): Promise<Work>;
   getWorkStatus(workID: string): Promise<WorkQueueStatus>;
   getWorkTopology(workID: string): Promise<WorkTopology>;
@@ -312,6 +323,7 @@ export interface WorkstaveAPI {
   subscribeEvents(workID: string, afterCursor?: number): Promise<{ subscribed: boolean }>;
   unsubscribeEvents(): Promise<{ subscribed: boolean }>;
   onEvent(handler: (evt: WorkEvent) => void): () => void;
+  onLive(handler: (evt: LiveEvent) => void): () => void;
   onStreamError(handler: (msg: string) => void): () => void;
 }
 
