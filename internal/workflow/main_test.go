@@ -414,6 +414,8 @@ func TestEmptyChangesUsesMainInputAssessment(t *testing.T) {
 		{name: "Chinese requirement omitted", body: "认证服务必须使用 JWT。", assessment: "explicit_requirement", wantDetail: "explicit_requirement_not_extracted"},
 		{name: "decision without modal keywords", body: "我们决定采用 JWT。", assessment: "explicit_requirement", wantDetail: "explicit_requirement_not_extracted"},
 		{name: "correction without modal keywords", body: "Correction: use Cookie sessions for authentication.", assessment: "explicit_requirement", wantDetail: "explicit_requirement_not_extracted"},
+		{name: "ambiguous Chinese performance request", body: "那个接口最好快一点。", assessment: "ambiguous", wantDetail: "clarification_requested"},
+		{name: "ambiguous English performance request", body: "That endpoint should probably be faster.", assessment: "ambiguous", wantDetail: "clarification_requested"},
 		{name: "question", body: "Could the authentication service use JWT tokens?", assessment: "question", wantDetail: "no_change_extracted"},
 		{name: "quoted requirement question", body: `What does "authentication must use JWT" mean?`, assessment: "question", wantDetail: "no_change_extracted"},
 		{name: "conditional discussion", body: "If the authentication service must use JWT, should we document it?", assessment: "discussion", wantDetail: "no_change_extracted"},

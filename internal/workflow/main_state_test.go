@@ -188,6 +188,9 @@ func TestMainOutputSchemaIsValidJSON(t *testing.T) {
 					} `json:"properties"`
 				} `json:"items"`
 			} `json:"changes"`
+			InputAssessment struct {
+				Enum []string `json:"enum"`
+			} `json:"input_assessment"`
 		} `json:"properties"`
 	}
 	if err := json.Unmarshal([]byte(mainOutputSchema), &schema); err != nil {
@@ -197,11 +200,17 @@ func TestMainOutputSchemaIsValidJSON(t *testing.T) {
 	if len(kinds) != 2 || kinds[0] != "requirement" || kinds[1] != "decision" {
 		t.Fatalf("Main kind vocabulary=%v", kinds)
 	}
+	assessments := schema.Properties.InputAssessment.Enum
+	if len(assessments) != 5 || assessments[0] != "explicit_requirement" || assessments[1] != "ambiguous" || assessments[2] != "discussion" || assessments[3] != "question" || assessments[4] != "other" {
+		t.Fatalf("Main input_assessment vocabulary=%v", assessments)
+	}
 }
 
 func TestCompilePromptSpecifiesCanonicalFactKeysAndDelegatedValues(t *testing.T) {
 	prompt := compilePrompt(inputSnapshot{})
 	for _, instruction := range []string{
+		"ambiguous when the message expresses a vague or underspecified request",
+		"Never confirm a Work fact for an ambiguous message",
 		"Use normalized canonical Work fact keys.",
 		"requirement/auth_method",
 		"requirement/export_format",
@@ -217,7 +226,7 @@ func TestCompilePromptSpecifiesCanonicalFactKeysAndDelegatedValues(t *testing.T)
 }
 
 func TestConflictingMainAssessmentCannotConfirmWorkFacts(t *testing.T) {
-	for _, assessment := range []string{"question", "discussion", "other"} {
+	for _, assessment := range []string{"ambiguous", "question", "discussion", "other"} {
 		t.Run(assessment, func(t *testing.T) {
 			ctx := context.Background()
 			db := openWorkflowStore(t)
