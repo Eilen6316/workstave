@@ -118,12 +118,12 @@ func (d *DB) WorkTopology(ctx context.Context, workID string) (WorkTopology, err
 		return WorkTopology{}, err
 	}
 
-	// Conversations.
+	// Conversations (active only in topology view).
 	convRows, err := tx.QueryContext(ctx, `SELECT c.id, c.title,
 		(SELECT COUNT(*) FROM messages m WHERE m.conversation_id = c.id),
 		(SELECT COUNT(*) FROM mailbox b WHERE b.conversation_id = c.id AND b.state = 'pending'),
 		(SELECT COUNT(*) FROM mailbox b WHERE b.conversation_id = c.id AND b.state = 'processing')
-		FROM conversations c WHERE c.work_id = ? ORDER BY c.created_at DESC, c.id DESC`, workID)
+		FROM conversations c WHERE c.work_id = ? AND c.archived_at IS NULL ORDER BY c.created_at DESC, c.id DESC`, workID)
 	if err != nil {
 		return WorkTopology{}, fmt.Errorf("store: topology conversations for Work %q: %w", workID, err)
 	}

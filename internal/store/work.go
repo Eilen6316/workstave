@@ -17,14 +17,16 @@ type Work struct {
 	Revision        int64
 	ControllerEpoch int64
 	CreatedAt       int64
+	ArchivedAt      int64
 }
 
 // Conversation has its own message history and belongs to exactly one Work.
 type Conversation struct {
-	ID        string
-	WorkID    string
-	Title     string
-	CreatedAt int64
+	ID         string
+	WorkID     string
+	Title      string
+	CreatedAt  int64
+	ArchivedAt int64
 }
 
 // FactProposal is derived from an explicitly marked user statement at the input boundary.
@@ -111,18 +113,27 @@ func (d *DB) CreateWorkWithHarness(ctx context.Context, workID, mainSessionID, m
 // Work returns one persisted Work and its stable Main session identity.
 func (d *DB) Work(ctx context.Context, workID string) (Work, error) {
 	var w Work
-	err := d.sql.QueryRowContext(ctx, `SELECT id, main_session_id, main_harness, main_model, working_dir, revision, controller_epoch, created_at FROM works WHERE id = ?`, workID).
-		Scan(&w.ID, &w.MainSessionID, &w.MainHarness, &w.MainModel, &w.WorkingDir, &w.Revision, &w.ControllerEpoch, &w.CreatedAt)
+	err := d.sql.QueryRowContext(ctx, `SELECT id, main_session_id, main_harness, main_model, working_dir, revision, controller_epoch, created_at, COALESCE(archived_at, 0) FROM works WHERE id = ?`, workID).
+		Scan(&w.ID, &w.MainSessionID, &w.MainHarness, &w.MainModel, &w.WorkingDir, &w.Revision, &w.ControllerEpoch, &w.CreatedAt, &w.ArchivedAt)
 	if err != nil {
 		return Work{}, fmt.Errorf("store: work %q: %w", workID, err)
 	}
 	return w, nil
 }
 
-// Works lists all persisted Works in creation order.
+// Works lists all active (non-archived) persisted Works in creation order.
 func (d *DB) Works(ctx context.Context) ([]Work, error) {
-	rows, err := d.sql.QueryContext(ctx, `SELECT id, main_session_id, main_harness, main_model, working_dir, revision, controller_epoch, created_at
-		FROM works ORDER BY created_at ASC, id ASC`)
+	return d.WorksList(ctx, false)
+}
+
+// WorksList lists persisted Works, optionally including archived Works.
+func (d *DB) WorksList(ctx context.Context, includeArchived bool) ([]Work, error) {
+	query := `SELECT id, main_session_id, main_harness, main_model, working_dir, revision, controller_epoch, created_at, COALESCE(archived_at, 0) FROM works`
+	if !includeArchived {
+		query += ` WHERE archived_at IS NULL`
+	}
+	query += ` ORDER BY CASE WHEN archived_at IS NULL THEN 0 ELSE 1 END, created_at ASC, id ASC`
+	rows, err := d.sql.QueryContext(ctx, query)
 	if err != nil {
 		return nil, fmt.Errorf("store: list works: %w", err)
 	}
@@ -130,7 +141,7 @@ func (d *DB) Works(ctx context.Context) ([]Work, error) {
 	out := make([]Work, 0)
 	for rows.Next() {
 		var w Work
-		if err := rows.Scan(&w.ID, &w.MainSessionID, &w.MainHarness, &w.MainModel, &w.WorkingDir, &w.Revision, &w.ControllerEpoch, &w.CreatedAt); err != nil {
+		if err := rows.Scan(&w.ID, &w.MainSessionID, &w.MainHarness, &w.MainModel, &w.WorkingDir, &w.Revision, &w.ControllerEpoch, &w.CreatedAt, &w.ArchivedAt); err != nil {
 			return nil, fmt.Errorf("store: scan work: %w", err)
 		}
 		out = append(out, w)
@@ -141,9 +152,19 @@ func (d *DB) Works(ctx context.Context) ([]Work, error) {
 	return out, nil
 }
 
-// ConversationsForWork lists all independent Conversations belonging to one Work.
+// ConversationsForWork lists all active (non-archived) independent Conversations belonging to one Work.
 func (d *DB) ConversationsForWork(ctx context.Context, workID string) ([]Conversation, error) {
-	rows, err := d.sql.QueryContext(ctx, `SELECT id, work_id, title, created_at FROM conversations WHERE work_id = ? ORDER BY created_at DESC, id DESC`, workID)
+	return d.ConversationsForWorkList(ctx, workID, false)
+}
+
+// ConversationsForWorkList lists Conversations for one Work, optionally including archived ones.
+func (d *DB) ConversationsForWorkList(ctx context.Context, workID string, includeArchived bool) ([]Conversation, error) {
+	query := `SELECT id, work_id, title, created_at, COALESCE(archived_at, 0) FROM conversations WHERE work_id = ?`
+	if !includeArchived {
+		query += ` AND archived_at IS NULL`
+	}
+	query += ` ORDER BY CASE WHEN archived_at IS NULL THEN 0 ELSE 1 END, created_at DESC, id DESC`
+	rows, err := d.sql.QueryContext(ctx, query, workID)
 	if err != nil {
 		return nil, fmt.Errorf("store: list conversations for Work %q: %w", workID, err)
 	}
@@ -151,7 +172,7 @@ func (d *DB) ConversationsForWork(ctx context.Context, workID string) ([]Convers
 	out := make([]Conversation, 0)
 	for rows.Next() {
 		var c Conversation
-		if err := rows.Scan(&c.ID, &c.WorkID, &c.Title, &c.CreatedAt); err != nil {
+		if err := rows.Scan(&c.ID, &c.WorkID, &c.Title, &c.CreatedAt, &c.ArchivedAt); err != nil {
 			return nil, fmt.Errorf("store: scan conversation: %w", err)
 		}
 		out = append(out, c)
@@ -173,8 +194,8 @@ func (d *DB) CreateConversation(ctx context.Context, id, workID string) error {
 // Conversation returns one Conversation and its Work owner.
 func (d *DB) Conversation(ctx context.Context, id string) (Conversation, error) {
 	var c Conversation
-	err := d.sql.QueryRowContext(ctx, `SELECT id, work_id, title, created_at FROM conversations WHERE id = ?`, id).
-		Scan(&c.ID, &c.WorkID, &c.Title, &c.CreatedAt)
+	err := d.sql.QueryRowContext(ctx, `SELECT id, work_id, title, created_at, COALESCE(archived_at, 0) FROM conversations WHERE id = ?`, id).
+		Scan(&c.ID, &c.WorkID, &c.Title, &c.CreatedAt, &c.ArchivedAt)
 	if err != nil {
 		return Conversation{}, fmt.Errorf("store: Conversation %q: %w", id, err)
 	}

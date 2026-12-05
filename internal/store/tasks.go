@@ -340,8 +340,9 @@ func (d *DB) TasksForWork(ctx context.Context, workID string) ([]Task, error) {
 // not cancelled or needing revalidation).
 func (d *DB) RunnableTasks(ctx context.Context, workID string) ([]Task, error) {
 	query := `SELECT t.id FROM tasks t
+		JOIN works w ON w.id = t.work_id
 		JOIN work_pause p ON p.work_id = t.work_id
-		WHERE t.state = 'pending' AND p.paused = 0 AND t.cancel_requested = 0 AND t.needs_revalidation = 0
+		WHERE t.state = 'pending' AND p.paused = 0 AND w.archived_at IS NULL AND t.cancel_requested = 0 AND t.needs_revalidation = 0
 		AND NOT EXISTS (
 			SELECT 1 FROM task_dependencies td JOIN tasks dep ON dep.id = td.depends_on_task_id
 			WHERE td.task_id = t.id AND dep.state != 'completed'

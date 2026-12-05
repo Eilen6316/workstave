@@ -14,6 +14,8 @@ func migrateModels(ctx context.Context, db *sql.DB) error {
 		{"works", "main_model", "main_model TEXT NOT NULL DEFAULT ''"},
 		{"tasks", "model", "model TEXT NOT NULL DEFAULT ''"},
 		{"conversations", "title", "title TEXT NOT NULL DEFAULT ''"},
+		{"works", "archived_at", "archived_at INTEGER"},
+		{"conversations", "archived_at", "archived_at INTEGER"},
 	}
 	for _, t := range targets {
 		var count int

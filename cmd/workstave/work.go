@@ -33,8 +33,18 @@ func commandHarness(name string) (string, error) {
 }
 
 func cmdWork(args []string) int {
-	if len(args) == 0 || args[0] != "create" {
-		fmt.Fprintln(os.Stderr, "usage: workstave work create [-id ID] [-harness codex|claude] [-dir DIR] [-db PATH]")
+	if len(args) == 0 {
+		fmt.Fprintln(os.Stderr, "usage: workstave work create|archive|unarchive|delete [flags]")
+		return 2
+	}
+	switch args[0] {
+	case "archive", "unarchive":
+		return cmdWorkArchive(args[1:], args[0] == "archive")
+	case "delete":
+		return cmdWorkDelete(args[1:])
+	case "create":
+	default:
+		fmt.Fprintln(os.Stderr, "usage: workstave work create|archive|unarchive|delete [flags]")
 		return 2
 	}
 	fs := flag.NewFlagSet("work create", flag.ContinueOnError)
@@ -82,9 +92,73 @@ func cmdWork(args []string) int {
 	return 0
 }
 
+func cmdWorkArchive(args []string, archived bool) int {
+	name := "archive"
+	if !archived {
+		name = "unarchive"
+	}
+	fs := flag.NewFlagSet("work "+name, flag.ContinueOnError)
+	id := fs.String("id", "", "Work identity")
+	dbPath := fs.String("db", defaultDB(), "database path")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	if *id == "" {
+		fmt.Fprintf(os.Stderr, "workstave work %s: -id is required\n", name)
+		return 2
+	}
+	db, closeDB, err := openControlDB(context.Background(), *dbPath)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "workstave work %s: %v\n", name, err)
+		return 1
+	}
+	defer closeDB()
+	if _, err := db.SetWorkArchived(context.Background(), *id, archived); err != nil {
+		fmt.Fprintf(os.Stderr, "workstave work %s: %v\n", name, err)
+		return 1
+	}
+	fmt.Printf("work=%s archived=%t\n", *id, archived)
+	return 0
+}
+
+func cmdWorkDelete(args []string) int {
+	fs := flag.NewFlagSet("work delete", flag.ContinueOnError)
+	id := fs.String("id", "", "Work identity")
+	dbPath := fs.String("db", defaultDB(), "database path")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	if *id == "" {
+		fmt.Fprintln(os.Stderr, "workstave work delete: -id is required")
+		return 2
+	}
+	db, closeDB, err := openControlDB(context.Background(), *dbPath)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "workstave work delete: %v\n", err)
+		return 1
+	}
+	defer closeDB()
+	if err := db.DeleteWork(context.Background(), *id); err != nil {
+		fmt.Fprintf(os.Stderr, "workstave work delete: %v\n", err)
+		return 1
+	}
+	fmt.Printf("work=%s deleted=true\n", *id)
+	return 0
+}
+
 func cmdConversation(args []string) int {
-	if len(args) == 0 || args[0] != "create" {
-		fmt.Fprintln(os.Stderr, "usage: workstave conversation create -work ID [-id ID] [-db PATH]")
+	if len(args) == 0 {
+		fmt.Fprintln(os.Stderr, "usage: workstave conversation create|archive|unarchive|delete [flags]")
+		return 2
+	}
+	switch args[0] {
+	case "archive", "unarchive":
+		return cmdConversationArchive(args[1:], args[0] == "archive")
+	case "delete":
+		return cmdConversationDelete(args[1:])
+	case "create":
+	default:
+		fmt.Fprintln(os.Stderr, "usage: workstave conversation create|archive|unarchive|delete [flags]")
 		return 2
 	}
 	fs := flag.NewFlagSet("conversation create", flag.ContinueOnError)
@@ -113,6 +187,60 @@ func cmdConversation(args []string) int {
 		return 1
 	}
 	fmt.Printf("conversation=%s work=%s\n", id, *workID)
+	return 0
+}
+
+func cmdConversationArchive(args []string, archived bool) int {
+	name := "archive"
+	if !archived {
+		name = "unarchive"
+	}
+	fs := flag.NewFlagSet("conversation "+name, flag.ContinueOnError)
+	id := fs.String("id", "", "Conversation identity")
+	dbPath := fs.String("db", defaultDB(), "database path")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	if *id == "" {
+		fmt.Fprintf(os.Stderr, "workstave conversation %s: -id is required\n", name)
+		return 2
+	}
+	db, closeDB, err := openControlDB(context.Background(), *dbPath)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "workstave conversation %s: %v\n", name, err)
+		return 1
+	}
+	defer closeDB()
+	if _, err := db.SetConversationArchived(context.Background(), *id, archived); err != nil {
+		fmt.Fprintf(os.Stderr, "workstave conversation %s: %v\n", name, err)
+		return 1
+	}
+	fmt.Printf("conversation=%s archived=%t\n", *id, archived)
+	return 0
+}
+
+func cmdConversationDelete(args []string) int {
+	fs := flag.NewFlagSet("conversation delete", flag.ContinueOnError)
+	id := fs.String("id", "", "Conversation identity")
+	dbPath := fs.String("db", defaultDB(), "database path")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	if *id == "" {
+		fmt.Fprintln(os.Stderr, "workstave conversation delete: -id is required")
+		return 2
+	}
+	db, closeDB, err := openControlDB(context.Background(), *dbPath)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "workstave conversation delete: %v\n", err)
+		return 1
+	}
+	defer closeDB()
+	if err := db.DeleteConversation(context.Background(), *id); err != nil {
+		fmt.Fprintf(os.Stderr, "workstave conversation delete: %v\n", err)
+		return 1
+	}
+	fmt.Printf("conversation=%s deleted=true\n", *id)
 	return 0
 }
 

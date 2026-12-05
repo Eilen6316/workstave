@@ -49,11 +49,19 @@ func (d *DB) acceptUserMessage(ctx context.Context, messageID, conversationID, r
 	}
 	defer func() { _ = tx.Rollback() }()
 	var workID, currentHarness string
+	var convArchived, workArchived sql.NullInt64
 	if err := tx.QueryRowContext(ctx, `SELECT c.work_id,
-		COALESCE((SELECT b.harness FROM native_bindings b WHERE b.session_id = w.main_session_id AND b.active = 1), w.main_harness)
+		COALESCE((SELECT b.harness FROM native_bindings b WHERE b.session_id = w.main_session_id AND b.active = 1), w.main_harness),
+		c.archived_at, w.archived_at
 		FROM conversations c JOIN works w ON w.id = c.work_id WHERE c.id = ?`, conversationID).
-		Scan(&workID, &currentHarness); err != nil {
+		Scan(&workID, &currentHarness, &convArchived, &workArchived); err != nil {
 		return MailboxItem{}, fmt.Errorf("store: resolve Conversation %q: %w", conversationID, err)
+	}
+	if workArchived.Valid {
+		return MailboxItem{}, fmt.Errorf("store: Work %q is archived; unarchive it before sending messages", workID)
+	}
+	if convArchived.Valid {
+		return MailboxItem{}, fmt.Errorf("store: Conversation %q is archived; unarchive it before sending messages", conversationID)
 	}
 	harness := currentHarness
 	experiment := false
@@ -228,12 +236,13 @@ func (d *DB) ClaimNextMailbox(ctx context.Context, workID string) (MailboxItem, 
 	return item, true, nil
 }
 
-// PendingWorkIDs lists unpaused Works with a safe next input. Unresolved Main Runs keep the
+// PendingWorkIDs lists unpaused, non-archived Works with a safe next input. Unresolved Main Runs keep the
 // remaining queue untouched until evidence-based reconciliation.
 func (d *DB) PendingWorkIDs(ctx context.Context) ([]string, error) {
 	rows, err := d.sql.QueryContext(ctx, `SELECT DISTINCT b.work_id FROM mailbox b
+		JOIN works w ON w.id = b.work_id
 		JOIN work_pause p ON p.work_id = b.work_id
-		WHERE b.state = 'pending' AND p.paused = 0
+		WHERE b.state = 'pending' AND p.paused = 0 AND w.archived_at IS NULL
 		AND NOT EXISTS (SELECT 1 FROM mailbox active WHERE active.work_id = b.work_id AND active.state = 'processing')
 		AND NOT EXISTS (SELECT 1 FROM main_runs mr JOIN runs r ON r.id = mr.run_id
 			WHERE mr.work_id = b.work_id AND (r.outcome IS NULL OR r.outcome = 'unknown'))

@@ -9,12 +9,47 @@ import (
 )
 
 func (s *Server) handleListWorks(w http.ResponseWriter, r *http.Request) {
-	works, err := s.db.Works(r.Context())
+	includeArchived := r.URL.Query().Get("include_archived") == "1" || r.URL.Query().Get("include_archived") == "true"
+	works, err := s.db.WorksList(r.Context(), includeArchived)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"works": works})
+}
+
+func (s *Server) handleArchiveWork(w http.ResponseWriter, r *http.Request) {
+	workID := r.PathValue("workID")
+	var req struct {
+		Archived bool `json:"archived"`
+	}
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	work, err := s.db.SetWorkArchived(r.Context(), workID, req.Archived)
+	if err != nil {
+		code := http.StatusConflict
+		if errors.Is(err, sql.ErrNoRows) {
+			code = http.StatusNotFound
+		}
+		writeError(w, code, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, work)
+}
+
+func (s *Server) handleDeleteWork(w http.ResponseWriter, r *http.Request) {
+	workID := r.PathValue("workID")
+	if err := s.db.DeleteWork(r.Context(), workID); err != nil {
+		code := http.StatusConflict
+		if errors.Is(err, sql.ErrNoRows) {
+			code = http.StatusNotFound
+		}
+		writeError(w, code, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"work_id": workID, "deleted": true})
 }
 
 func (s *Server) handleListConversations(w http.ResponseWriter, r *http.Request) {
@@ -27,12 +62,75 @@ func (s *Server) handleListConversations(w http.ResponseWriter, r *http.Request)
 		writeError(w, code, err.Error())
 		return
 	}
-	conversations, err := s.db.ConversationsForWork(r.Context(), workID)
+	includeArchived := r.URL.Query().Get("include_archived") == "1" || r.URL.Query().Get("include_archived") == "true"
+	conversations, err := s.db.ConversationsForWorkList(r.Context(), workID, includeArchived)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"work_id": workID, "conversations": conversations})
+}
+
+func (s *Server) handleRenameConversation(w http.ResponseWriter, r *http.Request) {
+	conversationID := r.PathValue("conversationID")
+	var req struct {
+		Title string `json:"title"`
+	}
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if err := s.db.SetConversationTitle(r.Context(), conversationID, req.Title); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	conv, err := s.db.Conversation(r.Context(), conversationID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, conv)
+}
+
+func (s *Server) handleArchiveConversation(w http.ResponseWriter, r *http.Request) {
+	conversationID := r.PathValue("conversationID")
+	var req struct {
+		Archived bool `json:"archived"`
+	}
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	conv, err := s.db.SetConversationArchived(r.Context(), conversationID, req.Archived)
+	if err != nil {
+		code := http.StatusConflict
+		if errors.Is(err, sql.ErrNoRows) {
+			code = http.StatusNotFound
+		}
+		writeError(w, code, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, conv)
+}
+
+func (s *Server) handleDeleteConversation(w http.ResponseWriter, r *http.Request) {
+	conversationID := r.PathValue("conversationID")
+	if err := s.db.DeleteConversation(r.Context(), conversationID); err != nil {
+		code := http.StatusConflict
+		if errors.Is(err, sql.ErrNoRows) {
+			code = http.StatusNotFound
+		}
+		if errors.Is(err, store.ErrConversationReferencedByFacts) {
+			writeJSON(w, http.StatusConflict, map[string]string{
+				"error": err.Error(),
+				"code":  "conversation_referenced_by_facts",
+			})
+			return
+		}
+		writeError(w, code, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"conversation_id": conversationID, "deleted": true})
 }
 
 func (s *Server) handleWorkNotifications(w http.ResponseWriter, r *http.Request) {

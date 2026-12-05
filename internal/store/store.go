@@ -30,17 +30,19 @@ CREATE TABLE IF NOT EXISTS works (
 	working_dir     TEXT NOT NULL DEFAULT '',
 	revision        INTEGER NOT NULL DEFAULT 0,
 	controller_epoch INTEGER NOT NULL DEFAULT 1,
-	created_at      INTEGER NOT NULL
+	created_at      INTEGER NOT NULL,
+	archived_at     INTEGER
 );
 CREATE TABLE IF NOT EXISTS work_pause (
 	work_id TEXT PRIMARY KEY,
 	paused  INTEGER NOT NULL DEFAULT 0 CHECK (paused IN (0,1))
 );
 CREATE TABLE IF NOT EXISTS conversations (
-	id         TEXT PRIMARY KEY,
-	work_id    TEXT NOT NULL REFERENCES works(id),
-	title      TEXT NOT NULL DEFAULT '',
-	created_at INTEGER NOT NULL
+	id          TEXT PRIMARY KEY,
+	work_id     TEXT NOT NULL REFERENCES works(id),
+	title       TEXT NOT NULL DEFAULT '',
+	created_at  INTEGER NOT NULL,
+	archived_at INTEGER
 );
 CREATE TABLE IF NOT EXISTS messages (
 	id              TEXT PRIMARY KEY,
@@ -217,7 +219,7 @@ type DB struct {
 // schemaVersion is stored in PRAGMA user_version. Open refuses a database whose version is
 // newer than this, so an older binary never writes into a schema it does not understand.
 // Databases created before versioning have user_version 0 and are stamped on first open.
-const schemaVersion = 13
+const schemaVersion = 14
 
 // IsSupportedHarness reports whether name is a recognized Harness identifier accepted at
 // store boundaries. Adding a Harness requires updating only this boundary and the adapter,
