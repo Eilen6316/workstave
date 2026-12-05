@@ -47,10 +47,10 @@ func (d *DB) BeginTaskRun(ctx context.Context, p TaskRunStart) (int64, error) {
 	defer func() { _ = tx.Rollback() }()
 
 	var workID, workerSessionID, harness, workDir, state string
-	var needsRevalidation, cancelRequested int
-	if err := tx.QueryRowContext(ctx, `SELECT work_id, worker_session_id, harness, working_dir, state, needs_revalidation, cancel_requested
+	var needsRevalidation, cancelRequested, approvalPending int
+	if err := tx.QueryRowContext(ctx, `SELECT work_id, worker_session_id, harness, working_dir, state, needs_revalidation, cancel_requested, approval_pending
 		FROM tasks WHERE id = ?`, p.TaskID).
-		Scan(&workID, &workerSessionID, &harness, &workDir, &state, &needsRevalidation, &cancelRequested); err != nil {
+		Scan(&workID, &workerSessionID, &harness, &workDir, &state, &needsRevalidation, &cancelRequested, &approvalPending); err != nil {
 		return 0, fmt.Errorf("store: load task %q for Run: %w", p.TaskID, err)
 	}
 	if p.Harness != harness {
@@ -58,6 +58,9 @@ func (d *DB) BeginTaskRun(ctx context.Context, p TaskRunStart) (int64, error) {
 	}
 	if state != TaskPending {
 		return 0, fmt.Errorf("store: task %q is %s, not pending", p.TaskID, state)
+	}
+	if approvalPending == 1 {
+		return 0, fmt.Errorf("store: task %q is awaiting user approval before dispatch", p.TaskID)
 	}
 	if cancelRequested == 1 {
 		return 0, fmt.Errorf("store: task %q has a pending cancel request", p.TaskID)

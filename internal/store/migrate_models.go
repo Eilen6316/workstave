@@ -12,7 +12,10 @@ import (
 func migrateModels(ctx context.Context, db *sql.DB) error {
 	targets := []struct{ table, column, ddl string }{
 		{"works", "main_model", "main_model TEXT NOT NULL DEFAULT ''"},
+		{"works", "worker_harnesses", "worker_harnesses TEXT NOT NULL DEFAULT ''"},
+		{"works", "delegation_mode", "delegation_mode TEXT NOT NULL DEFAULT 'auto'"},
 		{"tasks", "model", "model TEXT NOT NULL DEFAULT ''"},
+		{"tasks", "approval_pending", "approval_pending INTEGER NOT NULL DEFAULT 0"},
 		{"conversations", "title", "title TEXT NOT NULL DEFAULT ''"},
 		{"works", "archived_at", "archived_at INTEGER"},
 		{"conversations", "archived_at", "archived_at INTEGER"},
@@ -58,6 +61,24 @@ func migrateModels(ctx context.Context, db *sql.DB) error {
 		if _, err := db.ExecContext(ctx, `UPDATE conversations SET title = ? WHERE id = ? AND title = ''`, u.body, u.id); err != nil {
 			return fmt.Errorf("store: backfill title for conversation %q: %w", u.id, err)
 		}
+	}
+	// Backfill reconciled_at on unknown Runs whose parent Task was already cancelled or completed
+	// under an older schema version.
+	if _, err := db.ExecContext(ctx, `UPDATE runs SET reconciled_at = COALESCE(ended_at, started_at)
+		WHERE outcome = 'unknown' AND reconciled_at IS NULL
+		AND id IN (
+			SELECT tr.run_id FROM task_runs tr JOIN tasks t ON t.id = tr.task_id
+			WHERE t.state IN ('cancelled','completed','pending','pending_acceptance')
+		)`); err != nil {
+		return fmt.Errorf("store: backfill reconciled_at for terminal tasks: %w", err)
+	}
+	// Correct historical Codex runs where input_tokens included cached_input_tokens.
+	if _, err := db.ExecContext(ctx, `UPDATE runs
+		SET input_tokens = CASE WHEN input_tokens >= cache_read_tokens THEN input_tokens - cache_read_tokens ELSE 0 END
+		WHERE usage_reported = 1 AND cache_read_tokens > 0 AND input_tokens >= cache_read_tokens
+		AND binding_id IN (SELECT id FROM native_bindings WHERE harness = 'codex')
+		AND (SELECT user_version FROM pragma_user_version) < 16`); err != nil {
+		return fmt.Errorf("store: normalize legacy Codex cached input tokens: %w", err)
 	}
 	return nil
 }

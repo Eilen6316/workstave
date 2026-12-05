@@ -27,6 +27,8 @@ CREATE TABLE IF NOT EXISTS works (
 	main_session_id TEXT NOT NULL UNIQUE REFERENCES sessions(id),
 	main_harness    TEXT NOT NULL DEFAULT 'codex' CHECK (length(trim(main_harness)) > 0),
 	main_model      TEXT NOT NULL DEFAULT '',
+	worker_harnesses TEXT NOT NULL DEFAULT '',
+	delegation_mode TEXT NOT NULL DEFAULT 'auto' CHECK (delegation_mode IN ('auto','manual')),
 	working_dir     TEXT NOT NULL DEFAULT '',
 	revision        INTEGER NOT NULL DEFAULT 0,
 	controller_epoch INTEGER NOT NULL DEFAULT 1,
@@ -170,6 +172,7 @@ CREATE TABLE IF NOT EXISTS tasks (
 	state               TEXT NOT NULL CHECK (state IN ('pending','waiting_deps','running','pending_acceptance','completed','failed','cancelled','needs_reconciliation')),
 	needs_revalidation  INTEGER NOT NULL DEFAULT 0 CHECK (needs_revalidation IN (0,1)),
 	cancel_requested    INTEGER NOT NULL DEFAULT 0 CHECK (cancel_requested IN (0,1)),
+	approval_pending    INTEGER NOT NULL DEFAULT 0 CHECK (approval_pending IN (0,1)),
 	controller_epoch    INTEGER NOT NULL,
 	source_message_id   TEXT NOT NULL DEFAULT '',
 	result_summary      TEXT NOT NULL DEFAULT '',
@@ -220,7 +223,7 @@ type DB struct {
 // schemaVersion is stored in PRAGMA user_version. Open refuses a database whose version is
 // newer than this, so an older binary never writes into a schema it does not understand.
 // Databases created before versioning have user_version 0 and are stamped on first open.
-const schemaVersion = 15
+const schemaVersion = 16
 
 // IsSupportedHarness reports whether name is a recognized Harness identifier accepted at
 // store boundaries. Adding a Harness requires updating only this boundary and the adapter,

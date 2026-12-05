@@ -21,10 +21,12 @@ func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
 
 func (s *Server) handleCreateWork(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		ID         string `json:"id"`
-		Harness    string `json:"harness"`
-		Model      string `json:"model"`
-		WorkingDir string `json:"working_dir"`
+		ID              string   `json:"id"`
+		Harness         string   `json:"harness"`
+		Model           string   `json:"model"`
+		WorkerHarnesses []string `json:"worker_harnesses"`
+		DelegationMode  string   `json:"delegation_mode"`
+		WorkingDir      string   `json:"working_dir"`
 	}
 	if err := decodeJSON(r, &req); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
@@ -57,6 +59,12 @@ func (s *Server) handleCreateWork(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.Model != "" {
 		if err := s.db.SetWorkMainModel(r.Context(), req.ID, req.Model); err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+	}
+	if len(req.WorkerHarnesses) > 0 || req.DelegationMode != "" {
+		if _, err := s.db.SetWorkDelegationPolicy(r.Context(), req.ID, req.WorkerHarnesses, req.DelegationMode); err != nil {
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
 		}

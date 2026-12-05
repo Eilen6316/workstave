@@ -189,23 +189,25 @@ func (d *DB) WorkNotifications(ctx context.Context, workID string) ([]WorkNotifi
 	}
 	notes := make([]WorkNotification, 0)
 
-	rows, err := tx.QueryContext(ctx, `SELECT id, title, state, needs_revalidation, COALESCE(current_run_id,''), result_summary, updated_at
+	rows, err := tx.QueryContext(ctx, `SELECT id, title, state, needs_revalidation, approval_pending, COALESCE(current_run_id,''), result_summary, updated_at
 		FROM tasks WHERE work_id = ?
-		AND (state IN ('pending_acceptance','needs_reconciliation','failed') OR needs_revalidation = 1)
+		AND (state IN ('pending_acceptance','needs_reconciliation','failed') OR needs_revalidation = 1 OR (approval_pending = 1 AND state IN ('pending','waiting_deps')))
 		ORDER BY updated_at DESC, id ASC`, workID)
 	if err != nil {
 		return nil, fmt.Errorf("store: query task notifications for Work %q: %w", workID, err)
 	}
 	for rows.Next() {
 		var id, title, state, runID, summary string
-		var needsReval int
+		var needsReval, approvalPending int
 		var updatedAt int64
-		if err := rows.Scan(&id, &title, &state, &needsReval, &runID, &summary, &updatedAt); err != nil {
+		if err := rows.Scan(&id, &title, &state, &needsReval, &approvalPending, &runID, &summary, &updatedAt); err != nil {
 			_ = rows.Close()
 			return nil, fmt.Errorf("store: scan task notification: %w", err)
 		}
 		kind := "task_" + state
-		if needsReval == 1 && state != TaskNeedsReconciliation {
+		if approvalPending == 1 && (state == TaskPending || state == TaskWaitingDeps) {
+			kind = "task_awaiting_approval"
+		} else if needsReval == 1 && state != TaskNeedsReconciliation {
 			kind = "task_needs_revalidation"
 		}
 		text := title
@@ -252,4 +254,59 @@ func (d *DB) WorkNotifications(ctx context.Context, workID string) ([]WorkNotifi
 		return nil, fmt.Errorf("store: commit notifications read for Work %q: %w", workID, err)
 	}
 	return notes, nil
+}
+
+// DeleteTask removes a non-running, already reconciled Task record from the Tasks list while
+// retaining historical `runs` rows so Work token usage totals remain accurate.
+// Deletion is refused while the Task is running, in needs_reconciliation, or referenced as a
+// dependency by another existing Task.
+func (d *DB) DeleteTask(ctx context.Context, taskID string) error {
+	tx, err := d.sql.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("store: begin delete task %q: %w", taskID, err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	var workID, state string
+	if err := tx.QueryRowContext(ctx, `SELECT work_id, state FROM tasks WHERE id = ?`, taskID).Scan(&workID, &state); err != nil {
+		return fmt.Errorf("store: task %q: %w", taskID, err)
+	}
+	if state == TaskRunning || state == TaskNeedsReconciliation {
+		return fmt.Errorf("store: cannot delete task %q while it is %s; cancel or reconcile it first", taskID, state)
+	}
+	var activeRuns int
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM task_runs tr JOIN runs r ON r.id = tr.run_id
+		WHERE tr.task_id = ? AND r.outcome IS NULL`, taskID).Scan(&activeRuns); err != nil {
+		return fmt.Errorf("store: inspect Runs for task %q: %w", taskID, err)
+	}
+	if activeRuns > 0 {
+		return fmt.Errorf("store: cannot delete task %q while %d Run(s) are still running", taskID, activeRuns)
+	}
+	var dependents int
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM task_dependencies WHERE depends_on_task_id = ?`, taskID).Scan(&dependents); err != nil {
+		return fmt.Errorf("store: inspect dependents for task %q: %w", taskID, err)
+	}
+	if dependents > 0 {
+		return fmt.Errorf("store: cannot delete task %q while %d downstream task(s) depend on it", taskID, dependents)
+	}
+
+	stmts := []struct{ desc, sql string }{
+		{"task_artifacts", `DELETE FROM task_artifacts WHERE task_id = ?`},
+		{"task_runs", `DELETE FROM task_runs WHERE task_id = ?`},
+		{"task_input_refs", `DELETE FROM task_input_refs WHERE task_id = ?`},
+		{"task_dependencies", `DELETE FROM task_dependencies WHERE task_id = ?`},
+		{"tasks", `DELETE FROM tasks WHERE id = ?`},
+	}
+	for _, s := range stmts {
+		if _, err := tx.ExecContext(ctx, s.sql, taskID); err != nil {
+			return fmt.Errorf("store: delete %s for task %q: %w", s.desc, taskID, err)
+		}
+	}
+	if err := appendWorkEventTx(ctx, tx, workID, "", taskID, "", "task.deleted", map[string]any{"task_id": taskID}); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("store: commit delete task %q: %w", taskID, err)
+	}
+	return nil
 }

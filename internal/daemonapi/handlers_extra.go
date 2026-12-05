@@ -183,6 +183,70 @@ func (s *Server) handleReconcileTask(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, updated)
 }
 
+func (s *Server) handleWorkConsole(w http.ResponseWriter, r *http.Request) {
+	workID := r.PathValue("workID")
+	entries := s.live.consoleSnapshot(workID)
+	if entries == nil {
+		entries = []LiveEvent{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"work_id": workID, "entries": entries})
+}
+
+func (s *Server) handleUpdateDelegationPolicy(w http.ResponseWriter, r *http.Request) {
+	workID := r.PathValue("workID")
+	var req struct {
+		WorkerHarnesses []string `json:"worker_harnesses"`
+		DelegationMode  string   `json:"delegation_mode"`
+	}
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	updated, err := s.db.SetWorkDelegationPolicy(r.Context(), workID, req.WorkerHarnesses, req.DelegationMode)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, updated)
+}
+
+func (s *Server) handleApproveTask(w http.ResponseWriter, r *http.Request) {
+	taskID := r.PathValue("taskID")
+	var req struct {
+		Harness string `json:"harness"`
+		Model   string `json:"model"`
+	}
+	if r.Body != nil && r.ContentLength != 0 {
+		if err := decodeJSON(r, &req); err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+	}
+	updated, err := s.db.ApproveTask(r.Context(), taskID, req.Harness, req.Model)
+	if err != nil {
+		code := http.StatusConflict
+		if errors.Is(err, sql.ErrNoRows) {
+			code = http.StatusNotFound
+		}
+		writeError(w, code, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, updated)
+}
+
+func (s *Server) handleDeleteTask(w http.ResponseWriter, r *http.Request) {
+	taskID := r.PathValue("taskID")
+	if err := s.db.DeleteTask(r.Context(), taskID); err != nil {
+		code := http.StatusConflict
+		if errors.Is(err, sql.ErrNoRows) {
+			code = http.StatusNotFound
+		}
+		writeError(w, code, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"task_id": taskID, "deleted": true})
+}
+
 func (s *Server) handleRevalidateTask(w http.ResponseWriter, r *http.Request) {
 	taskID := r.PathValue("taskID")
 	var req struct {

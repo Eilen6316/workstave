@@ -81,6 +81,11 @@ func DelegateTask(ctx context.Context, db *store.DB, req DelegateRequest) (store
 // RunTask compiles a scoped Worker prompt from the Task Contract, confirmed Work facts, and
 // completed upstream Join dependencies, then executes one Worker Run on the Task's Harness.
 func RunTask(ctx context.Context, db *store.DB, taskID string, harness func(name string) (runner.Harness, error)) (runner.Execution, error) {
+	return RunTaskWithActivity(ctx, db, taskID, harness, nil)
+}
+
+// RunTaskWithActivity is RunTask with an optional ephemeral callback for live tool/command activity.
+func RunTaskWithActivity(ctx context.Context, db *store.DB, taskID string, harness func(name string) (runner.Harness, error), onActivity func(task store.Task, runID string, ev runner.ActivityEvent)) (runner.Execution, error) {
 	task, err := db.Task(ctx, taskID)
 	if err != nil {
 		return runner.Execution{}, err
@@ -101,13 +106,31 @@ func RunTask(ctx context.Context, db *store.DB, taskID string, harness func(name
 	if err != nil {
 		return runner.Execution{}, err
 	}
-	return runner.RunWorkerTask(ctx, db, h, runner.TaskParams{
+	var actFn func(runner.ActivityEvent)
+	if onActivity != nil {
+		onActivity(task, runID, runner.ActivityEvent{
+			Kind:    "status",
+			Summary: fmt.Sprintf("Started Worker (%s): %s", task.Harness, task.Title),
+		})
+		actFn = func(ev runner.ActivityEvent) {
+			onActivity(task, runID, ev)
+		}
+	}
+	execRes, execErr := runner.RunWorkerTask(ctx, db, h, runner.TaskParams{
 		TaskID:     task.ID,
 		RunID:      runID,
 		OpID:       opID,
 		WorkingDir: task.WorkingDir,
 		Prompt:     prompt,
+		OnActivity: actFn,
 	})
+	if onActivity != nil {
+		onActivity(task, runID, runner.ActivityEvent{
+			Kind:    "status",
+			Summary: fmt.Sprintf("Worker finished (%s)", execRes.Outcome),
+		})
+	}
+	return execRes, execErr
 }
 
 // ProcessRunnableTasks dispatches all currently eligible tasks for a Work (or all Works when

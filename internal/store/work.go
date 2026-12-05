@@ -13,6 +13,8 @@ type Work struct {
 	MainSessionID   string
 	MainHarness     string
 	MainModel       string
+	WorkerHarnesses []string
+	DelegationMode  string // auto or manual
 	WorkingDir      string
 	Revision        int64
 	ControllerEpoch int64
@@ -75,6 +77,8 @@ type MainContext struct {
 	MainSessionID   string
 	Revision        int64
 	ControllerEpoch int64
+	WorkerHarnesses []string
+	DelegationMode  string
 	Facts           []WorkFact
 	Tasks           []TaskSummary
 	History         []ContextMessage
@@ -113,11 +117,13 @@ func (d *DB) CreateWorkWithHarness(ctx context.Context, workID, mainSessionID, m
 // Work returns one persisted Work and its stable Main session identity.
 func (d *DB) Work(ctx context.Context, workID string) (Work, error) {
 	var w Work
-	err := d.sql.QueryRowContext(ctx, `SELECT id, main_session_id, main_harness, main_model, working_dir, revision, controller_epoch, created_at, COALESCE(archived_at, 0) FROM works WHERE id = ?`, workID).
-		Scan(&w.ID, &w.MainSessionID, &w.MainHarness, &w.MainModel, &w.WorkingDir, &w.Revision, &w.ControllerEpoch, &w.CreatedAt, &w.ArchivedAt)
+	var rawWorkers string
+	err := d.sql.QueryRowContext(ctx, `SELECT id, main_session_id, main_harness, main_model, worker_harnesses, delegation_mode, working_dir, revision, controller_epoch, created_at, COALESCE(archived_at, 0) FROM works WHERE id = ?`, workID).
+		Scan(&w.ID, &w.MainSessionID, &w.MainHarness, &w.MainModel, &rawWorkers, &w.DelegationMode, &w.WorkingDir, &w.Revision, &w.ControllerEpoch, &w.CreatedAt, &w.ArchivedAt)
 	if err != nil {
 		return Work{}, fmt.Errorf("store: work %q: %w", workID, err)
 	}
+	w.WorkerHarnesses = parseWorkerHarnesses(rawWorkers)
 	return w, nil
 }
 
@@ -128,7 +134,7 @@ func (d *DB) Works(ctx context.Context) ([]Work, error) {
 
 // WorksList lists persisted Works, optionally including archived Works.
 func (d *DB) WorksList(ctx context.Context, includeArchived bool) ([]Work, error) {
-	query := `SELECT id, main_session_id, main_harness, main_model, working_dir, revision, controller_epoch, created_at, COALESCE(archived_at, 0) FROM works`
+	query := `SELECT id, main_session_id, main_harness, main_model, worker_harnesses, delegation_mode, working_dir, revision, controller_epoch, created_at, COALESCE(archived_at, 0) FROM works`
 	if !includeArchived {
 		query += ` WHERE archived_at IS NULL`
 	}
@@ -141,9 +147,11 @@ func (d *DB) WorksList(ctx context.Context, includeArchived bool) ([]Work, error
 	out := make([]Work, 0)
 	for rows.Next() {
 		var w Work
-		if err := rows.Scan(&w.ID, &w.MainSessionID, &w.MainHarness, &w.MainModel, &w.WorkingDir, &w.Revision, &w.ControllerEpoch, &w.CreatedAt, &w.ArchivedAt); err != nil {
+		var rawWorkers string
+		if err := rows.Scan(&w.ID, &w.MainSessionID, &w.MainHarness, &w.MainModel, &rawWorkers, &w.DelegationMode, &w.WorkingDir, &w.Revision, &w.ControllerEpoch, &w.CreatedAt, &w.ArchivedAt); err != nil {
 			return nil, fmt.Errorf("store: scan work: %w", err)
 		}
+		w.WorkerHarnesses = parseWorkerHarnesses(rawWorkers)
 		out = append(out, w)
 	}
 	if err := rows.Err(); err != nil {
@@ -211,11 +219,13 @@ func (d *DB) MainContext(ctx context.Context, workID, conversationID string, bef
 	}
 	defer func() { _ = tx.Rollback() }()
 	var c MainContext
-	err = tx.QueryRowContext(ctx, `SELECT id, main_session_id, revision, controller_epoch FROM works WHERE id = ?`, workID).
-		Scan(&c.WorkID, &c.MainSessionID, &c.Revision, &c.ControllerEpoch)
+	var rawWorkers string
+	err = tx.QueryRowContext(ctx, `SELECT id, main_session_id, revision, controller_epoch, worker_harnesses, delegation_mode FROM works WHERE id = ?`, workID).
+		Scan(&c.WorkID, &c.MainSessionID, &c.Revision, &c.ControllerEpoch, &rawWorkers, &c.DelegationMode)
 	if err != nil {
 		return MainContext{}, fmt.Errorf("store: Main context Work %q: %w", workID, err)
 	}
+	c.WorkerHarnesses = parseWorkerHarnesses(rawWorkers)
 	rows, err := tx.QueryContext(ctx, `SELECT kind, fact_key, value, status, revision, source_message_id, confirmation_basis
 		FROM work_facts WHERE work_id = ? AND status IN ('confirmed','candidate')
 		ORDER BY kind, fact_key, revision`, workID)

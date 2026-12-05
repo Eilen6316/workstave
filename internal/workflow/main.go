@@ -81,7 +81,9 @@ type StreamReplyEvent struct {
 	ConversationID string
 	MessageID      string
 	RunID          string
+	Harness        string
 	Delta          string
+	Activity       *runner.ActivityEvent
 	Done           bool
 	Outcome        string // populated when Done==true: completed, failed, unknown
 }
@@ -136,6 +138,7 @@ func ProcessPendingWithStream(ctx context.Context, db *store.DB, workID, working
 			appendSystemPrompt = mainAppendPrompt
 		}
 		var deltaFn func(string)
+		var activityFn func(runner.ActivityEvent)
 		if onStream != nil {
 			var extractor ReplyStreamExtractor
 			deltaFn = func(chunk string) {
@@ -145,9 +148,21 @@ func ProcessPendingWithStream(ctx context.Context, db *store.DB, workID, working
 						ConversationID: item.ConversationID,
 						MessageID:      item.MessageID,
 						RunID:          runID,
+						Harness:        item.Harness,
 						Delta:          text,
 					})
 				}
+			}
+			activityFn = func(act runner.ActivityEvent) {
+				copyAct := act
+				onStream(StreamReplyEvent{
+					WorkID:         workID,
+					ConversationID: item.ConversationID,
+					MessageID:      item.MessageID,
+					RunID:          runID,
+					Harness:        item.Harness,
+					Activity:       &copyAct,
+				})
 			}
 		}
 		execRes, err := runner.ProcessMainMessage(ctx, db, h, runner.MainParams{
@@ -156,6 +171,7 @@ func ProcessPendingWithStream(ctx context.Context, db *store.DB, workID, working
 			RunID: runID, OpID: item.OpID, WorkingDir: workingDir, Model: work.MainModel, OutputSchema: outputSchema,
 			AppendSystemPrompt: appendSystemPrompt,
 			OnTextDelta:        deltaFn,
+			OnActivity:         activityFn,
 			InputSnapshot:      string(encoded), ContextRevision: state.Revision, Prompt: prompt,
 			DecodeReply:            decodeMainReply,
 			CrossHarnessExperiment: item.CrossHarnessExperiment,
@@ -170,6 +186,7 @@ func ProcessPendingWithStream(ctx context.Context, db *store.DB, workID, working
 				ConversationID: item.ConversationID,
 				MessageID:      item.MessageID,
 				RunID:          runID,
+				Harness:        item.Harness,
 				Done:           true,
 				Outcome:        endOutcome,
 			})
@@ -239,6 +256,12 @@ func compilePrompt(input inputSnapshot) string {
 			b.WriteByte('\n')
 		}
 		b.WriteString("Optional JSON fields delegations (array of {title, goal, acceptance_criteria, harness, depends_on, input_refs}) and task_actions (array of {action: accept|cancel|retry, task_id}) may be included only when delegating or acting on tasks.\n")
+	}
+	if len(input.Context.WorkerHarnesses) > 0 {
+		fmt.Fprintf(&b, "User delegation policy: when delegating tasks, you MUST choose harness from [%s] only.\n", strings.Join(input.Context.WorkerHarnesses, ", "))
+	}
+	if input.Context.DelegationMode == "manual" {
+		b.WriteString("User delegation policy: delegated tasks pause for explicit user approval before running.\n")
 	}
 	if len(input.Context.History) != 0 {
 		b.WriteString("Recent messages from this Conversation only:\n")

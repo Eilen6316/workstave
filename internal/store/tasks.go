@@ -75,6 +75,7 @@ type Task struct {
 	State              string         `json:"state"`
 	NeedsRevalidation  bool           `json:"needs_revalidation"`
 	CancelRequested    bool           `json:"cancel_requested"`
+	ApprovalPending    bool           `json:"approval_pending"`
 	ControllerEpoch    int64          `json:"controller_epoch"`
 	SourceMessageID    string         `json:"source_message_id,omitempty"`
 	ResultSummary      string         `json:"result_summary,omitempty"`
@@ -342,7 +343,7 @@ func (d *DB) RunnableTasks(ctx context.Context, workID string) ([]Task, error) {
 	query := `SELECT t.id FROM tasks t
 		JOIN works w ON w.id = t.work_id
 		JOIN work_pause p ON p.work_id = t.work_id
-		WHERE t.state = 'pending' AND p.paused = 0 AND w.archived_at IS NULL AND t.cancel_requested = 0 AND t.needs_revalidation = 0
+		WHERE t.state = 'pending' AND p.paused = 0 AND w.archived_at IS NULL AND t.cancel_requested = 0 AND t.needs_revalidation = 0 AND t.approval_pending = 0
 		AND NOT EXISTS (
 			SELECT 1 FROM task_dependencies td JOIN tasks dep ON dep.id = td.depends_on_task_id
 			WHERE td.task_id = t.id AND dep.state != 'completed'
@@ -548,19 +549,20 @@ func markAffectedTasksForRevalidationTx(ctx context.Context, tx *sql.Tx, workID,
 
 func loadTaskTx(ctx context.Context, tx *sql.Tx, taskID string) (Task, error) {
 	var t Task
-	var needsRevalidation, cancelRequested int
+	var needsRevalidation, cancelRequested, approvalPending int
 	var completedAt sql.NullInt64
 	if err := tx.QueryRowContext(ctx, `SELECT id, work_id, op_id, title, goal, acceptance_criteria,
 		harness, model, working_dir, worker_session_id, COALESCE(current_run_id,''), state, needs_revalidation,
-		cancel_requested, controller_epoch, source_message_id, result_summary, created_at, updated_at, completed_at
+		cancel_requested, approval_pending, controller_epoch, source_message_id, result_summary, created_at, updated_at, completed_at
 		FROM tasks WHERE id = ?`, taskID).
 		Scan(&t.ID, &t.WorkID, &t.OpID, &t.Title, &t.Goal, &t.AcceptanceCriteria,
 			&t.Harness, &t.Model, &t.WorkingDir, &t.WorkerSessionID, &t.CurrentRunID, &t.State, &needsRevalidation,
-			&cancelRequested, &t.ControllerEpoch, &t.SourceMessageID, &t.ResultSummary, &t.CreatedAt, &t.UpdatedAt, &completedAt); err != nil {
+			&cancelRequested, &approvalPending, &t.ControllerEpoch, &t.SourceMessageID, &t.ResultSummary, &t.CreatedAt, &t.UpdatedAt, &completedAt); err != nil {
 		return Task{}, fmt.Errorf("store: task %q: %w", taskID, err)
 	}
 	t.NeedsRevalidation = needsRevalidation == 1
 	t.CancelRequested = cancelRequested == 1
+	t.ApprovalPending = approvalPending == 1
 	if completedAt.Valid {
 		t.CompletedAt = completedAt.Int64
 	}

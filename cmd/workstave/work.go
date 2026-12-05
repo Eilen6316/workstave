@@ -624,6 +624,21 @@ func cmdDaemon(args []string) int {
 				var onStream func(workflow.StreamReplyEvent)
 				if apiServer != nil {
 					onStream = func(ev workflow.StreamReplyEvent) {
+						if ev.Activity != nil {
+							apiServer.PublishLive(daemonapi.LiveEvent{
+								EventType:      "live.console",
+								WorkID:         ev.WorkID,
+								ConversationID: ev.ConversationID,
+								MessageID:      ev.MessageID,
+								RunID:          ev.RunID,
+								Role:           "main",
+								Harness:        ev.Harness,
+								Kind:           ev.Activity.Kind,
+								Summary:        ev.Activity.Summary,
+								Detail:         ev.Activity.Detail,
+							})
+							return
+						}
 						eventType := "live.delta"
 						if ev.Done {
 							eventType = "live.clear"
@@ -634,6 +649,8 @@ func cmdDaemon(args []string) int {
 							ConversationID: ev.ConversationID,
 							MessageID:      ev.MessageID,
 							RunID:          ev.RunID,
+							Role:           "main",
+							Harness:        ev.Harness,
 							Delta:          ev.Delta,
 							Outcome:        ev.Outcome,
 						})
@@ -673,7 +690,24 @@ func cmdDaemon(args []string) int {
 					unregister()
 					cancelTask()
 				}()
-				if _, err := workflow.RunTask(taskCtx, db, taskID, harnessFactory); err != nil && taskCtx.Err() == nil {
+				var onWorkerActivity func(task store.Task, runID string, ev runner.ActivityEvent)
+				if apiServer != nil {
+					onWorkerActivity = func(task store.Task, runID string, ev runner.ActivityEvent) {
+						apiServer.PublishLive(daemonapi.LiveEvent{
+							EventType: "live.console",
+							WorkID:    task.WorkID,
+							TaskID:    task.ID,
+							TaskTitle: task.Title,
+							RunID:     runID,
+							Role:      "worker",
+							Harness:   task.Harness,
+							Kind:      ev.Kind,
+							Summary:   ev.Summary,
+							Detail:    ev.Detail,
+						})
+					}
+				}
+				if _, err := workflow.RunTaskWithActivity(taskCtx, db, taskID, harnessFactory, onWorkerActivity); err != nil && taskCtx.Err() == nil {
 					fmt.Fprintf(os.Stderr, "workstave daemon: task=%s: %v\n", taskID, err)
 				}
 			}(task.ID)

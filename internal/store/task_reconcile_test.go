@@ -174,3 +174,50 @@ func TestGitCommitArtifactVerificationAndAcceptance(t *testing.T) {
 		t.Fatalf("AcceptTask failed on valid pinned git commit: %v", err)
 	}
 }
+
+func TestDeleteTaskGuardsRunningAndDependents(t *testing.T) {
+	ctx := context.Background()
+	db := openTemp(t)
+	if err := db.CreateWork(ctx, "work-dt", "main-dt"); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := db.CreateTask(ctx, TaskSpec{
+		ID: "t-base", WorkID: "work-dt", OpID: "op-base", Title: "Base", Goal: "Run",
+		Harness: "codex", WorkerSessionID: "w-base", ControllerEpoch: 1,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := db.CreateTask(ctx, TaskSpec{
+		ID: "t-child", WorkID: "work-dt", OpID: "op-child", Title: "Child", Goal: "Join",
+		Harness: "codex", WorkerSessionID: "w-child", ControllerEpoch: 1, DependsOn: []string{"t-base"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// Cannot delete t-base while t-child depends on it.
+	if err := db.DeleteTask(ctx, "t-base"); err == nil {
+		t.Fatal("DeleteTask allowed deleting upstream dependency")
+	}
+	// Start t-base -> running task cannot be deleted.
+	if _, err := db.BeginTaskRun(ctx, TaskRunStart{
+		TaskID: "t-base", RunID: "r-base", OpID: "op-r-base", Harness: "codex",
+		WorkingDir: "/repo", NativeID: "th-base", IntentHash: "hb",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.DeleteTask(ctx, "t-child"); err != nil {
+		t.Fatalf("DeleteTask(t-child): %v", err)
+	}
+	if err := db.DeleteTask(ctx, "t-base"); err == nil {
+		t.Fatal("DeleteTask allowed deleting a running task")
+	}
+	// Finish and cancel/delete cleanly.
+	if err := db.CompleteTaskRun(ctx, "t-base", "r-base", outcome.Failed, "err"); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.DeleteTask(ctx, "t-base"); err != nil {
+		t.Fatalf("DeleteTask(failed t-base): %v", err)
+	}
+	if tasks, err := db.TasksForWork(ctx, "work-dt"); err != nil || len(tasks) != 0 {
+		t.Fatalf("tasks after delete=%+v err=%v", tasks, err)
+	}
+}

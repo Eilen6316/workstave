@@ -81,9 +81,15 @@ func applyMainTaskProposalsTx(
 		return "", nil
 	}
 
-	var workDir string
-	if err := tx.QueryRowContext(ctx, `SELECT working_dir FROM works WHERE id = ?`, workID).Scan(&workDir); err != nil {
-		return "", fmt.Errorf("store: load Work %q dir for Main task proposals: %w", workID, err)
+	var workDir, rawWorkers, delegationMode string
+	if err := tx.QueryRowContext(ctx, `SELECT working_dir, worker_harnesses, delegation_mode FROM works WHERE id = ?`, workID).
+		Scan(&workDir, &rawWorkers, &delegationMode); err != nil {
+		return "", fmt.Errorf("store: load Work %q policy for Main task proposals: %w", workID, err)
+	}
+	allowedWorkers := parseWorkerHarnesses(rawWorkers)
+	approvalPending := 0
+	if delegationMode == "manual" {
+		approvalPending = 1
 	}
 
 	// Build snapshot confirmed revision index so delegations cannot bypass stale snapshot checks.
@@ -100,9 +106,17 @@ func applyMainTaskProposalsTx(
 	for _, del := range delegations {
 		title := strings.TrimSpace(del.Title)
 		goal := strings.TrimSpace(del.Goal)
-		if title == "" || goal == "" || !IsSupportedHarness(del.Harness) {
+		harness := strings.TrimSpace(del.Harness)
+		if harness == "" && len(allowedWorkers) == 1 {
+			harness = allowedWorkers[0]
+		}
+		if title == "" || goal == "" || !IsSupportedHarness(harness) {
 			return "invalid_task_delegation", nil
 		}
+		if !isHarnessAllowedByPolicy(allowedWorkers, harness) {
+			return "disallowed_worker_harness", nil
+		}
+		del.Harness = harness
 		taskID := strings.TrimSpace(del.ID)
 		if taskID == "" {
 			var err error
@@ -205,10 +219,10 @@ func applyMainTaskProposalsTx(
 			return "", fmt.Errorf("store: create worker session %q: %w", workerSessionID, err)
 		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO tasks(id, work_id, op_id, intent_hash, title, goal, acceptance_criteria,
-			harness, working_dir, worker_session_id, state, controller_epoch, source_message_id, created_at, updated_at)
-			VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+			harness, working_dir, worker_session_id, state, approval_pending, controller_epoch, source_message_id, created_at, updated_at)
+			VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 			taskID, workID, opID, intentHash, title, goal, spec.AcceptanceCriteria,
-			del.Harness, dir, workerSessionID, initialState, controllerEpoch, sourceMessageID, now, now); err != nil {
+			del.Harness, dir, workerSessionID, initialState, approvalPending, controllerEpoch, sourceMessageID, now, now); err != nil {
 			return "", fmt.Errorf("store: insert Main-delegated task %q: %w", taskID, err)
 		}
 		for depID := range seenDeps {
@@ -222,10 +236,15 @@ func applyMainTaskProposalsTx(
 				return "", fmt.Errorf("store: insert Main-delegated input ref %s/%s: %w", ref.Kind, ref.Key, err)
 			}
 		}
-		if err := appendWorkEventTx(ctx, tx, workID, "", taskID, "", "task.created", map[string]any{
+		eventType := "task.created"
+		if approvalPending == 1 {
+			eventType = "task.awaiting_approval"
+		}
+		if err := appendWorkEventTx(ctx, tx, workID, "", taskID, "", eventType, map[string]any{
 			"title":             title,
 			"harness":           del.Harness,
 			"state":             initialState,
+			"approval_pending":  approvalPending == 1,
 			"op_id":             opID,
 			"source_message_id": sourceMessageID,
 		}); err != nil {
