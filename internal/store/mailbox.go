@@ -155,6 +155,14 @@ func (d *DB) acceptUserMessage(ctx context.Context, messageID, conversationID, r
 			return MailboxItem{}, fmt.Errorf("store: persist fact proposal for message %q: %w", messageID, err)
 		}
 	}
+	if err := appendWorkEventTx(ctx, tx, workID, conversationID, "", "", "mailbox.accepted", map[string]any{
+		"sequence":   sequence,
+		"message_id": messageID,
+		"op_id":      opID,
+		"harness":    harness,
+	}); err != nil {
+		return MailboxItem{}, err
+	}
 	if err := tx.Commit(); err != nil {
 		return MailboxItem{}, fmt.Errorf("store: commit user message acceptance %q: %w", messageID, err)
 	}
@@ -196,6 +204,14 @@ func (d *DB) ClaimNextMailbox(ctx context.Context, workID string) (MailboxItem, 
 		return MailboxItem{}, false, fmt.Errorf("store: read claimed Mailbox message %q: %w", item.MessageID, err)
 	}
 	if err := applyMessageFacts(ctx, tx, item.WorkID, item.MessageID); err != nil {
+		return MailboxItem{}, false, err
+	}
+	if err := appendWorkEventTx(ctx, tx, item.WorkID, item.ConversationID, "", "", "mailbox.processing", map[string]any{
+		"sequence":   item.Sequence,
+		"message_id": item.MessageID,
+		"op_id":      item.OpID,
+		"harness":    item.Harness,
+	}); err != nil {
 		return MailboxItem{}, false, err
 	}
 	if err := tx.Commit(); err != nil {

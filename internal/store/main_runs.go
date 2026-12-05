@@ -284,6 +284,17 @@ func (d *DB) CompleteMainRun(ctx context.Context, runID string, completion MainC
 	} else if affected != 1 {
 		return fmt.Errorf("store: Mailbox sequence %d is no longer owned by this Main Run", sequence)
 	}
+	eventType := "main_run." + processingResult
+	if err := appendWorkEventTx(ctx, tx, workID, conversationID, "", runID, eventType, map[string]any{
+		"mailbox_sequence":  sequence,
+		"source_message_id": sourceMessageID,
+		"output_message_id": outputID,
+		"run_outcome":       string(runOutcome),
+		"result":            processingResult,
+		"result_detail":     resultDetail,
+	}); err != nil {
+		return err
+	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("store: commit Main Run completion %q: %w", runID, err)
 	}
@@ -380,6 +391,11 @@ func applyMainWorkChangesTx(ctx context.Context, tx *sql.Tx, workID, sourceMessa
 			source_message_id, confirmation_basis, created_at) VALUES (?,?,?,?,?,?,?,?,?)`, workID, change.Kind,
 			change.Key, revision, strings.TrimSpace(change.Value), change.Status, sourceMessageID, change.Basis, nowMS()); err != nil {
 			return "", fmt.Errorf("store: persist Main Work change %s/%s: %w", change.Kind, change.Key, err)
+		}
+		if change.Status == "confirmed" {
+			if err := markAffectedTasksForRevalidationTx(ctx, tx, workID, change.Kind, change.Key, revision); err != nil {
+				return "", err
+			}
 		}
 	}
 	return "", nil

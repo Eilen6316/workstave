@@ -131,6 +131,72 @@ CREATE TABLE IF NOT EXISTS work_facts (
 	PRIMARY KEY (work_id, kind, fact_key, revision)
 );
 CREATE INDEX IF NOT EXISTS current_work_facts ON work_facts(work_id, status, kind, fact_key, revision);
+CREATE TABLE IF NOT EXISTS work_events (
+	cursor          INTEGER PRIMARY KEY AUTOINCREMENT,
+	work_id         TEXT NOT NULL REFERENCES works(id),
+	conversation_id TEXT NOT NULL DEFAULT '',
+	task_id         TEXT NOT NULL DEFAULT '',
+	run_id          TEXT NOT NULL DEFAULT '',
+	event_type      TEXT NOT NULL,
+	payload         TEXT NOT NULL DEFAULT '{}',
+	created_at      INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS work_events_by_work ON work_events(work_id, cursor);
+CREATE TABLE IF NOT EXISTS tasks (
+	id                  TEXT PRIMARY KEY,
+	work_id             TEXT NOT NULL REFERENCES works(id),
+	op_id               TEXT NOT NULL UNIQUE,
+	intent_hash         TEXT NOT NULL,
+	title               TEXT NOT NULL,
+	goal                TEXT NOT NULL,
+	acceptance_criteria TEXT NOT NULL DEFAULT '',
+	harness             TEXT NOT NULL CHECK (harness IN ('codex','claude-code')),
+	working_dir         TEXT NOT NULL DEFAULT '',
+	worker_session_id   TEXT NOT NULL UNIQUE REFERENCES sessions(id),
+	current_run_id      TEXT REFERENCES runs(id),
+	state               TEXT NOT NULL CHECK (state IN ('pending','waiting_deps','running','pending_acceptance','completed','failed','cancelled','needs_reconciliation')),
+	needs_revalidation  INTEGER NOT NULL DEFAULT 0 CHECK (needs_revalidation IN (0,1)),
+	cancel_requested    INTEGER NOT NULL DEFAULT 0 CHECK (cancel_requested IN (0,1)),
+	controller_epoch    INTEGER NOT NULL,
+	source_message_id   TEXT NOT NULL DEFAULT '',
+	result_summary      TEXT NOT NULL DEFAULT '',
+	created_at          INTEGER NOT NULL,
+	updated_at          INTEGER NOT NULL,
+	completed_at        INTEGER
+);
+CREATE INDEX IF NOT EXISTS tasks_by_work ON tasks(work_id, state, created_at, id);
+CREATE TABLE IF NOT EXISTS task_dependencies (
+	task_id            TEXT NOT NULL REFERENCES tasks(id),
+	depends_on_task_id TEXT NOT NULL REFERENCES tasks(id),
+	PRIMARY KEY (task_id, depends_on_task_id),
+	CHECK (task_id != depends_on_task_id)
+);
+CREATE TABLE IF NOT EXISTS task_input_refs (
+	task_id       TEXT NOT NULL REFERENCES tasks(id),
+	kind          TEXT NOT NULL CHECK (kind IN ('requirement','decision')),
+	fact_key      TEXT NOT NULL,
+	fact_revision INTEGER NOT NULL,
+	PRIMARY KEY (task_id, kind, fact_key)
+);
+CREATE TABLE IF NOT EXISTS task_runs (
+	run_id      TEXT PRIMARY KEY REFERENCES runs(id),
+	task_id     TEXT NOT NULL REFERENCES tasks(id),
+	attempt     INTEGER NOT NULL,
+	output_text TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS task_runs_by_task ON task_runs(task_id, attempt);
+CREATE TABLE IF NOT EXISTS task_artifacts (
+	id         TEXT PRIMARY KEY,
+	task_id    TEXT NOT NULL REFERENCES tasks(id),
+	run_id     TEXT NOT NULL REFERENCES runs(id),
+	kind       TEXT NOT NULL CHECK (kind IN ('file','git_commit','external','log')),
+	location   TEXT NOT NULL,
+	version    TEXT NOT NULL,
+	retention  TEXT NOT NULL DEFAULT 'workspace',
+	verified   INTEGER NOT NULL DEFAULT 0 CHECK (verified IN (0,1)),
+	created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS task_artifacts_by_task ON task_artifacts(task_id, created_at, id);
 `
 
 // DB is an open store.
@@ -141,7 +207,7 @@ type DB struct {
 // schemaVersion is stored in PRAGMA user_version. Open refuses a database whose version is
 // newer than this, so an older binary never writes into a schema it does not understand.
 // Databases created before versioning have user_version 0 and are stamped on first open.
-const schemaVersion = 8
+const schemaVersion = 9
 
 // Open opens or creates the database at path and applies the schema. Every connection runs
 // with synchronous=FULL so a committed record survives a power loss, not only a process crash.

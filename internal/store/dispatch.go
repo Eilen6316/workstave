@@ -75,6 +75,13 @@ func (d *DB) SetWorkPaused(ctx context.Context, workID string, paused bool) erro
 	if n == 0 {
 		return fmt.Errorf("store: work %q has no persisted pause state", workID)
 	}
+	eventType := "work.unpaused"
+	if paused {
+		eventType = "work.paused"
+	}
+	if err := appendWorkEventTx(ctx, tx, workID, "", "", "", eventType, map[string]any{"paused": paused}); err != nil {
+		return err
+	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("store: commit paused state for work %q: %w", workID, err)
 	}
