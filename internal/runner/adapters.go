@@ -9,7 +9,9 @@ import (
 
 	"workstave/internal/harness/claudecode"
 	"workstave/internal/harness/codex"
+	"workstave/internal/harness/pi"
 	"workstave/internal/outcome"
+	"workstave/internal/redact"
 )
 
 // Claude adapts the Claude Code driver. It pre-assigns the session id before launch.
@@ -116,6 +118,53 @@ func (c Codex) Execute(ctx context.Context, req Request, onAcknowledged func(str
 		}
 		if msg != "" {
 			err = fmt.Errorf("codex turn failed: %s", codex.Redact([]byte(msg)))
+		}
+	}
+	return execution, err
+}
+
+// Pi adapts the Pi CLI (`pi --mode json`). It pre-assigns a UUID session id before launch;
+// `--session-id` creates the session if absent and resumes it when present in the same dir.
+type Pi struct {
+	Model   string
+	NoTools bool
+}
+
+func (Pi) Name() string { return "pi" }
+
+func (Pi) NewNativeID() string {
+	b := make([]byte, 16)
+	_, _ = rand.Read(b) // documented to never return an error
+	b[6] = (b[6] & 0x0f) | 0x40
+	b[8] = (b[8] & 0x3f) | 0x80
+	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16])
+}
+
+func (p Pi) Execute(ctx context.Context, req Request, onAcknowledged func(string)) (Execution, error) {
+	res, err := pi.Run(ctx, pi.Options{
+		Dir:                req.Dir,
+		SessionID:          req.NativeID,
+		Model:              p.Model,
+		AppendSystemPrompt: req.AppendSystemPrompt,
+		Prompt:             req.Prompt,
+		NoTools:            p.NoTools,
+		OnProcess:          req.OnProcess,
+		OnEvent: func(ev pi.Event) {
+			if ev.Type == "session" && ev.ID != "" {
+				onAcknowledged(ev.ID)
+			}
+		},
+	})
+	execution := Execution{Outcome: res.Outcome(), Text: res.FinalText()}
+	if err != nil && res.Stderr != "" {
+		err = fmt.Errorf("%w; pi stderr: %s", err, redact.String(res.Stderr))
+	} else if execution.Outcome == outcome.Failed {
+		msg := res.FailMessage
+		if msg == "" {
+			msg = res.Stderr
+		}
+		if msg != "" {
+			err = fmt.Errorf("pi run failed: %s", redact.String(msg))
 		}
 	}
 	return execution, err
