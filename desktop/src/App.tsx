@@ -916,6 +916,89 @@ export function App() {
                         copiedLabel={t.copied}
                         onCopy={(txt) => void handleCopyText(txt)}
                       />
+                      {m.ReplyTo &&
+                        tasks
+                          .filter((task) => task.source_message_id === m.ReplyTo)
+                          .map((task) => {
+                            const tone =
+                              task.state === 'completed'
+                                ? 'ok'
+                                : task.state === 'failed' || task.state === 'needs_reconciliation'
+                                ? 'err'
+                                : task.state === 'running' || task.state === 'pending_acceptance'
+                                ? 'warn'
+                                : '';
+                            return (
+                              <div key={task.id} className="inline-task-card">
+                                <div className="row-head">
+                                  <span className="row-title harness-inline" style={{ fontSize: 13.5 }}>
+                                    <HarnessIcon harness={task.harness} size={15} />
+                                    <span>{task.title}</span>
+                                    <span className="meta-text">
+                                      · {formatHarnessName(task.harness)}
+                                    </span>
+                                  </span>
+                                  <span className={`status-pill ${tone}`}>
+                                    {task.state === 'running' && <span className="dot warn pulse" />}
+                                    {t.taskState(task.state)}
+                                  </span>
+                                </div>
+                                {task.result_summary && (
+                                  <div className="inline-task-result">
+                                    <Markdown
+                                      content={task.result_summary}
+                                      copyLabel={t.copyCode}
+                                      copiedLabel={t.copied}
+                                      onCopy={(txt) => void handleCopyText(txt)}
+                                    />
+                                  </div>
+                                )}
+                                <div className="actions-row" style={{ marginTop: 4 }}>
+                                  {task.state === 'pending_acceptance' && !task.needs_revalidation && (
+                                    <button
+                                      type="button"
+                                      className="btn btn-primary"
+                                      style={{ minHeight: 28, fontSize: 12.5 }}
+                                      onClick={() =>
+                                        void api.acceptTask(task.id).then(() => {
+                                          if (selectedWorkID) void refreshWorkDetail(selectedWorkID);
+                                        })
+                                      }
+                                    >
+                                      {t.accept}
+                                    </button>
+                                  )}
+                                  {task.state === 'needs_reconciliation' && (
+                                    <button
+                                      type="button"
+                                      className="btn btn-primary"
+                                      style={{ minHeight: 28, fontSize: 12.5 }}
+                                      onClick={() =>
+                                        void api
+                                          .reconcileTask(task.id, 'retry', 'Retried from chat')
+                                          .then(() => {
+                                            if (selectedWorkID) void refreshWorkDetail(selectedWorkID);
+                                          })
+                                      }
+                                    >
+                                      {t.reconcileRetry}
+                                    </button>
+                                  )}
+                                  <button
+                                    type="button"
+                                    className="btn btn-ghost"
+                                    style={{ minHeight: 28, fontSize: 12, padding: '2px 8px' }}
+                                    onClick={() => {
+                                      setInspectorTab('tasks');
+                                      setInspectorOpen(true);
+                                    }}
+                                  >
+                                    {t.tabTasks}
+                                  </button>
+                                </div>
+                              </div>
+                            );
+                          })}
                     </article>
                   )
                 )}

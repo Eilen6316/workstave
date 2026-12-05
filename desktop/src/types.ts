@@ -137,6 +137,7 @@ export interface Task {
   needs_revalidation: boolean;
   cancel_requested: boolean;
   controller_epoch: number;
+  source_message_id?: string;
   result_summary?: string;
   depends_on: string[];
   input_refs?: TaskInputRef[];
