@@ -15,9 +15,13 @@ contextBridge.exposeInMainWorld('workstave', {
   copyText: (text) => ipcRenderer.invoke('workstave:copy-text', text),
   health: () => request('GET', '/v1/health'),
   listHarnesses: () => request('GET', '/v1/harnesses'),
-  listWorks: () => request('GET', '/v1/works'),
+  listWorks: (includeArchived = false) =>
+    request('GET', includeArchived ? '/v1/works?include_archived=1' : '/v1/works'),
   createWork: (payload) => request('POST', '/v1/works', payload),
   getWork: (workID) => request('GET', `/v1/works/${encodeURIComponent(workID)}`),
+  archiveWork: (workID, archived) =>
+    request('POST', `/v1/works/${encodeURIComponent(workID)}/archive`, { archived }),
+  deleteWork: (workID) => request('DELETE', `/v1/works/${encodeURIComponent(workID)}`),
   switchWorkHarness: (workID, harness, model = '') =>
     request('POST', `/v1/works/${encodeURIComponent(workID)}/harness`, { harness, model }),
   updateWorkModel: (workID, model) =>
@@ -37,10 +41,21 @@ contextBridge.exposeInMainWorld('workstave', {
   getWorkNotifications: (workID) => request('GET', `/v1/works/${encodeURIComponent(workID)}/notifications`),
   setPaused: (workID, paused) =>
     request('POST', `/v1/works/${encodeURIComponent(workID)}/${paused ? 'pause' : 'unpause'}`),
-  listConversations: (workID) =>
-    request('GET', `/v1/works/${encodeURIComponent(workID)}/conversations`),
+  listConversations: (workID, includeArchived = false) =>
+    request(
+      'GET',
+      `/v1/works/${encodeURIComponent(workID)}/conversations${
+        includeArchived ? '?include_archived=1' : ''
+      }`
+    ),
   createConversation: (workID, id) =>
     request('POST', `/v1/works/${encodeURIComponent(workID)}/conversations`, id ? { id } : {}),
+  renameConversation: (conversationID, title) =>
+    request('POST', `/v1/conversations/${encodeURIComponent(conversationID)}/title`, { title }),
+  archiveConversation: (conversationID, archived) =>
+    request('POST', `/v1/conversations/${encodeURIComponent(conversationID)}/archive`, { archived }),
+  deleteConversation: (conversationID) =>
+    request('DELETE', `/v1/conversations/${encodeURIComponent(conversationID)}`),
   listMessages: (conversationID) =>
     request('GET', `/v1/conversations/${encodeURIComponent(conversationID)}/messages`),
   sendMessage: (conversationID, messageID, body) =>

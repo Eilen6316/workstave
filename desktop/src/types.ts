@@ -14,6 +14,7 @@ export interface Work {
   Revision: number;
   ControllerEpoch: number;
   CreatedAt: number;
+  ArchivedAt?: number;
 }
 
 export interface WorkFact {
@@ -31,6 +32,7 @@ export interface Conversation {
   WorkID: string;
   Title?: string;
   CreatedAt: number;
+  ArchivedAt?: number;
 }
 
 export interface Message {
@@ -267,7 +269,7 @@ export interface WorkstaveAPI {
   copyText(text: string): Promise<boolean>;
   health(): Promise<{ status: string }>;
   listHarnesses(): Promise<{ harnesses: HarnessInfo[] }>;
-  listWorks(): Promise<{ works: Work[] }>;
+  listWorks(includeArchived?: boolean): Promise<{ works: Work[] }>;
   createWork(payload: {
     id?: string;
     harness: string;
@@ -275,6 +277,8 @@ export interface WorkstaveAPI {
     working_dir?: string;
   }): Promise<Work>;
   getWork(workID: string): Promise<{ work: Work; facts: WorkFact[] }>;
+  archiveWork(workID: string, archived: boolean): Promise<Work>;
+  deleteWork(workID: string): Promise<{ work_id: string; deleted: boolean }>;
   switchWorkHarness(workID: string, harness: string, model?: string): Promise<Work>;
   updateWorkModel(workID: string, model: string): Promise<Work>;
   getWorkStatus(workID: string): Promise<WorkQueueStatus>;
@@ -298,8 +302,14 @@ export interface WorkstaveAPI {
   ): Promise<{ work_id: string; kind: string; key: string; history: WorkFact[] }>;
   getWorkNotifications(workID: string): Promise<{ work_id: string; notifications: WorkNotification[] }>;
   setPaused(workID: string, paused: boolean): Promise<{ work_id: string; paused: boolean }>;
-  listConversations(workID: string): Promise<{ work_id: string; conversations: Conversation[] }>;
+  listConversations(
+    workID: string,
+    includeArchived?: boolean
+  ): Promise<{ work_id: string; conversations: Conversation[] }>;
   createConversation(workID: string, id?: string): Promise<Conversation>;
+  renameConversation(conversationID: string, title: string): Promise<Conversation>;
+  archiveConversation(conversationID: string, archived: boolean): Promise<Conversation>;
+  deleteConversation(conversationID: string): Promise<{ conversation_id: string; deleted: boolean }>;
   listMessages(conversationID: string): Promise<{ conversation_id: string; messages: Message[] }>;
   sendMessage(conversationID: string, messageID: string, body: string): Promise<unknown>;
   listTasks(workID: string): Promise<{ work_id: string; tasks: Task[] }>;

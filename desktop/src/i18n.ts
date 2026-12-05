@@ -130,6 +130,18 @@ export interface Messages {
   welcomeGreeting: string;
   switchWork: string;
   close: string;
+  closePanel: string;
+  rename: string;
+  archive: string;
+  unarchive: string;
+  deleteItem: string;
+  moreActions: string;
+  archivedLabel: (n: number) => string;
+  confirmDeleteWorkTitle: (id: string) => string;
+  confirmDeleteWorkDesc: string;
+  confirmDeleteConvTitle: (title: string) => string;
+  confirmDeleteConvDesc: string;
+  convReferencedByFactsHint: string;
   starterPrompts: string[];
   sharedContextActive: (count: number) => string;
   viewAllFacts: string;
@@ -280,6 +292,21 @@ const zh: Messages = {
   welcomeGreeting: '今天要推进什么工作？',
   switchWork: '切换项目',
   close: '关闭',
+  closePanel: '收起侧栏',
+  rename: '重命名',
+  archive: '归档',
+  unarchive: '恢复',
+  deleteItem: '彻底删除',
+  moreActions: '更多操作',
+  archivedLabel: (n) => `已归档 (${n})`,
+  confirmDeleteWorkTitle: (id) => `彻底删除项目“${id}”？`,
+  confirmDeleteWorkDesc:
+    '将永久删除该项目在 Workstave 中的所有对话、共享共识、任务和运行记录。此操作不可恢复，但不会删除你电脑本地目录里的代码文件。',
+  confirmDeleteConvTitle: (title) => `彻底删除对话“${title}”？`,
+  confirmDeleteConvDesc:
+    '将永久删除该对话的聊天记录且不可恢复。若该对话曾产生已确认的共享共识，系统会拒绝彻底删除以保留溯源，建议改用“归档”。',
+  convReferencedByFactsHint:
+    '该对话包含已确认共识的来源记录，为保留溯源已阻止彻底删除。请使用“归档”将其从列表隐藏。',
   starterPrompts: [
     '认证服务必须使用 JWT，访问令牌有效期设为 30 分钟。',
     '基于当前已确认的共识，列出接下来最关键的 3 个实现步骤。',
@@ -469,6 +496,21 @@ const en: Messages = {
   welcomeGreeting: 'What are we working on today?',
   switchWork: 'Switch Work',
   close: 'Close',
+  closePanel: 'Close panel',
+  rename: 'Rename',
+  archive: 'Archive',
+  unarchive: 'Restore',
+  deleteItem: 'Delete permanently',
+  moreActions: 'More actions',
+  archivedLabel: (n) => `Archived (${n})`,
+  confirmDeleteWorkTitle: (id) => `Delete Work "${id}" permanently?`,
+  confirmDeleteWorkDesc:
+    'This permanently removes all conversations, shared facts, tasks, and run records from Workstave. Local files in your workspace directory are never deleted.',
+  confirmDeleteConvTitle: (title) => `Delete chat "${title}" permanently?`,
+  confirmDeleteConvDesc:
+    'This permanently removes the chat history and cannot be undone. If this chat is cited as provenance for confirmed facts, delete is blocked—use Archive instead.',
+  convReferencedByFactsHint:
+    'This chat is cited as provenance for confirmed Work facts and cannot be permanently deleted. Use Archive to hide it while keeping traceability.',
   starterPrompts: [
     'The authentication service must use JWT with a 30-minute access token lifetime.',
     'Based on the confirmed facts, outline the top 3 implementation steps.',

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { ConfirmDialog } from './ConfirmDialog';
 import { HARNESS_OPTIONS, HarnessIcon, HarnessSelect, ModelSelect } from './HarnessSelect';
 import {
   dictionaries,
@@ -80,14 +81,14 @@ export function App() {
   const [error, setError] = useState('');
 
   const [harnesses, setHarnesses] = useState<HarnessInfo[]>([]);
-  const [works, setWorks] = useState<Work[]>([]);
+  const [allWorks, setAllWorks] = useState<Work[]>([]);
   const [selectedWorkID, setSelectedWorkID] = useState('');
   const [facts, setFacts] = useState<WorkFact[]>([]);
   const [status, setStatus] = useState<WorkQueueStatus | null>(null);
   const [topology, setTopology] = useState<WorkTopology | null>(null);
   const [usage, setUsage] = useState<WorkUsageSummary | null>(null);
   const [notifications, setNotifications] = useState<WorkNotification[]>([]);
-  const [conversations, setConversations] = useState<Conversation[]>([]);
+  const [allConversations, setAllConversations] = useState<Conversation[]>([]);
   const [selectedConvID, setSelectedConvID] = useState('');
   const [messages, setMessages] = useState<Message[]>([]);
   const [liveDraft, setLiveDraft] = useState<LiveDraft | null>(null);
@@ -97,6 +98,8 @@ export function App() {
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>('state');
   const [showNewWorkModal, setShowNewWorkModal] = useState(false);
+  const [pendingDeleteWork, setPendingDeleteWork] = useState<Work | null>(null);
+  const [pendingDeleteConv, setPendingDeleteConv] = useState<Conversation | null>(null);
 
   const [newWorkHarness, setNewWorkHarness] = useState('claude-code');
   const [newWorkModel, setNewWorkModel] = useState('');
@@ -116,17 +119,22 @@ export function App() {
     saveLocale(next);
   };
 
-  const handleError = useCallback((err: unknown) => {
-    const raw = String(err instanceof Error ? err.message : err);
-    const parsed = classifyError(raw);
-    if (parsed.problem) {
-      setConnected(false);
-      setConnProblem(parsed.problem);
-      setError('');
-    } else {
-      setError(parsed.message);
-    }
-  }, []);
+  const handleError = useCallback(
+    (err: unknown) => {
+      const raw = String(err instanceof Error ? err.message : err);
+      const parsed = classifyError(raw);
+      if (parsed.problem) {
+        setConnected(false);
+        setConnProblem(parsed.problem);
+        setError('');
+      } else if (parsed.message.includes('referenced by Work facts')) {
+        setError(t.convReferencedByFactsHint);
+      } else {
+        setError(parsed.message);
+      }
+    },
+    [t.convReferencedByFactsHint]
+  );
 
   const refreshWorks = useCallback(async () => {
     if (!api) return;
@@ -140,11 +148,16 @@ export function App() {
         .listHarnesses()
         .then((h) => setHarnesses(h.harnesses || []))
         .catch(() => {});
-      const res = await api.listWorks();
+      const res = await api.listWorks(true);
       const list = res.works || [];
-      setWorks(list);
-      if (!selectedWorkID && list.length > 0) {
-        setSelectedWorkID(list[0].ID);
+      setAllWorks(list);
+      const activeList = list.filter((w) => !w.ArchivedAt);
+      if (activeList.length === 0) {
+        setSelectedWorkID('');
+        setSelectedConvID('');
+      } else if (!activeList.some((w) => w.ID === selectedWorkID)) {
+        setSelectedWorkID(activeList[0].ID);
+        setSelectedConvID('');
       }
       setError('');
     } catch (err) {
@@ -181,7 +194,7 @@ export function App() {
             api.getWorkTopology(workID),
             api.getWorkUsage(workID),
             api.getWorkNotifications(workID),
-            api.listConversations(workID),
+            api.listConversations(workID, true),
             api.listTasks(workID),
             api.listEvents(workID, 0, 50),
           ]);
@@ -191,15 +204,18 @@ export function App() {
         setUsage(usageRes);
         setNotifications(notifRes.notifications || []);
         const convList = convRes.conversations || [];
-        setConversations(convList);
+        setAllConversations(convList);
         setTasks(taskRes.tasks || []);
         const evts = evtRes.events || [];
         setEvents(evts);
         if (evts.length > 0) {
           lastCursorRef.current = Math.max(lastCursorRef.current, evts[evts.length - 1].cursor);
         }
-        if (convList.length > 0 && !convList.some((c) => c.ID === selectedConvIDRef.current)) {
-          setSelectedConvID(convList[0].ID);
+        const activeConvs = convList.filter((c) => !c.ArchivedAt);
+        if (activeConvs.length === 0) {
+          setSelectedConvID('');
+        } else if (!activeConvs.some((c) => c.ID === selectedConvIDRef.current)) {
+          setSelectedConvID(activeConvs[0].ID);
         }
         setError('');
       } catch (err) {
@@ -442,6 +458,76 @@ export function App() {
     }
   }
 
+  async function handleArchiveWork(workID: string, archived: boolean) {
+    try {
+      await api!.archiveWork(workID, archived);
+      if (archived && workID === selectedWorkID) {
+        setSelectedWorkID('');
+        setSelectedConvID('');
+        setLiveDraft(null);
+      } else if (!archived) {
+        setSelectedWorkID(workID);
+      }
+      await refreshWorks();
+    } catch (err) {
+      handleError(err);
+    }
+  }
+
+  async function handleDeleteWork(workID: string) {
+    try {
+      await api!.deleteWork(workID);
+      if (workID === selectedWorkID) {
+        setSelectedWorkID('');
+        setSelectedConvID('');
+        setLiveDraft(null);
+      }
+      await refreshWorks();
+    } catch (err) {
+      handleError(err);
+    }
+  }
+
+  async function handleRenameConversation(convID: string, title: string) {
+    try {
+      await api!.renameConversation(convID, title);
+      if (selectedWorkID) await refreshWorkDetail(selectedWorkID);
+    } catch (err) {
+      handleError(err);
+    }
+  }
+
+  async function handleArchiveConversation(convID: string, archived: boolean) {
+    try {
+      await api!.archiveConversation(convID, archived);
+      if (archived && convID === selectedConvID) {
+        setSelectedConvID('');
+      } else if (!archived) {
+        setSelectedConvID(convID);
+        setMainView('chat');
+      }
+      if (selectedWorkID) await refreshWorkDetail(selectedWorkID);
+    } catch (err) {
+      handleError(err);
+    }
+  }
+
+  async function handleDeleteConversation(convID: string) {
+    try {
+      await api!.deleteConversation(convID);
+      if (convID === selectedConvID) {
+        setSelectedConvID('');
+      }
+      if (selectedWorkID) await refreshWorkDetail(selectedWorkID);
+    } catch (err) {
+      handleError(err);
+    }
+  }
+
+  const works = allWorks.filter((w) => !w.ArchivedAt);
+  const archivedWorks = allWorks.filter((w) => !!w.ArchivedAt);
+  const conversations = allConversations.filter((c) => !c.ArchivedAt);
+  const archivedConversations = allConversations.filter((c) => !!c.ArchivedAt);
   const selectedWork = works.find((w) => w.ID === selectedWorkID) || null;
   const selectedConv = conversations.find((c) => c.ID === selectedConvID) || null;
   const confirmedFacts = facts.filter((f) => f.Status === 'confirmed');
@@ -469,9 +555,11 @@ export function App() {
         connected={connected}
         startingDaemon={startingDaemon}
         works={works}
+        archivedWorks={archivedWorks}
         selectedWork={selectedWork}
         harnesses={harnesses}
         conversations={conversations}
+        archivedConversations={archivedConversations}
         selectedConvID={selectedConvID}
         mainView={mainView}
         topology={topology}
@@ -482,11 +570,16 @@ export function App() {
           setMainView('chat');
         }}
         onOpenNewWorkModal={() => setShowNewWorkModal(true)}
+        onArchiveWork={handleArchiveWork}
+        onRequestDeleteWork={(w) => setPendingDeleteWork(w)}
         onCreateConversation={createNewConversation}
         onSelectConversation={(cid) => {
           setSelectedConvID(cid);
           setMainView('chat');
         }}
+        onRenameConversation={handleRenameConversation}
+        onArchiveConversation={handleArchiveConversation}
+        onRequestDeleteConversation={(c) => setPendingDeleteConv(c)}
         onOpenTopology={() => {
           setMainView('topology');
           setInspectorOpen(false);
@@ -544,41 +637,43 @@ export function App() {
                 </button>
               )}
 
-              <div className="pill-cluster" role="group" aria-label={t.toggleInspector}>
-                <button
-                  type="button"
-                  className={`cluster-btn ${inspectorOpen && inspectorTab === 'state' ? 'active' : ''}`}
-                  onClick={() => toggleInspectorTab('state')}
-                >
-                  <span>{t.tabState}</span>
-                  {confirmedFacts.length > 0 && (
-                    <span className="cluster-badge">{confirmedFacts.length}</span>
-                  )}
-                </button>
-                <button
-                  type="button"
-                  className={`cluster-btn ${inspectorOpen && inspectorTab === 'tasks' ? 'active' : ''}`}
-                  onClick={() => toggleInspectorTab('tasks')}
-                >
-                  <span>{t.tabTasks}</span>
-                  {notifications.length > 0 ? (
-                    <span className="cluster-badge warn">{notifications.length}</span>
-                  ) : tasks.length > 0 ? (
-                    <span className="cluster-badge">{tasks.length}</span>
-                  ) : null}
-                </button>
-                <button
-                  type="button"
-                  className={`cluster-btn ${inspectorOpen && inspectorTab === 'usage' ? 'active' : ''}`}
-                  onClick={() => toggleInspectorTab('usage')}
-                >
-                  <span className={usage && usage.total_tokens > 0 ? 'mono' : ''}>
-                    {usage && usage.total_tokens > 0
-                      ? formatTokens(usage.total_tokens)
-                      : t.tabUsage}
-                  </span>
-                </button>
-              </div>
+              {!inspectorOpen && (
+                <div className="pill-cluster" role="group" aria-label={t.toggleInspector}>
+                  <button
+                    type="button"
+                    className="cluster-btn"
+                    onClick={() => toggleInspectorTab('state')}
+                  >
+                    <span>{t.tabState}</span>
+                    {confirmedFacts.length > 0 && (
+                      <span className="cluster-badge">{confirmedFacts.length}</span>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    className="cluster-btn"
+                    onClick={() => toggleInspectorTab('tasks')}
+                  >
+                    <span>{t.tabTasks}</span>
+                    {notifications.length > 0 ? (
+                      <span className="cluster-badge warn">{notifications.length}</span>
+                    ) : tasks.length > 0 ? (
+                      <span className="cluster-badge">{tasks.length}</span>
+                    ) : null}
+                  </button>
+                  <button
+                    type="button"
+                    className="cluster-btn"
+                    onClick={() => toggleInspectorTab('usage')}
+                  >
+                    <span className={usage && usage.total_tokens > 0 ? 'mono' : ''}>
+                      {usage && usage.total_tokens > 0
+                        ? formatTokens(usage.total_tokens)
+                        : t.tabUsage}
+                    </span>
+                  </button>
+                </div>
+              )}
             </div>
           )}
         </header>
@@ -966,6 +1061,7 @@ export function App() {
           connected={connected}
           tab={inspectorTab}
           onTabChange={setInspectorTab}
+          onClose={() => setInspectorOpen(false)}
           selectedWorkID={connected ? selectedWorkID : ''}
           harnesses={harnesses}
           facts={connected ? facts : []}
@@ -1056,6 +1152,47 @@ export function App() {
           onPickDirectory={() => api.pickDirectory()}
           onSubmit={handleCreateWorkModal}
           onClose={() => setShowNewWorkModal(false)}
+        />
+      )}
+
+      {pendingDeleteWork && (
+        <ConfirmDialog
+          title={t.confirmDeleteWorkTitle(pendingDeleteWork.ID)}
+          description={t.confirmDeleteWorkDesc}
+          confirmLabel={t.deleteItem}
+          cancelLabel={t.cancel}
+          secondaryActionLabel={!pendingDeleteWork.ArchivedAt ? t.archive : undefined}
+          onSecondaryAction={
+            !pendingDeleteWork.ArchivedAt
+              ? () => handleArchiveWork(pendingDeleteWork.ID, true)
+              : undefined
+          }
+          onConfirm={() => handleDeleteWork(pendingDeleteWork.ID)}
+          onClose={() => setPendingDeleteWork(null)}
+        />
+      )}
+
+      {pendingDeleteConv && (
+        <ConfirmDialog
+          title={t.confirmDeleteConvTitle(
+            displayConversationName(
+              selectedWorkID,
+              pendingDeleteConv.ID,
+              pendingDeleteConv.Title,
+              t.defaultConversationName
+            )
+          )}
+          description={t.confirmDeleteConvDesc}
+          confirmLabel={t.deleteItem}
+          cancelLabel={t.cancel}
+          secondaryActionLabel={!pendingDeleteConv.ArchivedAt ? t.archive : undefined}
+          onSecondaryAction={
+            !pendingDeleteConv.ArchivedAt
+              ? () => handleArchiveConversation(pendingDeleteConv.ID, true)
+              : undefined
+          }
+          onConfirm={() => handleDeleteConversation(pendingDeleteConv.ID)}
+          onClose={() => setPendingDeleteConv(null)}
         />
       )}
     </div>
