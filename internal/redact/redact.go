@@ -3,7 +3,7 @@ package redact
 
 import "regexp"
 
-var credential = regexp.MustCompile(`(sk-|gh[pousr]_|github_pat_)[A-Za-z0-9*_-]{6,}`)
+var credential = regexp.MustCompile(`\b(sk-|gh[pousr]_|github_pat_)[A-Za-z0-9*_-]{6,}`)
 var bearer = regexp.MustCompile(`(?i)(\bBearer[ \t]+)[A-Za-z0-9._~+/*=-]+`)
 
 // Bytes masks sk-style keys, GitHub tokens and Bearer credentials. It preserves the credential

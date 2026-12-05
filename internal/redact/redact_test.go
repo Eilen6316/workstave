@@ -22,9 +22,9 @@ func TestSupportedFormats(t *testing.T) {
 }
 
 func TestRedactionPreservesJSONAndOrdinaryText(t *testing.T) {
-	ordinary := "JWT is required. GitHub authentication is supported."
+	ordinary := "JWT is required. GitHub authentication is supported. task-review task-0123456789ab flask-server"
 	if String(ordinary) != ordinary {
-		t.Fatal("ordinary text changed")
+		t.Fatalf("ordinary text changed: %q", String(ordinary))
 	}
 	// The Bearer scheme accepts opaque values, including this syntactically valid word.
 	if String("Bearer authentication") != "Bearer <redacted>" {
