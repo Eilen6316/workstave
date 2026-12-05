@@ -135,7 +135,7 @@ async function startSSE(workID, afterCursor) {
         if (dataLines.length > 0 && mainWindow && !mainWindow.isDestroyed()) {
           try {
             const evt = JSON.parse(dataLines.join('\n'));
-            if (eventName === 'live.delta' || eventName === 'live.clear') {
+            if (eventName === 'live.delta' || eventName === 'live.clear' || eventName === 'live.console') {
               mainWindow.webContents.send('workstave:live', evt);
             } else {
               mainWindow.webContents.send('workstave:event', evt);

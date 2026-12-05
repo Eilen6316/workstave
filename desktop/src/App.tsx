@@ -22,6 +22,7 @@ import {
   SendIcon,
 } from './icons';
 import { Inspector, type InspectorTab } from './Inspector';
+import { LiveConsole } from './LiveConsole';
 import { Markdown } from './Markdown';
 import { Sidebar } from './Sidebar';
 import { TopologyView } from './TopologyView';
@@ -92,6 +93,8 @@ export function App() {
   const [selectedConvID, setSelectedConvID] = useState('');
   const [messages, setMessages] = useState<Message[]>([]);
   const [liveDraft, setLiveDraft] = useState<LiveDraft | null>(null);
+  const [consoleEntries, setConsoleEntries] = useState<LiveEvent[]>([]);
+  const [consoleOpen, setConsoleOpen] = useState(false);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [events, setEvents] = useState<WorkEvent[]>([]);
   const [mainView, setMainView] = useState<'chat' | 'topology'>('chat');
@@ -104,6 +107,7 @@ export function App() {
   const [newWorkHarness, setNewWorkHarness] = useState('claude-code');
   const [newWorkModel, setNewWorkModel] = useState('');
   const [prompt, setPrompt] = useState('');
+  const [nowMS, setNowMS] = useState(() => Date.now());
 
   const composerRef = useRef<HTMLTextAreaElement | null>(null);
   const selectedConvIDRef = useRef('');
@@ -187,7 +191,7 @@ export function App() {
     async (workID: string) => {
       if (!api || !workID) return;
       try {
-        const [workRes, statusRes, topoRes, usageRes, notifRes, convRes, taskRes, evtRes] =
+        const [workRes, statusRes, topoRes, usageRes, notifRes, convRes, taskRes, evtRes, consoleRes] =
           await Promise.all([
             api.getWork(workID),
             api.getWorkStatus(workID),
@@ -197,6 +201,7 @@ export function App() {
             api.listConversations(workID, true),
             api.listTasks(workID),
             api.listEvents(workID, 0, 50),
+            api.getWorkConsole(workID),
           ]);
         setFacts(workRes.facts || []);
         setStatus(statusRes);
@@ -208,6 +213,9 @@ export function App() {
         setTasks(taskRes.tasks || []);
         const evts = evtRes.events || [];
         setEvents(evts);
+        if (consoleRes?.entries) {
+          setConsoleEntries(consoleRes.entries);
+        }
         if (evts.length > 0) {
           lastCursorRef.current = Math.max(lastCursorRef.current, evts[evts.length - 1].cursor);
         }
@@ -275,6 +283,13 @@ export function App() {
     });
     const offLive = api.onLive((liveEvt: LiveEvent) => {
       if (liveEvt.work_id !== selectedWorkID) return;
+      if (liveEvt.event_type === 'live.console') {
+        setConsoleEntries((prev) => {
+          if (liveEvt.seq && prev.some((e) => e.seq === liveEvt.seq)) return prev;
+          return [...prev.slice(-199), liveEvt];
+        });
+        return;
+      }
       if (liveEvt.event_type === 'live.delta' && liveEvt.delta) {
         setLiveDraft((prev) => {
           if (prev && prev.runId === (liveEvt.run_id || '')) {
@@ -328,6 +343,27 @@ export function App() {
     el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
   }, [prompt]);
 
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey && e.key === '`') {
+        e.preventDefault();
+        setConsoleOpen((v) => !v);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  const hasRunningTask = tasks.some((tk) => tk.state === 'running');
+  useEffect(() => {
+    if (!hasRunningTask) return;
+    setNowMS(Date.now());
+    const timer = window.setInterval(() => {
+      setNowMS(Date.now());
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [hasRunningTask]);
+
   if (!api) {
     return (
       <div className="empty-state" style={{ padding: 24 }}>
@@ -358,6 +394,8 @@ export function App() {
     id?: string;
     harness: string;
     model?: string;
+    worker_harnesses?: string[];
+    delegation_mode?: 'auto' | 'manual';
     working_dir?: string;
   }) {
     try {
@@ -444,6 +482,29 @@ export function App() {
       setLiveDraft(null);
       await refreshWorks();
       await refreshWorkDetail(selectedWorkID);
+    } catch (err) {
+      handleError(err);
+    }
+  }
+
+  async function handleUpdateDelegationPolicy(
+    workerHarnesses: string[],
+    delegationMode: 'auto' | 'manual'
+  ) {
+    if (!selectedWorkID) return;
+    try {
+      await api!.updateDelegationPolicy(selectedWorkID, workerHarnesses, delegationMode);
+      await refreshWorks();
+      await refreshWorkDetail(selectedWorkID);
+    } catch (err) {
+      handleError(err);
+    }
+  }
+
+  async function handleApproveTask(taskID: string, harness?: string, model?: string) {
+    try {
+      await api!.approveTask(taskID, harness || '', model || '');
+      if (selectedWorkID) await refreshWorkDetail(selectedWorkID);
     } catch (err) {
       handleError(err);
     }
@@ -625,6 +686,15 @@ export function App() {
 
           {connected && selectedWorkID && (
             <div className="topbar-controls">
+              <button
+                type="button"
+                className={`pill-btn ${consoleOpen ? 'pill-btn-active' : ''}`}
+                title={t.consoleShortcut}
+                onClick={() => setConsoleOpen((v) => !v)}
+              >
+                {hasRunningTask && <span className="dot warn pulse" />}
+                <span>{t.consoleTitle}</span>
+              </button>
               {status && (
                 <button
                   type="button"
@@ -920,14 +990,18 @@ export function App() {
                         tasks
                           .filter((task) => task.source_message_id === m.ReplyTo)
                           .map((task) => {
-                            const tone =
-                              task.state === 'completed'
-                                ? 'ok'
-                                : task.state === 'failed' || task.state === 'needs_reconciliation'
-                                ? 'err'
-                                : task.state === 'running' || task.state === 'pending_acceptance'
-                                ? 'warn'
-                                : '';
+                            const awaiting =
+                              !!task.approval_pending &&
+                              (task.state === 'pending' || task.state === 'waiting_deps');
+                            const tone = awaiting
+                              ? 'warn'
+                              : task.state === 'completed'
+                              ? 'ok'
+                              : task.state === 'failed' || task.state === 'needs_reconciliation'
+                              ? 'err'
+                              : task.state === 'running' || task.state === 'pending_acceptance'
+                              ? 'warn'
+                              : '';
                             return (
                               <div key={task.id} className="inline-task-card">
                                 <div className="row-head">
@@ -940,7 +1014,13 @@ export function App() {
                                   </span>
                                   <span className={`status-pill ${tone}`}>
                                     {task.state === 'running' && <span className="dot warn pulse" />}
-                                    {t.taskState(task.state)}
+                                    {awaiting
+                                      ? t.awaitingApproval
+                                      : task.state === 'running' && task.updated_at
+                                      ? t.workerRunningHint(
+                                          Math.max(0, Math.floor((nowMS - task.updated_at) / 1000))
+                                        )
+                                      : t.taskState(task.state)}
                                   </span>
                                 </div>
                                 {task.result_summary && (
@@ -954,6 +1034,26 @@ export function App() {
                                   </div>
                                 )}
                                 <div className="actions-row" style={{ marginTop: 4 }}>
+                                  {awaiting && (
+                                    <button
+                                      type="button"
+                                      className="btn btn-primary"
+                                      style={{ minHeight: 28, fontSize: 12.5 }}
+                                      onClick={() => void handleApproveTask(task.id, task.harness)}
+                                    >
+                                      {t.approveAndRun}
+                                    </button>
+                                  )}
+                                  {task.state === 'running' && (
+                                    <button
+                                      type="button"
+                                      className="btn"
+                                      style={{ minHeight: 28, fontSize: 12 }}
+                                      onClick={() => setConsoleOpen(true)}
+                                    >
+                                      {t.consoleTitle}
+                                    </button>
+                                  )}
                                   {task.state === 'pending_acceptance' && !task.needs_revalidation && (
                                     <button
                                       type="button"
@@ -1135,6 +1235,24 @@ export function App() {
             </div>
           </form>
         )}
+
+        {connected && consoleOpen && (
+          <LiveConsole
+            t={t}
+            entries={consoleEntries}
+            runningTasks={tasks.filter((tk) => tk.state === 'running')}
+            onCancelTask={async (taskID) => {
+              try {
+                await api.cancelTask(taskID);
+                if (selectedWorkID) await refreshWorkDetail(selectedWorkID);
+              } catch (err) {
+                handleError(err);
+              }
+            }}
+            onClear={() => setConsoleEntries([])}
+            onClose={() => setConsoleOpen(false)}
+          />
+        )}
       </main>
 
       {inspectorOpen && (
@@ -1145,6 +1263,7 @@ export function App() {
           tab={inspectorTab}
           onTabChange={setInspectorTab}
           onClose={() => setInspectorOpen(false)}
+          selectedWork={selectedWork}
           selectedWorkID={connected ? selectedWorkID : ''}
           harnesses={harnesses}
           facts={connected ? facts : []}
@@ -1152,6 +1271,7 @@ export function App() {
           tasks={connected ? tasks : []}
           events={connected ? events : []}
           usage={connected ? usage : null}
+          onUpdateDelegationPolicy={handleUpdateDelegationPolicy}
           onUpsertFact={async (payload) => {
             if (!selectedWorkID) return;
             try {
@@ -1193,6 +1313,7 @@ export function App() {
               return null;
             }
           }}
+          onApproveTask={handleApproveTask}
           onAcceptTask={async (taskID) => {
             try {
               await api.acceptTask(taskID);
@@ -1204,6 +1325,14 @@ export function App() {
           onCancelTask={async (taskID) => {
             try {
               await api.cancelTask(taskID);
+              if (selectedWorkID) await refreshWorkDetail(selectedWorkID);
+            } catch (err) {
+              handleError(err);
+            }
+          }}
+          onDeleteTask={async (taskID) => {
+            try {
+              await api.deleteTask(taskID);
               if (selectedWorkID) await refreshWorkDetail(selectedWorkID);
             } catch (err) {
               handleError(err);

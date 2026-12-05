@@ -8,7 +8,14 @@ interface NewWorkModalProps {
   t: Messages;
   harnesses: HarnessInfo[];
   onPickDirectory: () => Promise<string | null>;
-  onSubmit: (payload: { id?: string; harness: string; model?: string; working_dir?: string }) => Promise<void>;
+  onSubmit: (payload: {
+    id?: string;
+    harness: string;
+    model?: string;
+    worker_harnesses?: string[];
+    delegation_mode?: 'auto' | 'manual';
+    working_dir?: string;
+  }) => Promise<void>;
   onClose: () => void;
 }
 
@@ -23,6 +30,8 @@ export function NewWorkModal({
   const [dir, setDir] = useState('');
   const [harness, setHarness] = useState('claude-code');
   const [model, setModel] = useState('');
+  const [workerHarnesses, setWorkerHarnesses] = useState<string[]>([]);
+  const [delegationMode, setDelegationMode] = useState<'auto' | 'manual'>('auto');
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
@@ -42,6 +51,8 @@ export function NewWorkModal({
         id: workID.trim() || undefined,
         harness,
         model: model || undefined,
+        worker_harnesses: workerHarnesses,
+        delegation_mode: delegationMode,
         working_dir: dir.trim() || undefined,
       });
       onClose();
@@ -106,6 +117,55 @@ export function NewWorkModal({
               defaultLabel={t.modelDefault}
               ariaLabel={t.modelLabel}
             />
+          </div>
+
+          <div className="field-group">
+            <div className="row-head">
+              <span className="field-label">{t.workerPoolLabel}</span>
+              <div className="seg-mini">
+                <button
+                  type="button"
+                  className={`seg-mini-btn ${delegationMode === 'auto' ? 'active' : ''}`}
+                  onClick={() => setDelegationMode('auto')}
+                >
+                  {t.delegationModeAuto}
+                </button>
+                <button
+                  type="button"
+                  className={`seg-mini-btn ${delegationMode === 'manual' ? 'active' : ''}`}
+                  onClick={() => setDelegationMode('manual')}
+                >
+                  {t.delegationModeManual}
+                </button>
+              </div>
+            </div>
+            <div className="chip-row">
+              <button
+                type="button"
+                className={`policy-chip ${workerHarnesses.length === 0 ? 'active' : ''}`}
+                onClick={() => setWorkerHarnesses([])}
+              >
+                {t.workerPoolAuto}
+              </button>
+              {HARNESS_OPTIONS.map((opt) => {
+                const on = workerHarnesses.includes(opt);
+                return (
+                  <button
+                    key={opt}
+                    type="button"
+                    className={`policy-chip ${on ? 'active' : ''}`}
+                    onClick={() =>
+                      setWorkerHarnesses((prev) =>
+                        prev.includes(opt) ? prev.filter((x) => x !== opt) : [...prev, opt]
+                      )
+                    }
+                  >
+                    <HarnessIcon harness={opt} size={13} />
+                    <span>{formatHarnessName(opt)}</span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           <div className="field-group">

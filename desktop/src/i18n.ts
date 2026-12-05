@@ -187,7 +187,21 @@ export interface Messages {
   taskHarnessLabel: string;
   noTasks: string;
   accept: string;
+  approveAndRun: string;
+  awaitingApproval: string;
+  delegationPolicyTitle: string;
+  workerPoolLabel: string;
+  workerPoolAuto: string;
+  delegationModeAuto: string;
+  delegationModeManual: string;
+  consoleTitle: string;
+  consoleAll: string;
+  consoleEmpty: string;
+  consoleClear: string;
+  consoleShortcut: string;
   cancelTask: string;
+  deleteTask: string;
+  workerRunningHint: (elapsedSec: number) => string;
   revalidateTask: string;
   taskRunsLabel: string;
   taskArtifactsLabel: string;
@@ -356,7 +370,21 @@ const zh: Messages = {
   taskHarnessLabel: '执行助手',
   noTasks: '暂无后台委派任务。你可以把子任务交给 Codex、Claude Code 或 Pi 异步执行。',
   accept: '验收通过',
+  approveAndRun: '批准并执行',
+  awaitingApproval: '待你批准',
+  delegationPolicyTitle: '委派策略',
+  workerPoolLabel: '允许派发的助手（不选则由主助手自动决定）',
+  workerPoolAuto: '自动选择',
+  delegationModeAuto: '自动派发',
+  delegationModeManual: '确认后再派发',
+  consoleTitle: '执行终端',
+  consoleAll: '全部',
+  consoleEmpty: '暂无实时执行输出。当主助手或 Worker 运行工具、Shell 命令或跨 Agent 委派时，这里会实时打印完整过程。',
+  consoleClear: '清空',
+  consoleShortcut: '执行终端 (Ctrl+`)',
   cancelTask: '请求取消',
+  deleteTask: '删除',
+  workerRunningHint: (s) => `后台执行中 · 已耗时 ${s}s`,
   revalidateTask: '更新至最新共识并重验',
   taskRunsLabel: '执行尝试',
   taskArtifactsLabel: '交付产物',
@@ -364,7 +392,7 @@ const zh: Messages = {
   artifactUnverified: '未校验',
   usageTotalTokens: '当前项目 Token 消耗',
   usageByHarness: '按助手（Harness）统计',
-  usageInput: '输入',
+  usageInput: '新输入',
   usageOutput: '输出',
   usageCacheRead: '缓存读取',
   usageCacheWrite: '缓存写入',
@@ -431,6 +459,7 @@ const zh: Messages = {
   factKind: (k) => ({ requirement: '要求', decision: '决策' }[k] || k),
   notificationKind: (k) =>
     ({
+      task_awaiting_approval: '任务待批准派发',
       task_pending_acceptance: '任务待验收',
       task_needs_reconciliation: '任务结果未确认',
       task_needs_revalidation: '任务需重新核验',
@@ -560,7 +589,21 @@ const en: Messages = {
   taskHarnessLabel: 'Worker assistant',
   noTasks: 'No delegated tasks yet. Delegate async work to Codex, Claude Code, or Pi.',
   accept: 'Accept Result',
+  approveAndRun: 'Approve & Run',
+  awaitingApproval: 'Awaiting Approval',
+  delegationPolicyTitle: 'Delegation Policy',
+  workerPoolLabel: 'Allowed worker harnesses (leave unselected for auto)',
+  workerPoolAuto: 'Auto',
+  delegationModeAuto: 'Auto dispatch',
+  delegationModeManual: 'Confirm before running',
+  consoleTitle: 'Console',
+  consoleAll: 'All',
+  consoleEmpty: 'No live execution output yet. Commands, tool calls, and agent handoffs stream here in real time.',
+  consoleClear: 'Clear',
+  consoleShortcut: 'Live Console (Ctrl+`)',
   cancelTask: 'Request Cancel',
+  deleteTask: 'Delete',
+  workerRunningHint: (s) => `Running in background · ${s}s`,
   revalidateTask: 'Update Refs & Revalidate',
   taskRunsLabel: 'Execution Runs',
   taskArtifactsLabel: 'Artifacts',
@@ -568,7 +611,7 @@ const en: Messages = {
   artifactUnverified: 'Unverified',
   usageTotalTokens: 'Work Token Usage',
   usageByHarness: 'By Harness',
-  usageInput: 'Input',
+  usageInput: 'New Input',
   usageOutput: 'Output',
   usageCacheRead: 'Cache Read',
   usageCacheWrite: 'Cache Write',
@@ -636,6 +679,7 @@ const en: Messages = {
   factKind: (k) => ({ requirement: 'Requirement', decision: 'Decision' }[k] || k),
   notificationKind: (k) =>
     ({
+      task_awaiting_approval: 'Task awaiting dispatch approval',
       task_pending_acceptance: 'Task ready for acceptance',
       task_needs_reconciliation: 'Task outcome unconfirmed',
       task_needs_revalidation: 'Task needs revalidation',

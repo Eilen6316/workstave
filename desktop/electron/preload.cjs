@@ -26,6 +26,12 @@ contextBridge.exposeInMainWorld('workstave', {
     request('POST', `/v1/works/${encodeURIComponent(workID)}/harness`, { harness, model }),
   updateWorkModel: (workID, model) =>
     request('POST', `/v1/works/${encodeURIComponent(workID)}/model`, { model }),
+  updateDelegationPolicy: (workID, workerHarnesses, delegationMode) =>
+    request('POST', `/v1/works/${encodeURIComponent(workID)}/delegation-policy`, {
+      worker_harnesses: workerHarnesses,
+      delegation_mode: delegationMode,
+    }),
+  getWorkConsole: (workID) => request('GET', `/v1/works/${encodeURIComponent(workID)}/console`),
   getWorkStatus: (workID) => request('GET', `/v1/works/${encodeURIComponent(workID)}/status`),
   getWorkTopology: (workID) => request('GET', `/v1/works/${encodeURIComponent(workID)}/topology`),
   getWorkUsage: (workID) => request('GET', `/v1/works/${encodeURIComponent(workID)}/usage`),
@@ -67,8 +73,11 @@ contextBridge.exposeInMainWorld('workstave', {
   getTaskDetail: (taskID) => request('GET', `/v1/tasks/${encodeURIComponent(taskID)}`),
   createTask: (workID, payload) =>
     request('POST', `/v1/works/${encodeURIComponent(workID)}/tasks`, payload),
+  approveTask: (taskID, harness = '', model = '') =>
+    request('POST', `/v1/tasks/${encodeURIComponent(taskID)}/approve`, { harness, model }),
   acceptTask: (taskID) => request('POST', `/v1/tasks/${encodeURIComponent(taskID)}/accept`),
   cancelTask: (taskID) => request('POST', `/v1/tasks/${encodeURIComponent(taskID)}/cancel`),
+  deleteTask: (taskID) => request('DELETE', `/v1/tasks/${encodeURIComponent(taskID)}`),
   reconcileTask: (taskID, resolution, note) =>
     request('POST', `/v1/tasks/${encodeURIComponent(taskID)}/reconcile`, { resolution, note }),
   revalidateTask: (taskID, payload) =>

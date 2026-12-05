@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { HarnessIcon, HarnessSelect, ModelSelect } from './HarnessSelect';
+import { HARNESS_OPTIONS, HarnessIcon, HarnessSelect, ModelSelect } from './HarnessSelect';
 import {
   formatFactKey,
   formatHarnessName,
@@ -14,6 +14,7 @@ import type {
   Task,
   TaskDetail,
   TaskInputRef,
+  Work,
   WorkEvent,
   WorkFact,
   WorkNotification,
@@ -29,6 +30,7 @@ interface InspectorProps {
   tab: InspectorTab;
   onTabChange: (tab: InspectorTab) => void;
   onClose: () => void;
+  selectedWork: Work | null;
   selectedWorkID: string;
   harnesses: HarnessInfo[];
   facts: WorkFact[];
@@ -36,6 +38,7 @@ interface InspectorProps {
   tasks: Task[];
   events: WorkEvent[];
   usage: WorkUsageSummary | null;
+  onUpdateDelegationPolicy: (workerHarnesses: string[], delegationMode: 'auto' | 'manual') => Promise<void>;
   onUpsertFact: (payload: {
     kind: 'requirement' | 'decision';
     key: string;
@@ -51,8 +54,10 @@ interface InspectorProps {
     acceptance_criteria?: string;
   }) => Promise<void>;
   onLoadTaskDetail: (taskID: string) => Promise<TaskDetail | null>;
+  onApproveTask: (taskID: string, harness?: string, model?: string) => Promise<void>;
   onAcceptTask: (taskID: string) => Promise<void>;
   onCancelTask: (taskID: string) => Promise<void>;
+  onDeleteTask: (taskID: string) => Promise<void>;
   onReconcileTask: (
     taskID: string,
     resolution: 'retry' | 'cancel' | 'pending_acceptance',
@@ -86,6 +91,7 @@ export function Inspector({
   tab,
   onTabChange,
   onClose,
+  selectedWork,
   selectedWorkID,
   harnesses,
   facts,
@@ -93,12 +99,15 @@ export function Inspector({
   tasks,
   events,
   usage,
+  onUpdateDelegationPolicy,
   onUpsertFact,
   onLoadFactHistory,
   onCreateTask,
   onLoadTaskDetail,
+  onApproveTask,
   onAcceptTask,
   onCancelTask,
+  onDeleteTask,
   onReconcileTask,
   onRevalidateTask,
 }: InspectorProps) {
@@ -117,6 +126,7 @@ export function Inspector({
   const [taskCriteria, setTaskCriteria] = useState('');
   const [taskHarness, setTaskHarness] = useState('codex');
   const [taskModel, setTaskModel] = useState('');
+  const [approvalHarnessMap, setApprovalHarnessMap] = useState<Record<string, string>>({});
   const [taskDetails, setTaskDetails] = useState<Record<string, TaskDetail>>({});
   const [showRawActivity, setShowRawActivity] = useState(false);
 
@@ -453,7 +463,89 @@ export function Inspector({
 
             {tab === 'tasks' && (
               <section className="inspector-group">
-                <div className="row-head" style={{ marginBottom: 4 }}>
+                {selectedWork && (
+                  <div className="policy-panel">
+                    <div className="row-head">
+                      <span className="section-label">{t.delegationPolicyTitle}</span>
+                      <div className="seg-mini">
+                        <button
+                          type="button"
+                          className={`seg-mini-btn ${
+                            (selectedWork.DelegationMode || 'auto') === 'auto' ? 'active' : ''
+                          }`}
+                          onClick={() =>
+                            void onUpdateDelegationPolicy(
+                              selectedWork.WorkerHarnesses || [],
+                              'auto'
+                            )
+                          }
+                        >
+                          {t.delegationModeAuto}
+                        </button>
+                        <button
+                          type="button"
+                          className={`seg-mini-btn ${
+                            selectedWork.DelegationMode === 'manual' ? 'active' : ''
+                          }`}
+                          onClick={() =>
+                            void onUpdateDelegationPolicy(
+                              selectedWork.WorkerHarnesses || [],
+                              'manual'
+                            )
+                          }
+                        >
+                          {t.delegationModeManual}
+                        </button>
+                      </div>
+                    </div>
+                    <div className="meta-text" style={{ fontSize: 11.5 }}>
+                      {t.workerPoolLabel}
+                    </div>
+                    <div className="chip-row">
+                      <button
+                        type="button"
+                        className={`policy-chip ${
+                          !selectedWork.WorkerHarnesses || selectedWork.WorkerHarnesses.length === 0
+                            ? 'active'
+                            : ''
+                        }`}
+                        onClick={() =>
+                          void onUpdateDelegationPolicy(
+                            [],
+                            selectedWork.DelegationMode || 'auto'
+                          )
+                        }
+                      >
+                        {t.workerPoolAuto}
+                      </button>
+                      {HARNESS_OPTIONS.map((h) => {
+                        const pool = selectedWork.WorkerHarnesses || [];
+                        const selected = pool.includes(h);
+                        return (
+                          <button
+                            key={h}
+                            type="button"
+                            className={`policy-chip ${selected ? 'active' : ''}`}
+                            onClick={() => {
+                              const next = selected
+                                ? pool.filter((x) => x !== h)
+                                : [...pool, h];
+                              void onUpdateDelegationPolicy(
+                                next,
+                                selectedWork.DelegationMode || 'auto'
+                              );
+                            }}
+                          >
+                            <HarnessIcon harness={h} size={13} />
+                            <span>{formatHarnessName(h)}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                <div className="row-head" style={{ marginBottom: 4, marginTop: 6 }}>
                   <h2 className="section-label">{t.tabTasks}</h2>
                   {selectedWorkID && (
                     <button
@@ -537,14 +629,20 @@ export function Inspector({
                 {tasks.map((task) => {
                   const detail = taskDetails[task.id];
                   const tok = usageTotal(task.usage);
+                  const awaiting =
+                    !!task.approval_pending &&
+                    (task.state === 'pending' || task.state === 'waiting_deps');
+                  const chosenApprovalHarness = approvalHarnessMap[task.id] || task.harness;
                   return (
                     <div key={task.id} className="task-row">
                       <div className="row-head">
                         <span className="row-title">{task.title}</span>
                         <span
-                          className={`status-pill ${taskPillTone(task.state, task.needs_revalidation)}`}
+                          className={`status-pill ${
+                            awaiting ? 'warn' : taskPillTone(task.state, task.needs_revalidation)
+                          }`}
                         >
-                          {t.taskState(task.state)}
+                          {awaiting ? t.awaitingApproval : t.taskState(task.state)}
                         </span>
                       </div>
                       <div className="row-head">
@@ -627,6 +725,27 @@ export function Inspector({
                         </div>
                       )}
 
+                      {awaiting && (
+                        <div className="approval-bar">
+                          <HarnessSelect
+                            value={chosenApprovalHarness}
+                            onChange={(h) =>
+                              setApprovalHarnessMap((prev) => ({ ...prev, [task.id]: h }))
+                            }
+                            harnesses={harnesses}
+                            notInstalledLabel={t.notInstalled}
+                            ariaLabel={t.taskHarnessLabel}
+                          />
+                          <button
+                            type="button"
+                            className="btn btn-primary"
+                            onClick={() => void onApproveTask(task.id, chosenApprovalHarness)}
+                          >
+                            {t.approveAndRun}
+                          </button>
+                        </div>
+                      )}
+
                       <div className="actions-row">
                         {task.needs_revalidation && (
                           <button
@@ -696,6 +815,16 @@ export function Inspector({
                               {t.cancelTask}
                             </button>
                           )}
+                        {task.state !== 'running' && task.state !== 'needs_reconciliation' && (
+                          <button
+                            type="button"
+                            className="btn btn-ghost danger-text"
+                            style={{ minHeight: 28, fontSize: 12.5, padding: '2px 8px' }}
+                            onClick={() => void onDeleteTask(task.id)}
+                          >
+                            {t.deleteTask}
+                          </button>
+                        )}
                       </div>
                     </div>
                   );
@@ -777,14 +906,28 @@ export function Inspector({
                             )}
                             <div className="meta-text">
                               {t.usageRuns(h.total_runs)}
-                              {h.reported_runs > 0 &&
-                                ` · ${t.usageInput} ${formatTokens(h.input_tokens)} / ${
-                                  t.usageOutput
-                                } ${formatTokens(h.output_tokens)}`}
                               {h.has_cost && h.cost_usd !== undefined
                                 ? ` · ${formatUSD(h.cost_usd)}`
                                 : ''}
                             </div>
+                            {h.reported_runs > 0 && (
+                              <div className="usage-grid meta-text" style={{ marginTop: 2 }}>
+                                <span>
+                                  {t.usageInput}: <strong>{formatTokens(h.input_tokens)}</strong>
+                                </span>
+                                <span>
+                                  {t.usageOutput}: <strong>{formatTokens(h.output_tokens)}</strong>
+                                </span>
+                                <span>
+                                  {t.usageCacheRead}:{' '}
+                                  <strong>{formatTokens(h.cache_read_tokens)}</strong>
+                                </span>
+                                <span>
+                                  {t.usageCacheWrite}:{' '}
+                                  <strong>{formatTokens(h.cache_write_tokens)}</strong>
+                                </span>
+                              </div>
+                            )}
                             {h.unreported_runs > 0 && (
                               <div className="meta-text" style={{ color: 'var(--warn)' }}>
                                 {t.usageUnreportedCount(h.unreported_runs)}

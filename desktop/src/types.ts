@@ -10,6 +10,8 @@ export interface Work {
   MainSessionID: string;
   MainHarness: string;
   MainModel?: string;
+  WorkerHarnesses?: string[];
+  DelegationMode?: 'auto' | 'manual';
   WorkingDir: string;
   Revision: number;
   ControllerEpoch: number;
@@ -136,9 +138,11 @@ export interface Task {
   state: string;
   needs_revalidation: boolean;
   cancel_requested: boolean;
+  approval_pending?: boolean;
   controller_epoch: number;
   source_message_id?: string;
   result_summary?: string;
+  updated_at?: number;
   depends_on: string[];
   input_refs?: TaskInputRef[];
   usage?: RunUsage;
@@ -235,13 +239,22 @@ export interface WorkTopology {
 }
 
 export interface LiveEvent {
-  event_type: 'live.delta' | 'live.clear';
+  seq?: number;
+  event_type: 'live.delta' | 'live.clear' | 'live.console';
   work_id: string;
   conversation_id?: string;
   message_id?: string;
+  task_id?: string;
+  task_title?: string;
   run_id?: string;
+  role?: 'main' | 'worker';
+  harness?: string;
+  kind?: string;
+  summary?: string;
+  detail?: string;
   delta?: string;
   outcome?: string;
+  timestamp?: number;
 }
 
 export interface WorkEvent {
@@ -275,6 +288,8 @@ export interface WorkstaveAPI {
     id?: string;
     harness: string;
     model?: string;
+    worker_harnesses?: string[];
+    delegation_mode?: 'auto' | 'manual';
     working_dir?: string;
   }): Promise<Work>;
   getWork(workID: string): Promise<{ work: Work; facts: WorkFact[] }>;
@@ -282,6 +297,12 @@ export interface WorkstaveAPI {
   deleteWork(workID: string): Promise<{ work_id: string; deleted: boolean }>;
   switchWorkHarness(workID: string, harness: string, model?: string): Promise<Work>;
   updateWorkModel(workID: string, model: string): Promise<Work>;
+  updateDelegationPolicy(
+    workID: string,
+    workerHarnesses: string[],
+    delegationMode: 'auto' | 'manual'
+  ): Promise<Work>;
+  getWorkConsole(workID: string): Promise<{ work_id: string; entries: LiveEvent[] }>;
   getWorkStatus(workID: string): Promise<WorkQueueStatus>;
   getWorkTopology(workID: string): Promise<WorkTopology>;
   getWorkUsage(workID: string): Promise<WorkUsageSummary>;
@@ -325,8 +346,10 @@ export interface WorkstaveAPI {
       acceptance_criteria?: string;
     }
   ): Promise<{ task: Task; created: boolean }>;
+  approveTask(taskID: string, harness?: string, model?: string): Promise<Task>;
   acceptTask(taskID: string): Promise<Task>;
   cancelTask(taskID: string): Promise<{ task: Task; signal_sent: boolean }>;
+  deleteTask(taskID: string): Promise<{ task_id: string; deleted: boolean }>;
   reconcileTask(taskID: string, resolution: 'retry' | 'cancel' | 'pending_acceptance', note: string): Promise<Task>;
   revalidateTask(
     taskID: string,
