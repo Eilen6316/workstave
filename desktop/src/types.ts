@@ -1,7 +1,15 @@
+export interface HarnessInfo {
+  id: string;
+  installed: boolean;
+  default_model?: string;
+  models: string[];
+}
+
 export interface Work {
   ID: string;
   MainSessionID: string;
   MainHarness: string;
+  MainModel?: string;
   WorkingDir: string;
   Revision: number;
   ControllerEpoch: number;
@@ -64,6 +72,52 @@ export interface WorkQueueStatus {
   task_counts: Record<string, number>;
 }
 
+export interface RunUsage {
+  reported: boolean;
+  model?: string;
+  input_tokens: number;
+  output_tokens: number;
+  cache_read_tokens: number;
+  cache_write_tokens: number;
+  has_cost: boolean;
+  cost_usd?: number;
+}
+
+export interface HarnessUsage {
+  harness: string;
+  total_runs: number;
+  reported_runs: number;
+  unreported_runs: number;
+  input_tokens: number;
+  output_tokens: number;
+  cache_read_tokens: number;
+  cache_write_tokens: number;
+  total_tokens: number;
+  has_cost: boolean;
+  cost_usd?: number;
+}
+
+export interface WorkUsageSummary {
+  work_id: string;
+  total_runs: number;
+  reported_runs: number;
+  unreported_runs: number;
+  input_tokens: number;
+  output_tokens: number;
+  cache_read_tokens: number;
+  cache_write_tokens: number;
+  total_tokens: number;
+  has_cost: boolean;
+  cost_usd?: number;
+  by_harness: HarnessUsage[];
+}
+
+export interface TaskInputRef {
+  kind: string;
+  key: string;
+  fact_revision: number;
+}
+
 export interface Task {
   id: string;
   work_id: string;
@@ -72,6 +126,7 @@ export interface Task {
   goal: string;
   acceptance_criteria: string;
   harness: string;
+  model?: string;
   working_dir: string;
   worker_session_id: string;
   current_run_id?: string;
@@ -81,6 +136,39 @@ export interface Task {
   controller_epoch: number;
   result_summary?: string;
   depends_on: string[];
+  input_refs?: TaskInputRef[];
+  usage?: RunUsage;
+  run_count?: number;
+}
+
+export interface TaskRunRecord {
+  run_id: string;
+  task_id: string;
+  attempt: number;
+  dispatch: string;
+  outcome?: string;
+  output_text?: string;
+  started_at: number;
+  ended_at?: number;
+  usage: RunUsage;
+}
+
+export interface TaskArtifact {
+  id: string;
+  task_id: string;
+  run_id: string;
+  kind: string;
+  location: string;
+  version: string;
+  retention: string;
+  verified: boolean;
+}
+
+export interface TaskDetail {
+  task: Task;
+  dependency: { status: string; details?: string[] };
+  artifacts: TaskArtifact[];
+  runs: TaskRunRecord[];
 }
 
 export interface WorkNotification {
@@ -108,18 +196,44 @@ export interface RuntimeMeta {
   stateDir: string;
   runtimeFile: string;
   repoRoot: string;
+  hasLocalBin: boolean;
   found: boolean;
 }
 
 export interface WorkstaveAPI {
   getRuntimeMeta(): Promise<RuntimeMeta>;
+  startDaemon(): Promise<{ ok: boolean; alreadyRunning?: boolean; error?: string }>;
   pickDirectory(): Promise<string | null>;
   copyText(text: string): Promise<boolean>;
   health(): Promise<{ status: string }>;
+  listHarnesses(): Promise<{ harnesses: HarnessInfo[] }>;
   listWorks(): Promise<{ works: Work[] }>;
-  createWork(payload: { id?: string; harness: string; working_dir?: string }): Promise<Work>;
+  createWork(payload: {
+    id?: string;
+    harness: string;
+    model?: string;
+    working_dir?: string;
+  }): Promise<Work>;
   getWork(workID: string): Promise<{ work: Work; facts: WorkFact[] }>;
+  updateWorkModel(workID: string, model: string): Promise<Work>;
   getWorkStatus(workID: string): Promise<WorkQueueStatus>;
+  getWorkUsage(workID: string): Promise<WorkUsageSummary>;
+  upsertWorkFact(
+    workID: string,
+    payload: {
+      conversation_id?: string;
+      kind: 'requirement' | 'decision';
+      key: string;
+      value: string;
+      status?: 'confirmed' | 'candidate';
+      expected_revision: number;
+    }
+  ): Promise<WorkFact>;
+  getWorkFactHistory(
+    workID: string,
+    kind: string,
+    key: string
+  ): Promise<{ work_id: string; kind: string; key: string; history: WorkFact[] }>;
   getWorkNotifications(workID: string): Promise<{ work_id: string; notifications: WorkNotification[] }>;
   setPaused(workID: string, paused: boolean): Promise<{ work_id: string; paused: boolean }>;
   listConversations(workID: string): Promise<{ work_id: string; conversations: Conversation[] }>;
@@ -127,13 +241,24 @@ export interface WorkstaveAPI {
   listMessages(conversationID: string): Promise<{ conversation_id: string; messages: Message[] }>;
   sendMessage(conversationID: string, messageID: string, body: string): Promise<unknown>;
   listTasks(workID: string): Promise<{ work_id: string; tasks: Task[] }>;
+  getTaskDetail(taskID: string): Promise<TaskDetail>;
   createTask(
     workID: string,
-    payload: { title: string; goal: string; harness: string; acceptance_criteria?: string }
+    payload: {
+      title: string;
+      goal: string;
+      harness: string;
+      model?: string;
+      acceptance_criteria?: string;
+    }
   ): Promise<{ task: Task; created: boolean }>;
   acceptTask(taskID: string): Promise<Task>;
   cancelTask(taskID: string): Promise<{ task: Task; signal_sent: boolean }>;
   reconcileTask(taskID: string, resolution: 'retry' | 'cancel' | 'pending_acceptance', note: string): Promise<Task>;
+  revalidateTask(
+    taskID: string,
+    payload: { input_refs: TaskInputRef[]; reset_to_pending: boolean }
+  ): Promise<Task>;
   listEvents(workID: string, after?: number, limit?: number): Promise<{ work_id: string; events: WorkEvent[] }>;
   subscribeEvents(workID: string, afterCursor?: number): Promise<{ subscribed: boolean }>;
   unsubscribeEvents(): Promise<{ subscribed: boolean }>;

@@ -3,6 +3,7 @@
 // renderer process, and closing this window only detaches SSE streams without stopping the
 // Daemon or any background Work/Task (Engineering Contracts C5.1).
 const { app, BrowserWindow, clipboard, dialog, ipcMain } = require('electron');
+const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -174,12 +175,64 @@ function createWindow() {
 
 ipcMain.handle('workstave:runtime-meta', async () => {
   const file = runtimeFilePath();
+  const repoRoot = path.resolve(__dirname, '..', '..');
+  const binName = process.platform === 'win32' ? 'workstave.exe' : 'workstave';
+  const localBin = path.join(repoRoot, 'bin', binName);
   return {
     stateDir: defaultStateDir(),
     runtimeFile: file,
-    repoRoot: path.resolve(__dirname, '..', '..'),
+    repoRoot,
+    hasLocalBin: fs.existsSync(localBin),
     found: fs.existsSync(file),
   };
+});
+
+function resolveDaemonCommand(repoRoot) {
+  const binName = process.platform === 'win32' ? 'workstave.exe' : 'workstave';
+  const localBin = path.join(repoRoot, 'bin', binName);
+  if (fs.existsSync(localBin)) {
+    return { cmd: localBin, args: ['daemon'] };
+  }
+  const preferredGo =
+    process.platform === 'win32' && fs.existsSync('D:\\env\\go1.26.11-amd64\\bin\\go.exe')
+      ? 'D:\\env\\go1.26.11-amd64\\bin\\go.exe'
+      : 'go';
+  return { cmd: preferredGo, args: ['run', './cmd/workstave', 'daemon'] };
+}
+
+ipcMain.handle('workstave:start-daemon', async () => {
+  try {
+    // If already healthy, return immediately.
+    try {
+      await daemonFetch('GET', '/v1/health');
+      return { ok: true, alreadyRunning: true };
+    } catch {
+      // Not running yet; spawn detached Daemon process (C5.1: independent lifecycle).
+    }
+    const repoRoot = path.resolve(__dirname, '..', '..');
+    const { cmd, args } = resolveDaemonCommand(repoRoot);
+    const child = spawn(cmd, args, {
+      cwd: repoRoot,
+      detached: true,
+      stdio: 'ignore',
+      windowsHide: true,
+    });
+    child.unref();
+
+    const deadline = Date.now() + 12000;
+    while (Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 250));
+      try {
+        await daemonFetch('GET', '/v1/health');
+        return { ok: true, alreadyRunning: false };
+      } catch {
+        // Still starting up
+      }
+    }
+    return { ok: false, error: 'Daemon started but did not become ready within 12 seconds.' };
+  } catch (err) {
+    return { ok: false, error: String(err instanceof Error ? err.message : err) };
+  }
 });
 
 ipcMain.handle('workstave:pick-directory', async () => {

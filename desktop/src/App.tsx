@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { HARNESS_OPTIONS, HarnessIcon, HarnessSelect, ModelSelect } from './HarnessSelect';
 import {
   dictionaries,
   displayConversationName,
   formatFactKey,
   formatHarnessName,
+  formatTokens,
   initialLocale,
   saveLocale,
   type Locale,
@@ -23,8 +25,10 @@ import {
   SendIcon,
 } from './icons';
 import { Inspector, type InspectorTab } from './Inspector';
+import { Markdown } from './Markdown';
 import type {
   Conversation,
+  HarnessInfo,
   Message,
   RuntimeMeta,
   Task,
@@ -33,6 +37,7 @@ import type {
   WorkFact,
   WorkNotification,
   WorkQueueStatus,
+  WorkUsageSummary,
 } from './types';
 
 function makeID(prefix: string): string {
@@ -59,14 +64,18 @@ export function App() {
 
   const [connected, setConnected] = useState(false);
   const [connProblem, setConnProblem] = useState<ConnectionProblem>('');
+  const [startingDaemon, setStartingDaemon] = useState(false);
+  const [showManualCmd, setShowManualCmd] = useState(false);
   const [runtimeMeta, setRuntimeMeta] = useState<RuntimeMeta | null>(null);
   const [copiedCmd, setCopiedCmd] = useState(false);
   const [error, setError] = useState('');
 
+  const [harnesses, setHarnesses] = useState<HarnessInfo[]>([]);
   const [works, setWorks] = useState<Work[]>([]);
   const [selectedWorkID, setSelectedWorkID] = useState('');
   const [facts, setFacts] = useState<WorkFact[]>([]);
   const [status, setStatus] = useState<WorkQueueStatus | null>(null);
+  const [usage, setUsage] = useState<WorkUsageSummary | null>(null);
   const [notifications, setNotifications] = useState<WorkNotification[]>([]);
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [selectedConvID, setSelectedConvID] = useState('');
@@ -80,6 +89,7 @@ export function App() {
   const [newWorkID, setNewWorkID] = useState('');
   const [newWorkDir, setNewWorkDir] = useState('');
   const [newWorkHarness, setNewWorkHarness] = useState('claude-code');
+  const [newWorkModel, setNewWorkModel] = useState('');
 
   const [showNewConv, setShowNewConv] = useState(false);
   const [newConvName, setNewConvName] = useState('');
@@ -87,6 +97,7 @@ export function App() {
   const [prompt, setPrompt] = useState('');
   const composerRef = useRef<HTMLTextAreaElement | null>(null);
   const selectedConvIDRef = useRef('');
+  const autoStartAttemptedRef = useRef(false);
   const lastCursorRef = useRef(0);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
 
@@ -118,9 +129,10 @@ export function App() {
       await api.health();
       setConnected(true);
       setConnProblem('');
-      const res = await api.listWorks();
+      const [res, harnessRes] = await Promise.all([api.listWorks(), api.listHarnesses()]);
       const list = res.works || [];
       setWorks(list);
+      setHarnesses(harnessRes.harnesses || []);
       if (!selectedWorkID && list.length > 0) {
         setSelectedWorkID(list[0].ID);
       }
@@ -130,20 +142,41 @@ export function App() {
     }
   }, [api, selectedWorkID, handleError]);
 
+  const handleStartDaemon = useCallback(async () => {
+    if (!api || startingDaemon) return;
+    setStartingDaemon(true);
+    setError('');
+    try {
+      const res = await api.startDaemon();
+      if (!res.ok) {
+        setError(res.error || 'Failed to start local Daemon');
+      } else {
+        await refreshWorks();
+      }
+    } catch (err) {
+      handleError(err);
+    } finally {
+      setStartingDaemon(false);
+    }
+  }, [api, startingDaemon, refreshWorks, handleError]);
+
   const refreshWorkDetail = useCallback(
     async (workID: string) => {
       if (!api || !workID) return;
       try {
-        const [workRes, statusRes, notifRes, convRes, taskRes, evtRes] = await Promise.all([
-          api.getWork(workID),
-          api.getWorkStatus(workID),
-          api.getWorkNotifications(workID),
-          api.listConversations(workID),
-          api.listTasks(workID),
-          api.listEvents(workID, 0, 50),
-        ]);
+        const [workRes, statusRes, usageRes, notifRes, convRes, taskRes, evtRes] =
+          await Promise.all([
+            api.getWork(workID),
+            api.getWorkStatus(workID),
+            api.getWorkUsage(workID),
+            api.getWorkNotifications(workID),
+            api.listConversations(workID),
+            api.listTasks(workID),
+            api.listEvents(workID, 0, 50),
+          ]);
         setFacts(workRes.facts || []);
         setStatus(statusRes);
+        setUsage(usageRes);
         setNotifications(notifRes.notifications || []);
         const convList = convRes.conversations || [];
         setConversations(convList);
@@ -180,6 +213,16 @@ export function App() {
   useEffect(() => {
     void refreshWorks();
   }, [refreshWorks]);
+
+  // Zero-friction auto-start: if Daemon is offline on startup and local bin/workstave exists,
+  // launch it automatically as an independent detached process (C5.1).
+  useEffect(() => {
+    if (!api || connected || startingDaemon || autoStartAttemptedRef.current) return;
+    if (connProblem === 'missing' && runtimeMeta?.hasLocalBin) {
+      autoStartAttemptedRef.current = true;
+      void handleStartDaemon();
+    }
+  }, [api, connected, startingDaemon, connProblem, runtimeMeta, handleStartDaemon]);
 
   useEffect(() => {
     if (!api || connected) return;
@@ -224,7 +267,6 @@ export function App() {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages.length]);
 
-  // Auto-grow composer textarea cleanly up to 160px.
   useEffect(() => {
     const el = composerRef.current;
     if (!el) return;
@@ -248,8 +290,12 @@ export function App() {
     ? `cd "${runtimeMeta.repoRoot}" && go run ./cmd/workstave daemon`
     : 'go run ./cmd/workstave daemon';
 
+  async function handleCopyText(text: string) {
+    await api!.copyText(text);
+  }
+
   async function handleCopyDaemonCommand() {
-    await api!.copyText(daemonCommand);
+    await handleCopyText(daemonCommand);
     setCopiedCmd(true);
     window.setTimeout(() => setCopiedCmd(false), 1800);
   }
@@ -265,13 +311,14 @@ export function App() {
       const created = await api!.createWork({
         id: newWorkID.trim() || undefined,
         harness: newWorkHarness,
+        model: newWorkModel || undefined,
         working_dir: newWorkDir.trim() || undefined,
       });
-      // Immediately create the first Conversation so the user lands in a ready workspace.
       const defaultConvID = `${created.ID}--${t.defaultConversationName}`;
       const conv = await api!.createConversation(created.ID, defaultConvID);
       setNewWorkID('');
       setNewWorkDir('');
+      setNewWorkModel('');
       setShowNewWork(false);
       setSelectedWorkID(created.ID);
       setSelectedConvID(conv.ID);
@@ -297,14 +344,36 @@ export function App() {
     }
   }
 
+  // Zero-friction ChatGPT-like send: if no Work or Conversation exists yet, automatically
+  // bootstrap one with the selected assistant and send the message immediately.
   async function submitMessage(overrideText?: string) {
     const text = (overrideText ?? prompt).trim();
-    if (!selectedConvID || !text) return;
+    if (!connected || !text) return;
     if (overrideText === undefined) setPrompt('');
     try {
-      await api!.sendMessage(selectedConvID, makeID('msg'), text);
-      await refreshMessages(selectedConvID);
-      if (selectedWorkID) await refreshWorkDetail(selectedWorkID);
+      let workID = selectedWorkID;
+      let convID = selectedConvID;
+      if (!workID) {
+        const created = await api!.createWork({
+          harness: newWorkHarness,
+          model: newWorkModel || undefined,
+          working_dir: newWorkDir.trim() || undefined,
+        });
+        workID = created.ID;
+        setSelectedWorkID(workID);
+      }
+      if (!convID) {
+        const conv = await api!.createConversation(
+          workID,
+          `${workID}--${t.defaultConversationName}`
+        );
+        convID = conv.ID;
+        setSelectedConvID(convID);
+      }
+      await api!.sendMessage(convID, makeID('msg'), text);
+      await refreshWorks();
+      await refreshMessages(convID);
+      await refreshWorkDetail(workID);
     } catch (err) {
       handleError(err);
     }
@@ -320,6 +389,18 @@ export function App() {
     }
   }
 
+  async function handleUpdateWorkModel(model: string) {
+    if (!selectedWorkID) return;
+    try {
+      await api!.updateWorkModel(selectedWorkID, model);
+      await refreshWorks();
+      await refreshWorkDetail(selectedWorkID);
+    } catch (err) {
+      handleError(err);
+    }
+  }
+
+  const selectedWork = works.find((w) => w.ID === selectedWorkID) || null;
   const confirmedFacts = facts.filter((f) => f.Status === 'confirmed');
   const currentConvLabel = selectedConvID
     ? displayConversationName(selectedWorkID, selectedConvID)
@@ -353,7 +434,7 @@ export function App() {
         <div className="brand-row">
           <h1 className="brand-title">{t.appName}</h1>
           <span className="conn-indicator" title={connected ? t.daemonConnected : t.daemonDisconnected}>
-            <span className={`dot ${connected ? 'ok' : 'err'}`} />
+            <span className={`dot ${connected ? 'ok' : startingDaemon ? 'warn pulse' : 'err'}`} />
             {connected ? t.daemonConnected : t.daemonDisconnected}
           </span>
         </div>
@@ -408,15 +489,27 @@ export function App() {
               </div>
               <div className="field-group">
                 <span className="field-label">{t.assistantLabel}</span>
-                <select
-                  className="select"
+                <HarnessSelect
                   value={newWorkHarness}
-                  onChange={(e) => setNewWorkHarness(e.target.value)}
-                >
-                  <option value="claude-code">Claude Code</option>
-                  <option value="codex">Codex</option>
-                  <option value="pi">Pi</option>
-                </select>
+                  onChange={(next) => {
+                    setNewWorkHarness(next);
+                    setNewWorkModel('');
+                  }}
+                  harnesses={harnesses}
+                  notInstalledLabel={t.notInstalled}
+                  ariaLabel={t.assistantLabel}
+                />
+              </div>
+              <div className="field-group">
+                <span className="field-label">{t.modelLabel}</span>
+                <ModelSelect
+                  harness={newWorkHarness}
+                  value={newWorkModel}
+                  onChange={setNewWorkModel}
+                  harnesses={harnesses}
+                  defaultLabel={t.modelDefault}
+                  ariaLabel={t.modelLabel}
+                />
               </div>
               <div className="actions-row">
                 <button type="submit" className="btn btn-primary">
@@ -446,9 +539,18 @@ export function App() {
               }}
             >
               <span className="nav-item-title">{w.ID}</span>
-              <span className="nav-item-meta">
-                {formatHarnessName(w.MainHarness)} · {t.revisionPrefix}
-                {w.Revision}
+              <span className="nav-item-meta harness-inline">
+                <HarnessIcon harness={w.MainHarness} size={13} />
+                <span>
+                  {formatHarnessName(w.MainHarness)}
+                  {w.MainModel
+                    ? ` · ${w.MainModel}`
+                    : harnesses.find((h) => h.id === w.MainHarness)?.default_model
+                    ? ` · ${harnesses.find((h) => h.id === w.MainHarness)?.default_model}`
+                    : ''}{' '}
+                  · {t.revisionPrefix}
+                  {w.Revision}
+                </span>
               </span>
             </button>
           ))}
@@ -531,11 +633,7 @@ export function App() {
       <main className="main-pane">
         <header className="topbar">
           <div className="topbar-title">
-            <h1>
-              {connected
-                ? currentConvLabel || selectedWorkID || t.appName
-                : t.appName}
-            </h1>
+            <h1>{connected ? currentConvLabel || selectedWorkID || t.appName : t.appName}</h1>
             {selectedWorkID && connected && currentConvLabel && (
               <span className="meta-text mono topbar-work-id">{selectedWorkID}</span>
             )}
@@ -595,7 +693,10 @@ export function App() {
             >
               <PanelRightIcon />
               {!inspectorOpen && attentionCount > 0 && (
-                <span className="tab-count" style={{ background: 'var(--warn-soft)', color: 'var(--warn)' }}>
+                <span
+                  className="tab-count"
+                  style={{ background: 'var(--warn-soft)', color: 'var(--warn)' }}
+                >
                   {attentionCount}
                 </span>
               )}
@@ -617,26 +718,53 @@ export function App() {
           </div>
         )}
 
-        {connected && selectedConvID && confirmedFacts.length > 0 && (
+        {connected && selectedConvID && (confirmedFacts.length > 0 || (usage && usage.total_tokens > 0)) && (
           <div className="context-strip">
             <div className="context-strip-items">
               <LayersIcon />
-              <span>{t.sharedContextActive(confirmedFacts.length)}</span>
-              <span className="context-summary">
-                · {confirmedFacts.slice(0, 3).map((f) => `${formatFactKey(locale, f.Key)}: ${f.Value}`).join(' · ')}
-              </span>
+              {confirmedFacts.length > 0 ? (
+                <>
+                  <span>{t.sharedContextActive(confirmedFacts.length)}</span>
+                  <span className="context-summary">
+                    ·{' '}
+                    {confirmedFacts
+                      .slice(0, 3)
+                      .map((f) => `${formatFactKey(locale, f.Key)}: ${f.Value}`)
+                      .join(' · ')}
+                  </span>
+                </>
+              ) : (
+                <span>{t.usageTotalTokens}</span>
+              )}
             </div>
-            <button
-              type="button"
-              className="btn-ghost"
-              style={{ minHeight: 24, padding: '2px 8px', fontSize: 12 }}
-              onClick={() => {
-                setInspectorOpen(true);
-                setInspectorTab('state');
-              }}
-            >
-              {t.viewAllFacts}
-            </button>
+            <div className="row-head" style={{ gap: 6, flexShrink: 0 }}>
+              {usage && usage.total_tokens > 0 && (
+                <button
+                  type="button"
+                  className="btn-ghost mono"
+                  style={{ minHeight: 24, padding: '2px 8px', fontSize: 12 }}
+                  onClick={() => {
+                    setInspectorOpen(true);
+                    setInspectorTab('usage');
+                  }}
+                >
+                  {formatTokens(usage.total_tokens)} tokens
+                </button>
+              )}
+              {confirmedFacts.length > 0 && (
+                <button
+                  type="button"
+                  className="btn-ghost"
+                  style={{ minHeight: 24, padding: '2px 8px', fontSize: 12 }}
+                  onClick={() => {
+                    setInspectorOpen(true);
+                    setInspectorTab('state');
+                  }}
+                >
+                  {t.viewAllFacts}
+                </button>
+              )}
+            </div>
           </div>
         )}
 
@@ -652,48 +780,112 @@ export function App() {
             <div className="empty-state">
               <h2>{t.daemonMissingTitle}</h2>
               <p>{connProblem === 'unreachable' ? t.daemonUnreachableDesc : t.daemonMissingDesc}</p>
-              <div className="meta-text">{t.daemonStartHint}</div>
-              <div className="code-row">
-                <span className="code-inline">{daemonCommand}</span>
-                <button
-                  type="button"
-                  className="btn"
-                  onClick={() => void handleCopyDaemonCommand()}
-                >
-                  {copiedCmd ? <CheckIcon /> : <CopyIcon />}
-                  {copiedCmd ? t.copied : t.copy}
-                </button>
-              </div>
-              <div className="meta-text">{t.daemonAutoConnectHint}</div>
-              {runtimeMeta && (
-                <div className="meta-text">
-                  {t.daemonDiscoveryPath}: <span className="mono">{runtimeMeta.runtimeFile}</span>
-                </div>
-              )}
               <div className="actions-row" style={{ marginTop: 4 }}>
                 <button
                   type="button"
                   className="btn btn-primary"
+                  disabled={startingDaemon}
+                  onClick={() => void handleStartDaemon()}
+                >
+                  <PlayIcon />
+                  {startingDaemon ? t.daemonStarting : t.daemonStartButton}
+                </button>
+                <button
+                  type="button"
+                  className="btn"
+                  disabled={startingDaemon}
                   onClick={() => void refreshWorks()}
                 >
                   <RefreshIcon />
                   {t.retryConnect}
                 </button>
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  onClick={() => setShowManualCmd((v) => !v)}
+                >
+                  {t.showTerminalCommand}
+                </button>
               </div>
+              {showManualCmd && (
+                <>
+                  <div className="meta-text">{t.daemonStartHint}</div>
+                  <div className="code-row">
+                    <span className="code-inline">{daemonCommand}</span>
+                    <button
+                      type="button"
+                      className="btn"
+                      onClick={() => void handleCopyDaemonCommand()}
+                    >
+                      {copiedCmd ? <CheckIcon /> : <CopyIcon />}
+                      {copiedCmd ? t.copied : t.copy}
+                    </button>
+                  </div>
+                  {runtimeMeta && (
+                    <div className="meta-text">
+                      {t.daemonDiscoveryPath}: <span className="mono">{runtimeMeta.runtimeFile}</span>
+                    </div>
+                  )}
+                </>
+              )}
+              <div className="meta-text">{t.daemonAutoConnectHint}</div>
             </div>
           ) : works.length === 0 ? (
             <div className="empty-state">
               <h2>{t.noWorksTitle}</h2>
               <p>{t.noWorksDesc}</p>
-              <div className="actions-row">
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  onClick={() => setShowNewWork(true)}
-                >
-                  <PlusIcon />
-                  {t.createWorkButton}
-                </button>
+              <div className="field-group" style={{ marginTop: 4 }}>
+                <span className="field-label">{t.assistantLabel}</span>
+                <div className="harness-picker">
+                  {HARNESS_OPTIONS.map((h) => {
+                    const info = harnesses.find((x) => x.id === h);
+                    return (
+                      <button
+                        key={h}
+                        type="button"
+                        className={`harness-opt ${newWorkHarness === h ? 'active' : ''}`}
+                        onClick={() => {
+                          setNewWorkHarness(h);
+                          setNewWorkModel('');
+                        }}
+                      >
+                        <HarnessIcon harness={h} size={15} />
+                        <span>{formatHarnessName(h)}</span>
+                        {info?.default_model && (
+                          <span className="meta-text mono" style={{ fontSize: 11 }}>
+                            {info.default_model}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+              <div className="field-group" style={{ maxWidth: 320 }}>
+                <span className="field-label">{t.modelLabel}</span>
+                <ModelSelect
+                  harness={newWorkHarness}
+                  value={newWorkModel}
+                  onChange={setNewWorkModel}
+                  harnesses={harnesses}
+                  defaultLabel={t.modelDefault}
+                  ariaLabel={t.modelLabel}
+                />
+              </div>
+              <div className="starter-list">
+                {t.starterPrompts.map((sample) => (
+                  <button
+                    key={sample}
+                    type="button"
+                    className="starter-btn"
+                    onClick={() => {
+                      setPrompt(sample);
+                      composerRef.current?.focus();
+                    }}
+                  >
+                    {sample}
+                  </button>
+                ))}
               </div>
             </div>
           ) : !selectedConvID ? (
@@ -760,7 +952,16 @@ export function App() {
                         <span>{t.mailboxResultDetail(m.MailboxResultDetail)}</span>
                       )}
                   </div>
-                  <div className="message-body">{m.Body}</div>
+                  {m.Role === 'assistant' ? (
+                    <Markdown
+                      content={m.Body}
+                      copyLabel={t.copyCode}
+                      copiedLabel={t.copied}
+                      onCopy={(txt) => void handleCopyText(txt)}
+                    />
+                  ) : (
+                    <div className="message-body">{m.Body}</div>
+                  )}
                 </article>
               ))}
               {(activeHere || queuedHere) && (
@@ -774,7 +975,7 @@ export function App() {
           )}
         </div>
 
-        {connected && selectedConvID && (
+        {connected && (
           <form
             className="composer-wrap"
             onSubmit={(e) => {
@@ -797,16 +998,53 @@ export function App() {
                   }
                 }}
               />
-              <button
-                type="submit"
-                className="btn btn-primary"
-                disabled={!prompt.trim()}
-                title={t.sendShortcut}
-                aria-label={t.send}
-              >
-                <SendIcon />
-                {t.send}
-              </button>
+              <div className="composer-footer">
+                <div className="composer-model-bar">
+                  {selectedWork ? (
+                    <>
+                      <HarnessIcon harness={selectedWork.MainHarness} size={15} />
+                      <span className="meta-text" style={{ fontWeight: 500, color: 'var(--text-primary)' }}>
+                        {formatHarnessName(selectedWork.MainHarness)}
+                      </span>
+                      <ModelSelect
+                        harness={selectedWork.MainHarness}
+                        value={selectedWork.MainModel || ''}
+                        onChange={(m) => void handleUpdateWorkModel(m)}
+                        harnesses={harnesses}
+                        defaultLabel={t.modelDefault}
+                        compact
+                        ariaLabel={t.modelLabel}
+                      />
+                    </>
+                  ) : (
+                    <>
+                      <HarnessIcon harness={newWorkHarness} size={15} />
+                      <span className="meta-text" style={{ fontWeight: 500, color: 'var(--text-primary)' }}>
+                        {formatHarnessName(newWorkHarness)}
+                      </span>
+                      <ModelSelect
+                        harness={newWorkHarness}
+                        value={newWorkModel}
+                        onChange={setNewWorkModel}
+                        harnesses={harnesses}
+                        defaultLabel={t.modelDefault}
+                        compact
+                        ariaLabel={t.modelLabel}
+                      />
+                    </>
+                  )}
+                </div>
+                <button
+                  type="submit"
+                  className="btn btn-primary"
+                  disabled={!prompt.trim()}
+                  title={t.sendShortcut}
+                  aria-label={t.send}
+                >
+                  <SendIcon />
+                  {t.send}
+                </button>
+              </div>
             </div>
           </form>
         )}
@@ -820,10 +1058,36 @@ export function App() {
           tab={inspectorTab}
           onTabChange={setInspectorTab}
           selectedWorkID={connected ? selectedWorkID : ''}
+          harnesses={harnesses}
           facts={connected ? facts : []}
           notifications={connected ? notifications : []}
           tasks={connected ? tasks : []}
           events={connected ? events : []}
+          usage={connected ? usage : null}
+          onUpsertFact={async (payload) => {
+            if (!selectedWorkID) return;
+            try {
+              await api.upsertWorkFact(selectedWorkID, {
+                ...payload,
+                conversation_id: selectedConvID || undefined,
+                status: 'confirmed',
+              });
+              await refreshWorkDetail(selectedWorkID);
+              if (selectedConvID) await refreshMessages(selectedConvID);
+            } catch (err) {
+              handleError(err);
+            }
+          }}
+          onLoadFactHistory={async (kind, key) => {
+            if (!selectedWorkID) return [];
+            try {
+              const res = await api.getWorkFactHistory(selectedWorkID, kind, key);
+              return res.history || [];
+            } catch (err) {
+              handleError(err);
+              return [];
+            }
+          }}
           onCreateTask={async (payload) => {
             if (!selectedWorkID) return;
             try {
@@ -831,6 +1095,14 @@ export function App() {
               await refreshWorkDetail(selectedWorkID);
             } catch (err) {
               handleError(err);
+            }
+          }}
+          onLoadTaskDetail={async (taskID) => {
+            try {
+              return await api.getTaskDetail(taskID);
+            } catch (err) {
+              handleError(err);
+              return null;
             }
           }}
           onAcceptTask={async (taskID) => {
@@ -852,6 +1124,14 @@ export function App() {
           onReconcileTask={async (taskID, resolution, note) => {
             try {
               await api.reconcileTask(taskID, resolution, note);
+              if (selectedWorkID) await refreshWorkDetail(selectedWorkID);
+            } catch (err) {
+              handleError(err);
+            }
+          }}
+          onRevalidateTask={async (taskID, inputRefs) => {
+            try {
+              await api.revalidateTask(taskID, { input_refs: inputRefs, reset_to_pending: true });
               if (selectedWorkID) await refreshWorkDetail(selectedWorkID);
             } catch (err) {
               handleError(err);

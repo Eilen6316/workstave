@@ -636,11 +636,11 @@ textarea:focus-visible {
   max-width: 740px;
   margin: 0 auto;
   display: flex;
-  align-items: flex-end;
+  flex-direction: column;
   gap: 8px;
-  padding: 8px 10px 8px 16px;
+  padding: 10px 12px 10px 16px;
   border: 1px solid var(--border-strong);
-  border-radius: 14px;
+  border-radius: 16px;
   background: var(--bg-canvas);
   transition: border-color 120ms ease;
 }
@@ -650,15 +650,29 @@ textarea:focus-visible {
 }
 
 .composer-input {
-  flex: 1;
+  width: 100%;
   border: none;
   outline: none !important;
   resize: none;
   min-height: 28px;
   max-height: 160px;
-  padding: 4px 0;
+  padding: 2px 0;
   line-height: 1.5;
   background: transparent;
+}
+
+.composer-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.composer-model-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
 }
 
 /* Right inspector pane */
@@ -813,6 +827,298 @@ textarea:focus-visible {
 
 .notif-item-btn:hover {
   background: rgba(166, 92, 0, 0.08);
+}
+
+/* Safe Markdown rendering */
+.md-root {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 15px;
+  line-height: 1.65;
+  color: var(--text-primary);
+}
+
+.md-p {
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.md-h1,
+.md-h2,
+.md-h3 {
+  margin: 6px 0 0;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.md-h1 {
+  font-size: 18px;
+}
+
+.md-h2 {
+  font-size: 16px;
+}
+
+.md-h3 {
+  font-size: 15px;
+}
+
+.md-list {
+  margin: 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.md-quote {
+  margin: 0;
+  padding: 4px 12px;
+  border-left: 2px solid var(--border-strong);
+  color: var(--text-secondary);
+}
+
+.md-inline-code {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  background: var(--bg-subtle);
+  padding: 1px 5px;
+  border-radius: 5px;
+}
+
+.md-code-wrap {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-rail);
+  overflow: hidden;
+}
+
+.md-code-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border);
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.md-pre {
+  margin: 0;
+  padding: 12px;
+  overflow-x: auto;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  line-height: 1.55;
+  background: var(--bg-canvas);
+}
+
+/* Usage breakdown */
+.usage-total {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.usage-big {
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+.usage-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 12px;
+  margin-top: 4px;
+}
+
+.usage-bar-track {
+  height: 5px;
+  border-radius: 999px;
+  background: var(--bg-active);
+  overflow: hidden;
+  margin: 4px 0;
+}
+
+.usage-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent);
+}
+
+.sub-detail {
+  margin-top: 6px;
+  padding-left: 10px;
+  border-left: 2px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.harness-picker {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.harness-opt {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg-canvas);
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.harness-opt.active {
+  border-color: var(--text-primary);
+  color: var(--text-primary);
+  background: var(--bg-subtle);
+}
+
+/* Harness brand icons & custom select */
+.harness-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  color: var(--text-secondary);
+}
+
+.harness-icon.claude {
+  color: #c96442;
+}
+
+.harness-icon.codex {
+  color: #181818;
+}
+
+.harness-icon.pi {
+  color: #4f46e5;
+}
+
+.harness-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.harness-select {
+  position: relative;
+  width: 100%;
+}
+
+.harness-select-trigger {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-canvas);
+  font-size: 13px;
+  color: var(--text-primary);
+  cursor: pointer;
+  transition: border-color 120ms ease;
+}
+
+.harness-select-trigger:hover {
+  border-color: var(--border-strong);
+}
+
+.harness-select-value {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.harness-select-chevron {
+  color: var(--text-secondary);
+  transition: transform 140ms ease;
+}
+
+.harness-select-chevron.open {
+  transform: rotate(180deg);
+}
+
+.harness-select-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 30;
+  background: var(--bg-canvas);
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  padding: 4px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.harness-select-option {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 8px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  font-size: 13px;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.harness-select-option:hover {
+  background: var(--bg-hover);
+}
+
+.harness-option-text {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+  line-height: 1.3;
+}
+
+.model-select-compact {
+  max-width: 176px;
+  min-height: 30px;
+  padding: 3px 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-canvas);
+  font-size: 12px;
+  font-family: var(--font-mono);
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.model-select-compact:hover {
+  border-color: var(--border-strong);
+}
+
+.harness-select-option.active {
+  background: var(--bg-subtle);
+  font-weight: 500;
 }
 
 .notif-title {

@@ -10,13 +10,27 @@ async function request(method, apiPath, body) {
 
 contextBridge.exposeInMainWorld('workstave', {
   getRuntimeMeta: () => ipcRenderer.invoke('workstave:runtime-meta'),
+  startDaemon: () => ipcRenderer.invoke('workstave:start-daemon'),
   pickDirectory: () => ipcRenderer.invoke('workstave:pick-directory'),
   copyText: (text) => ipcRenderer.invoke('workstave:copy-text', text),
   health: () => request('GET', '/v1/health'),
+  listHarnesses: () => request('GET', '/v1/harnesses'),
   listWorks: () => request('GET', '/v1/works'),
   createWork: (payload) => request('POST', '/v1/works', payload),
   getWork: (workID) => request('GET', `/v1/works/${encodeURIComponent(workID)}`),
+  updateWorkModel: (workID, model) =>
+    request('POST', `/v1/works/${encodeURIComponent(workID)}/model`, { model }),
   getWorkStatus: (workID) => request('GET', `/v1/works/${encodeURIComponent(workID)}/status`),
+  getWorkUsage: (workID) => request('GET', `/v1/works/${encodeURIComponent(workID)}/usage`),
+  upsertWorkFact: (workID, payload) =>
+    request('POST', `/v1/works/${encodeURIComponent(workID)}/facts`, payload),
+  getWorkFactHistory: (workID, kind, key) =>
+    request(
+      'GET',
+      `/v1/works/${encodeURIComponent(workID)}/facts/history?kind=${encodeURIComponent(
+        kind
+      )}&key=${encodeURIComponent(key)}`
+    ),
   getWorkNotifications: (workID) => request('GET', `/v1/works/${encodeURIComponent(workID)}/notifications`),
   setPaused: (workID, paused) =>
     request('POST', `/v1/works/${encodeURIComponent(workID)}/${paused ? 'pause' : 'unpause'}`),
@@ -32,12 +46,15 @@ contextBridge.exposeInMainWorld('workstave', {
       body,
     }),
   listTasks: (workID) => request('GET', `/v1/works/${encodeURIComponent(workID)}/tasks`),
+  getTaskDetail: (taskID) => request('GET', `/v1/tasks/${encodeURIComponent(taskID)}`),
   createTask: (workID, payload) =>
     request('POST', `/v1/works/${encodeURIComponent(workID)}/tasks`, payload),
   acceptTask: (taskID) => request('POST', `/v1/tasks/${encodeURIComponent(taskID)}/accept`),
   cancelTask: (taskID) => request('POST', `/v1/tasks/${encodeURIComponent(taskID)}/cancel`),
   reconcileTask: (taskID, resolution, note) =>
     request('POST', `/v1/tasks/${encodeURIComponent(taskID)}/reconcile`, { resolution, note }),
+  revalidateTask: (taskID, payload) =>
+    request('POST', `/v1/tasks/${encodeURIComponent(taskID)}/revalidate`, payload),
   listEvents: (workID, after = 0, limit = 100) =>
     request('GET', `/v1/works/${encodeURIComponent(workID)}/events?after=${after}&limit=${limit}`),
   subscribeEvents: (workID, afterCursor = 0) =>

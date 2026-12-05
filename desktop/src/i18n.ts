@@ -23,6 +23,18 @@ export function saveLocale(locale: Locale): void {
   }
 }
 
+export function formatTokens(n: number): string {
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(2)}M`;
+  if (n >= 10_000) return `${(n / 1_000).toFixed(1)}k`;
+  if (n >= 1_000) return `${(n / 1_000).toFixed(2)}k`;
+  return String(n);
+}
+
+export function formatUSD(cost: number): string {
+  if (cost < 0.01) return `$${cost.toFixed(4)}`;
+  return `$${cost.toFixed(3)}`;
+}
+
 export function formatFactKey(locale: Locale, key: string): string {
   const known: Record<string, { zh: string; en: string }> = {
     auth_method: { zh: '认证方式', en: 'Auth method' },
@@ -65,13 +77,17 @@ export interface Messages {
   retryConnect: string;
   refresh: string;
   copy: string;
+  copyCode: string;
   copied: string;
   daemonMissingTitle: string;
   daemonMissingDesc: string;
   daemonUnreachableDesc: string;
+  daemonStartButton: string;
+  daemonStarting: string;
   daemonStartHint: string;
   daemonAutoConnectHint: string;
   daemonDiscoveryPath: string;
+  showTerminalCommand: string;
   preloadMissingTitle: string;
   preloadMissingDesc: string;
   works: string;
@@ -85,6 +101,9 @@ export interface Messages {
   workDirPlaceholder: string;
   browseFolder: string;
   assistantLabel: string;
+  modelLabel: string;
+  modelDefault: (name?: string) => string;
+  notInstalled: string;
   noWorksTitle: string;
   noWorksDesc: string;
   noWorksSidebar: string;
@@ -121,9 +140,15 @@ export interface Messages {
   queuedHint: string;
   tabState: string;
   tabTasks: string;
-  tabActivity: string;
+  tabUsage: string;
   confirmedFacts: string;
   candidateFacts: string;
+  addFact: string;
+  editFact: string;
+  save: string;
+  factKeyPlaceholder: string;
+  factValuePlaceholder: string;
+  factHistory: string;
   noFacts: string;
   needsAttention: string;
   delegateTask: string;
@@ -134,6 +159,23 @@ export interface Messages {
   noTasks: string;
   accept: string;
   cancelTask: string;
+  revalidateTask: string;
+  taskRunsLabel: string;
+  taskArtifactsLabel: string;
+  artifactVerified: string;
+  artifactUnverified: string;
+  usageTotalTokens: string;
+  usageByHarness: string;
+  usageInput: string;
+  usageOutput: string;
+  usageCacheRead: string;
+  usageCacheWrite: string;
+  usageRuns: (n: number) => string;
+  usageUnreported: string;
+  usageUnreportedCount: (n: number) => string;
+  usageNoData: string;
+  usageReportedCost: string;
+  rawActivityToggle: string;
   reconcileHint: string;
   reconcileRetry: string;
   reconcileAccept: string;
@@ -162,14 +204,18 @@ const zh: Messages = {
   retryConnect: '重新检测连接',
   refresh: '刷新',
   copy: '复制命令',
+  copyCode: '复制',
   copied: '已复制',
-  daemonMissingTitle: '先启动本地后台服务',
+  daemonMissingTitle: '启动本地后台服务即可开始',
   daemonMissingDesc:
-    'Workstave 桌面端只负责展示与交互，真正的会话、共享状态和后台任务由本地 Daemon 持久持有——关闭窗口也不会中断正在执行的工作。',
-  daemonUnreachableDesc: '检测到旧的连接文件，但本地 Daemon 未响应。重新运行启动命令即可恢复。',
-  daemonStartHint: '在终端中运行以下命令启动 Daemon：',
-  daemonAutoConnectHint: '启动后页面会在 3 秒内自动连接，无需刷新。',
+    'Workstave 桌面端连接本地后台服务（Daemon）。关闭窗口不会中断后台任务，也不会丢失共享共识。',
+  daemonUnreachableDesc: '检测到旧的连接文件，但本地 Daemon 未响应。点击下方按钮重新启动即可。',
+  daemonStartButton: '一键启动本地服务',
+  daemonStarting: '正在启动本地服务…',
+  daemonStartHint: '或手动在终端运行：',
+  daemonAutoConnectHint: '启动完成后将自动进入工作区。',
   daemonDiscoveryPath: '连接文件位置',
+  showTerminalCommand: '手动终端命令',
   preloadMissingTitle: '请在桌面端中打开',
   preloadMissingDesc: '当前处于普通浏览器标签页，无法使用安全本地桥接。请在 desktop 目录运行 npm start。',
   works: '项目',
@@ -183,6 +229,9 @@ const zh: Messages = {
   workDirPlaceholder: '选择或输入代码目录（可选）',
   browseFolder: '选择目录',
   assistantLabel: '主助手',
+  modelLabel: '模型',
+  modelDefault: (name) => (name ? `默认 (${name})` : '使用本地默认配置'),
+  notInstalled: '未安装',
   noWorksTitle: '从一个项目开始',
   noWorksDesc:
     '一个项目可包含多个独立对话（如“需求讨论”“开发实现”）。你在任一对话中确认的结论都会自动共享给其他对话，无需来回复制聊天记录。',
@@ -225,10 +274,16 @@ const zh: Messages = {
   queuedHint: '消息已受理，正在排队等待主助手处理…',
   tabState: '共享共识',
   tabTasks: '委派任务',
-  tabActivity: '活动流',
+  tabUsage: '用量',
   confirmedFacts: '已确认结论',
   candidateFacts: '待定讨论（未生效）',
-  noFacts: '暂无已确认共识。当你在对话中明确提出要求或决策时，系统会自动提炼并版本化保存在这里。',
+  addFact: '添加共识',
+  editFact: '修改',
+  save: '保存',
+  factKeyPlaceholder: '键名（如 auth_method）',
+  factValuePlaceholder: '确认的内容（如 JWT）',
+  factHistory: '修订历史',
+  noFacts: '暂无已确认共识。对话中明确的要求会自动保存在这里，也可以手动添加或修订。',
   needsAttention: '需要你确认',
   delegateTask: '新建任务',
   taskTitlePlaceholder: '要交给助手完成的任务标题',
@@ -238,6 +293,23 @@ const zh: Messages = {
   noTasks: '暂无后台委派任务。你可以把子任务交给 Codex、Claude Code 或 Pi 异步执行。',
   accept: '验收通过',
   cancelTask: '请求取消',
+  revalidateTask: '更新至最新共识并重验',
+  taskRunsLabel: '执行尝试',
+  taskArtifactsLabel: '交付产物',
+  artifactVerified: '已校验',
+  artifactUnverified: '未校验',
+  usageTotalTokens: '当前项目 Token 消耗',
+  usageByHarness: '按助手（Harness）统计',
+  usageInput: '输入',
+  usageOutput: '输出',
+  usageCacheRead: '缓存读取',
+  usageCacheWrite: '缓存写入',
+  usageRuns: (n) => `${n} 次运行`,
+  usageUnreported: '未上报用量',
+  usageUnreportedCount: (n) => `另有 ${n} 次运行未上报用量（不按 0 计）`,
+  usageNoData: '当前项目尚无运行记录。开始对话或委派任务后，这里会实时统计各 Harness 的 Token 消耗。',
+  usageReportedCost: '已上报费用',
+  rawActivityToggle: '底层事件流 (SSE)',
   reconcileHint: '上次执行未收到结束信号。请核对本地文件或结果后再决定下一步：',
   reconcileRetry: '重新执行',
   reconcileAccept: '标记待验收',
@@ -299,15 +371,19 @@ const en: Messages = {
   retryConnect: 'Check Connection',
   refresh: 'Refresh',
   copy: 'Copy command',
+  copyCode: 'Copy',
   copied: 'Copied',
-  daemonMissingTitle: 'Start the Local Daemon',
+  daemonMissingTitle: 'Start Local Service to Begin',
   daemonMissingDesc:
-    'The desktop app is a thin window over the local Workstave Daemon. Closing this window never stops running tasks or loses shared state.',
+    'Workstave connects to a local background Daemon. Closing this window never interrupts running tasks or loses shared state.',
   daemonUnreachableDesc:
-    'A discovery file was found, but the local Daemon did not respond. Start it again to reconnect.',
-  daemonStartHint: 'Run this command in your terminal:',
-  daemonAutoConnectHint: 'This window reconnects automatically within 3 seconds once ready.',
+    'A discovery file was found, but the local Daemon did not respond. Click below to start it again.',
+  daemonStartButton: 'Start Local Service',
+  daemonStarting: 'Starting local service…',
+  daemonStartHint: 'Or run manually in a terminal:',
+  daemonAutoConnectHint: 'This window will open your workspace automatically once ready.',
   daemonDiscoveryPath: 'Discovery file',
+  showTerminalCommand: 'Manual terminal command',
   preloadMissingTitle: 'Launch via Electron',
   preloadMissingDesc:
     'The Electron preload bridge is unavailable in a regular browser tab. Run npm start inside desktop/.',
@@ -322,6 +398,9 @@ const en: Messages = {
   workDirPlaceholder: 'Choose or type a local folder (optional)',
   browseFolder: 'Browse',
   assistantLabel: 'Main assistant',
+  modelLabel: 'Model',
+  modelDefault: (name) => (name ? `Default (${name})` : 'Harness default'),
+  notInstalled: 'Not installed',
   noWorksTitle: 'Start with a Work',
   noWorksDesc:
     'A Work groups multiple independent conversations (like Requirements and Implementation) while automatically sharing confirmed decisions and tasks.',
@@ -364,10 +443,16 @@ const en: Messages = {
   queuedHint: 'Message accepted and waiting in the queue…',
   tabState: 'Shared State',
   tabTasks: 'Tasks',
-  tabActivity: 'Activity',
+  tabUsage: 'Usage',
   confirmedFacts: 'Confirmed Decisions & Requirements',
   candidateFacts: 'Open Discussion (Unconfirmed)',
-  noFacts: 'No shared facts yet. Clear requirements and decisions stated in any conversation are captured here with versions.',
+  addFact: 'Add Fact',
+  editFact: 'Edit',
+  save: 'Save',
+  factKeyPlaceholder: 'Key (e.g. auth_method)',
+  factValuePlaceholder: 'Confirmed value (e.g. JWT)',
+  factHistory: 'History',
+  noFacts: 'No shared facts yet. Clear decisions stated in chat appear here automatically, or you can add/edit directly.',
   needsAttention: 'Needs Your Attention',
   delegateTask: 'New Task',
   taskTitlePlaceholder: 'Short task title',
@@ -377,6 +462,23 @@ const en: Messages = {
   noTasks: 'No delegated tasks yet. Delegate async work to Codex, Claude Code, or Pi.',
   accept: 'Accept Result',
   cancelTask: 'Request Cancel',
+  revalidateTask: 'Update Refs & Revalidate',
+  taskRunsLabel: 'Execution Runs',
+  taskArtifactsLabel: 'Artifacts',
+  artifactVerified: 'Verified',
+  artifactUnverified: 'Unverified',
+  usageTotalTokens: 'Work Token Usage',
+  usageByHarness: 'By Harness',
+  usageInput: 'Input',
+  usageOutput: 'Output',
+  usageCacheRead: 'Cache Read',
+  usageCacheWrite: 'Cache Write',
+  usageRuns: (n) => `${n} run${n === 1 ? '' : 's'}`,
+  usageUnreported: 'Usage not reported',
+  usageUnreportedCount: (n) => `${n} run${n === 1 ? '' : 's'} did not report usage (not counted as 0)`,
+  usageNoData: 'No runs recorded yet. Token usage per Harness will appear here automatically.',
+  usageReportedCost: 'Reported cost',
+  rawActivityToggle: 'Raw Event Stream (SSE)',
   reconcileHint: 'Previous run ended without a terminal event. Verify real files/changes before choosing:',
   reconcileRetry: 'Retry Run',
   reconcileAccept: 'Mark Pending Accept',
