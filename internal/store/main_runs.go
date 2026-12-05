@@ -32,13 +32,14 @@ type WorkFactTarget struct {
 
 // MainCompletion records a parsed user reply and the result of processing the Mailbox input.
 type MainCompletion struct {
-	ReplyID      string
-	Reply        string
-	Changes      []WorkChange
-	Delegations  []TaskDelegationProposal
-	TaskActions  []TaskActionProposal
-	Result       string
-	ResultDetail string
+	ReplyID           string
+	Reply             string
+	ConversationTitle string
+	Changes           []WorkChange
+	Delegations       []TaskDelegationProposal
+	TaskActions       []TaskActionProposal
+	Result            string
+	ResultDetail      string
 }
 
 // MainRunStart contains the persisted causal input for one Main decision Run.
@@ -301,6 +302,20 @@ func (d *DB) CompleteMainRun(ctx context.Context, runID string, completion MainC
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE main_runs SET output_message_id = ?, ended_at = ? WHERE run_id = ?`, nullableID(outputID), nowMS(), runID); err != nil {
 		return fmt.Errorf("store: complete Main Run record %q: %w", runID, err)
+	}
+	if title := strings.TrimSpace(completion.ConversationTitle); runOutcome == outcome.Completed && title != "" {
+		if len([]rune(title)) > 48 {
+			title = strings.TrimSpace(string([]rune(title)[:48]))
+		}
+		// Apply Main's intent-based title on the Conversation's first turn (or when still empty).
+		var priorRuns int
+		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM main_runs WHERE conversation_id = ? AND run_id != ?`, conversationID, runID).Scan(&priorRuns); err == nil {
+			if priorRuns == 0 {
+				_, _ = tx.ExecContext(ctx, `UPDATE conversations SET title = ? WHERE id = ?`, title, conversationID)
+			} else {
+				_, _ = tx.ExecContext(ctx, `UPDATE conversations SET title = ? WHERE id = ? AND title = ''`, title, conversationID)
+			}
+		}
 	}
 	state := "completed"
 	if runOutcome == outcome.Unknown {

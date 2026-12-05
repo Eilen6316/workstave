@@ -132,6 +132,13 @@ func (d *DB) acceptUserMessage(ctx context.Context, messageID, conversationID, r
 	if _, err := tx.ExecContext(ctx, `INSERT INTO messages(id, work_id, conversation_id, role, body, created_at) VALUES (?,?,?,'user',?,?)`, messageID, workID, conversationID, body, accepted); err != nil {
 		return MailboxItem{}, fmt.Errorf("store: persist user message %q: %w", messageID, err)
 	}
+	// Give an untitled Conversation an immediate readable title derived from its first message;
+	// Main refines this into a concise intent-based title when the first Run completes.
+	if tentative := deriveTitleFromBody(body); tentative != "" {
+		if _, err := tx.ExecContext(ctx, `UPDATE conversations SET title = ? WHERE id = ? AND title = ''`, tentative, conversationID); err != nil {
+			return MailboxItem{}, fmt.Errorf("store: set tentative title for Conversation %q: %w", conversationID, err)
+		}
+	}
 	res, err := tx.ExecContext(ctx, `INSERT INTO mailbox(work_id, conversation_id, message_id, op_id, harness, harness_experiment, accepted_at)
 		VALUES (?,?,?,?,?,?,?)`, workID, conversationID, messageID, opID, harness, experimentFlag, accepted)
 	if err != nil {

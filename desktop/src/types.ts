@@ -29,6 +29,7 @@ export interface WorkFact {
 export interface Conversation {
   ID: string;
   WorkID: string;
+  Title?: string;
   CreatedAt: number;
 }
 
@@ -183,6 +184,7 @@ export interface WorkNotification {
 
 export interface ConversationNode {
   id: string;
+  title?: string;
   message_count: number;
   pending_count: number;
   processing_count: number;

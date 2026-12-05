@@ -34,11 +34,12 @@ type structuredChange struct {
 }
 
 type structuredReply struct {
-	Reply           string                         `json:"reply"`
-	Changes         []structuredChange             `json:"changes"`
-	InputAssessment string                         `json:"input_assessment"`
-	Delegations     []store.TaskDelegationProposal `json:"delegations,omitempty"`
-	TaskActions     []store.TaskActionProposal     `json:"task_actions,omitempty"`
+	Reply             string                         `json:"reply"`
+	ConversationTitle string                         `json:"conversation_title,omitempty"`
+	Changes           []structuredChange             `json:"changes"`
+	InputAssessment   string                         `json:"input_assessment"`
+	Delegations       []store.TaskDelegationProposal `json:"delegations,omitempty"`
+	TaskActions       []store.TaskActionProposal     `json:"task_actions,omitempty"`
 }
 
 // ConfirmedFacts parses an explicit fixture format for deterministic tests. Accept does not
@@ -250,6 +251,9 @@ func compilePrompt(input inputSnapshot) string {
 	b.WriteString("The reply field must contain only a direct answer to the current user message, grounded in relevant Work facts. Begin with the answer itself. Do not include a self-introduction, role confirmation, preface, or meta-commentary. Return only JSON matching the requested shape. Do not use tools for this request.")
 	b.WriteString("\nUse normalized canonical Work fact keys. Use requirement/auth_method for an authentication method, requirement/export_format for an export format, and decision/access_token_ttl for an access-token lifetime. For revisions, preserve the existing fact key exactly.")
 	b.WriteString("\nWhen the user delegates a decision, choose and record one concrete value. For access-token lifetime, use a specific duration such as 30 minutes or 60 minutes. Do not confirm vague placeholders such as standard_convention or an unspecified range.")
+	if len(input.Context.History) == 0 {
+		b.WriteString("\nAlso include conversation_title: a concise 4-14 character title in the same language as the user message that summarizes the user's intent for this conversation (no quotes or trailing punctuation).")
+	}
 	return b.String()
 }
 
@@ -260,7 +264,7 @@ const mainAppendPrompt = "For this request only: return one JSON object with key
 // mainOutputSchema describes the structured Main response. A Harness that supports schema-
 // validated output returns the answer in this shape instead of free text; decodeMainReply still
 // validates it, because the Kernel does not trust the Harness to have enforced the schema.
-const mainOutputSchema = `{"type":"object","additionalProperties":false,"properties":{"reply":{"type":"string","description":"Only the direct answer to the current user message, grounded in relevant Work facts. Do not include a self-introduction, role confirmation, or meta-commentary."},"changes":{"type":"array","items":{"type":"object","additionalProperties":false,"properties":{"kind":{"type":"string","enum":["requirement","decision"]},"key":{"type":"string"},"value":{"type":"string"},"status":{"type":"string"},"basis":{"type":"string"},"evidence":{"type":"string"},"target":{"anyOf":[{"type":"object","additionalProperties":false,"properties":{"kind":{"type":"string","enum":["requirement","decision"]},"key":{"type":"string"}},"required":["kind","key"]},{"type":"null"}]}},"required":["kind","key","value","status","basis","evidence","target"]}},"input_assessment":{"type":"string","enum":["explicit_requirement","ambiguous","discussion","question","other"],"description":"Assess the current user message independently of changes extraction."},"delegations":{"type":"array","items":{"type":"object","additionalProperties":false,"properties":{"id":{"type":"string"},"title":{"type":"string"},"goal":{"type":"string"},"acceptance_criteria":{"type":"string"},"harness":{"type":"string","enum":["codex","claude-code","pi"]},"depends_on":{"type":"array","items":{"type":"string"}},"input_refs":{"type":"array","items":{"type":"object","additionalProperties":false,"properties":{"kind":{"type":"string","enum":["requirement","decision"]},"key":{"type":"string"}},"required":["kind","key"]}}},"required":["id","title","goal","acceptance_criteria","harness","depends_on","input_refs"]}},"task_actions":{"type":"array","items":{"type":"object","additionalProperties":false,"properties":{"action":{"type":"string","enum":["accept","cancel","retry"]},"task_id":{"type":"string"}},"required":["action","task_id"]}}},"required":["reply","changes","input_assessment","delegations","task_actions"]}`
+const mainOutputSchema = `{"type":"object","additionalProperties":false,"properties":{"reply":{"type":"string","description":"Only the direct answer to the current user message, grounded in relevant Work facts. Do not include a self-introduction, role confirmation, or meta-commentary."},"conversation_title":{"type":"string","description":"On the first message of a conversation, a concise 4-14 character intent title in the user's language; empty string otherwise."},"changes":{"type":"array","items":{"type":"object","additionalProperties":false,"properties":{"kind":{"type":"string","enum":["requirement","decision"]},"key":{"type":"string"},"value":{"type":"string"},"status":{"type":"string"},"basis":{"type":"string"},"evidence":{"type":"string"},"target":{"anyOf":[{"type":"object","additionalProperties":false,"properties":{"kind":{"type":"string","enum":["requirement","decision"]},"key":{"type":"string"}},"required":["kind","key"]},{"type":"null"}]}},"required":["kind","key","value","status","basis","evidence","target"]}},"input_assessment":{"type":"string","enum":["explicit_requirement","ambiguous","discussion","question","other"],"description":"Assess the current user message independently of changes extraction."},"delegations":{"type":"array","items":{"type":"object","additionalProperties":false,"properties":{"id":{"type":"string"},"title":{"type":"string"},"goal":{"type":"string"},"acceptance_criteria":{"type":"string"},"harness":{"type":"string","enum":["codex","claude-code","pi"]},"depends_on":{"type":"array","items":{"type":"string"}},"input_refs":{"type":"array","items":{"type":"object","additionalProperties":false,"properties":{"kind":{"type":"string","enum":["requirement","decision"]},"key":{"type":"string"}},"required":["kind","key"]}}},"required":["id","title","goal","acceptance_criteria","harness","depends_on","input_refs"]}},"task_actions":{"type":"array","items":{"type":"object","additionalProperties":false,"properties":{"action":{"type":"string","enum":["accept","cancel","retry"]},"task_id":{"type":"string"}},"required":["action","task_id"]}}},"required":["reply","conversation_title","changes","input_assessment","delegations","task_actions"]}`
 
 func decodeMainReply(text string) (store.MainCompletion, error) {
 	text = strings.TrimSpace(text)
@@ -293,11 +297,12 @@ func decodeMainReply(text string) (store.MainCompletion, error) {
 		})
 	}
 	completion := store.MainCompletion{
-		Reply:       response.Reply,
-		Changes:     changes,
-		Delegations: response.Delegations,
-		TaskActions: response.TaskActions,
-		Result:      "completed",
+		Reply:             response.Reply,
+		ConversationTitle: strings.TrimSpace(response.ConversationTitle),
+		Changes:           changes,
+		Delegations:       response.Delegations,
+		TaskActions:       response.TaskActions,
+		Result:            "completed",
 	}
 	if len(changes) == 0 && len(response.Delegations) == 0 && len(response.TaskActions) == 0 {
 		switch response.InputAssessment {

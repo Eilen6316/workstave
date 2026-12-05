@@ -346,29 +346,26 @@ export function App() {
   }) {
     try {
       const created = await api!.createWork(payload);
-      const conv = await api!.createConversation(
-        created.ID,
-        `${created.ID}--${t.defaultConversationName}`
-      );
+      const conv = await api!.createConversation(created.ID);
       setSelectedWorkID(created.ID);
       setSelectedConvID(conv.ID);
       setMainView('chat');
       await refreshWorks();
       await refreshWorkDetail(created.ID);
+      window.setTimeout(() => composerRef.current?.focus(), 60);
     } catch (err) {
       handleError(err);
     }
   }
 
-  async function createNamedConversation(rawName: string) {
+  async function createNewConversation() {
     if (!selectedWorkID) return;
-    const clean = rawName.trim().replace(/[\\/]+/g, '-');
-    const id = clean ? `${selectedWorkID}--${clean}` : undefined;
     try {
-      const created = await api!.createConversation(selectedWorkID, id);
+      const created = await api!.createConversation(selectedWorkID);
       setSelectedConvID(created.ID);
       setMainView('chat');
       await refreshWorkDetail(selectedWorkID);
+      window.setTimeout(() => composerRef.current?.focus(), 60);
     } catch (err) {
       handleError(err);
     }
@@ -390,10 +387,7 @@ export function App() {
         setSelectedWorkID(workID);
       }
       if (!convID) {
-        const conv = await api!.createConversation(
-          workID,
-          `${workID}--${t.defaultConversationName}`
-        );
+        const conv = await api!.createConversation(workID);
         convID = conv.ID;
         setSelectedConvID(convID);
       }
@@ -449,9 +443,15 @@ export function App() {
   }
 
   const selectedWork = works.find((w) => w.ID === selectedWorkID) || null;
+  const selectedConv = conversations.find((c) => c.ID === selectedConvID) || null;
   const confirmedFacts = facts.filter((f) => f.Status === 'confirmed');
   const currentConvLabel = selectedConvID
-    ? displayConversationName(selectedWorkID, selectedConvID)
+    ? displayConversationName(
+        selectedWorkID,
+        selectedConvID,
+        selectedConv?.Title,
+        t.defaultConversationName
+      )
     : '';
   const activeHere =
     status?.main_state === 'processing' && status.active_item?.conversation_id === selectedConvID;
@@ -482,7 +482,7 @@ export function App() {
           setMainView('chat');
         }}
         onOpenNewWorkModal={() => setShowNewWorkModal(true)}
-        onCreateConversation={createNamedConversation}
+        onCreateConversation={createNewConversation}
         onSelectConversation={(cid) => {
           setSelectedConvID(cid);
           setMainView('chat');
@@ -725,20 +725,17 @@ export function App() {
               </div>
             ) : !selectedConvID ? (
               <div className="welcome-center">
-                <h2 className="welcome-title">{t.selectConversation}</h2>
+                <h2 className="welcome-title">{t.welcomeGreeting}</h2>
                 <p className="welcome-sub">{t.emptyConversationDesc}</p>
-                <div className="chip-row" style={{ justifyContent: 'center' }}>
-                  {t.conversationPresets.map((preset) => (
-                    <button
-                      key={preset}
-                      type="button"
-                      className="btn"
-                      onClick={() => void createNamedConversation(preset)}
-                    >
-                      <PlusIcon />
-                      {preset}
-                    </button>
-                  ))}
+                <div className="actions-row" style={{ justifyContent: 'center' }}>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={() => void createNewConversation()}
+                  >
+                    <PlusIcon />
+                    {t.newConversation}
+                  </button>
                 </div>
               </div>
             ) : messages.length === 0 ? (

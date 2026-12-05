@@ -39,10 +39,14 @@ func TestWorkTopologyCapturesConversationsMainAndWorkerSessions(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := db.CompleteMainRun(ctx, "r-main", MainCompletion{
-		ReplyID: "rep-1", Reply: "Recorded JWT.", Result: "completed",
+		ReplyID: "rep-1", Reply: "Recorded JWT.", ConversationTitle: "JWT 认证方案", Result: "completed",
 		Changes: []WorkChange{{Kind: "requirement", Key: "auth_method", Value: "JWT", Status: "confirmed", Basis: "explicit_user_statement", Evidence: "Use JWT."}},
 	}, outcome.Completed); err != nil {
 		t.Fatal(err)
+	}
+	titledConv, err := db.Conversation(ctx, "conv-req")
+	if err != nil || titledConv.Title != "JWT 认证方案" {
+		t.Fatalf("Conversation auto-title=%q err=%v, want %q", titledConv.Title, err, "JWT 认证方案")
 	}
 
 	// Two cross-harness tasks with a Join dependency.

@@ -60,10 +60,21 @@ export function formatHarnessName(id: string): string {
   }
 }
 
-export function displayConversationName(workID: string, conversationID: string): string {
+export function displayConversationName(
+  workID: string,
+  conversationID: string,
+  title?: string,
+  untitledFallback = 'New chat'
+): string {
+  if (title && title.trim()) {
+    return title.trim();
+  }
   const prefix = `${workID}--`;
   if (conversationID.startsWith(prefix) && conversationID.length > prefix.length) {
     return conversationID.slice(prefix.length);
+  }
+  if (/^c-[0-9a-f]{8,}$/i.test(conversationID)) {
+    return untitledFallback;
   }
   return conversationID;
 }
@@ -256,16 +267,16 @@ const zh: Messages = {
   noWorksDesc:
     '一个项目可包含多个独立对话（如“需求讨论”“开发实现”）。你在任一对话中确认的结论都会自动共享给其他对话，无需来回复制聊天记录。',
   noWorksSidebar: '尚无项目',
-  conversations: '独立对话',
+  conversations: '对话',
   newConversation: '新建对话',
-  conversationNamePlaceholder: '对话主题，如：需求讨论',
+  conversationNamePlaceholder: '对话主题',
   conversationPresets: ['需求讨论', '技术设计', '开发实现', '验收复核'],
-  defaultConversationName: '综合讨论',
+  defaultConversationName: '新对话',
   noConversations: '暂无对话',
-  selectConversation: '选择或新建一个对话',
-  emptyConversationTitle: '开始新对话',
+  selectConversation: '开始一段新对话',
+  emptyConversationTitle: '新对话',
   emptyConversationDesc:
-    '对话历史彼此独立，同时自动继承该项目的所有已确认共识。',
+    '每段对话只保留自己的聊天上下文，但自动共享同一项目下的已确认共识，无需重复解释背景。',
   welcomeGreeting: '今天要推进什么工作？',
   switchWork: '切换项目',
   close: '关闭',
@@ -339,7 +350,7 @@ const zh: Messages = {
   viewChat: '对话',
   viewTopology: '协作视图',
   topoTitle: '协作与会话拓扑',
-  topoConversationsCol: '独立对话',
+  topoConversationsCol: '对话',
   topoMainCol: '主会话与共享共识',
   topoWorkersCol: '跨 Harness Worker 会话',
   topoLogicalSession: '逻辑会话',
@@ -445,16 +456,16 @@ const en: Messages = {
   noWorksDesc:
     'A Work groups multiple independent conversations (like Requirements and Implementation) while automatically sharing confirmed decisions and tasks.',
   noWorksSidebar: 'No Works yet',
-  conversations: 'Conversations',
-  newConversation: 'New Conversation',
-  conversationNamePlaceholder: 'Topic name, e.g. design',
+  conversations: 'Chats',
+  newConversation: 'New Chat',
+  conversationNamePlaceholder: 'Topic',
   conversationPresets: ['requirements', 'design', 'implementation', 'review'],
-  defaultConversationName: 'general',
-  noConversations: 'No conversations',
-  selectConversation: 'Select or start a conversation',
-  emptyConversationTitle: 'New Conversation',
+  defaultConversationName: 'New chat',
+  noConversations: 'No chats yet',
+  selectConversation: 'Start a new chat',
+  emptyConversationTitle: 'New chat',
   emptyConversationDesc:
-    'History stays cleanly isolated here while automatically sharing all confirmed Work decisions.',
+    'Each chat keeps a clean, separate history while automatically sharing all confirmed decisions in this Work.',
   welcomeGreeting: 'What are we working on today?',
   switchWork: 'Switch Work',
   close: 'Close',
@@ -528,7 +539,7 @@ const en: Messages = {
   viewChat: 'Chat',
   viewTopology: 'Sessions',
   topoTitle: 'Collaboration & Sessions',
-  topoConversationsCol: 'Conversations',
+  topoConversationsCol: 'Chats',
   topoMainCol: 'Main Session & Shared State',
   topoWorkersCol: 'Cross-Harness Worker Sessions',
   topoLogicalSession: 'Logical Session',

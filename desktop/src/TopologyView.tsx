@@ -96,7 +96,12 @@ export function TopologyView({
                   >
                     <div className="row-head">
                       <span className="row-title">
-                        {displayConversationName(topology.work_id, c.id)}
+                        {displayConversationName(
+                          topology.work_id,
+                          c.id,
+                          c.title,
+                          t.defaultConversationName
+                        )}
                       </span>
                       {c.processing_count > 0 ? (
                         <span className="status-pill warn">

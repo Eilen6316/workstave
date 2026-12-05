@@ -7,12 +7,13 @@ import (
 	"strings"
 )
 
-// migrateModels adds optional explicit model override columns to works and tasks for pre-v12
-// databases. Empty string preserves the Harness's own user-configured default model.
+// migrateModels adds optional explicit model override columns to works and tasks (v12) and
+// conversation titles (v13) for older databases.
 func migrateModels(ctx context.Context, db *sql.DB) error {
 	targets := []struct{ table, column, ddl string }{
 		{"works", "main_model", "main_model TEXT NOT NULL DEFAULT ''"},
 		{"tasks", "model", "model TEXT NOT NULL DEFAULT ''"},
+		{"conversations", "title", "title TEXT NOT NULL DEFAULT ''"},
 	}
 	for _, t := range targets {
 		var count int
@@ -24,6 +25,67 @@ func migrateModels(ctx context.Context, db *sql.DB) error {
 				return fmt.Errorf("store: add %s.%s: %w", t.table, t.column, err)
 			}
 		}
+	}
+	// Backfill readable tentative titles for existing untitled auto-ID conversations that already have messages.
+	rows, err := db.QueryContext(ctx, `SELECT c.id, (SELECT m.body FROM messages m WHERE m.conversation_id = c.id AND m.role = 'user' ORDER BY m.created_at ASC, m.id ASC LIMIT 1)
+		FROM conversations c WHERE c.title = '' AND c.id LIKE 'c-%'`)
+	if err != nil {
+		return fmt.Errorf("store: scan untitled conversations: %w", err)
+	}
+	type pair struct{ id, body string }
+	var updates []pair
+	for rows.Next() {
+		var id string
+		var body sql.NullString
+		if err := rows.Scan(&id, &body); err != nil {
+			_ = rows.Close()
+			return fmt.Errorf("store: read untitled conversation: %w", err)
+		}
+		if body.Valid && strings.TrimSpace(body.String) != "" {
+			updates = append(updates, pair{id: id, body: deriveTitleFromBody(body.String)})
+		}
+	}
+	if err := rows.Close(); err != nil {
+		return fmt.Errorf("store: close untitled conversations: %w", err)
+	}
+	for _, u := range updates {
+		if u.body == "" {
+			continue
+		}
+		if _, err := db.ExecContext(ctx, `UPDATE conversations SET title = ? WHERE id = ? AND title = ''`, u.body, u.id); err != nil {
+			return fmt.Errorf("store: backfill title for conversation %q: %w", u.id, err)
+		}
+	}
+	return nil
+}
+
+// deriveTitleFromBody creates a clean, single-line tentative title from a user's first message.
+func deriveTitleFromBody(body string) string {
+	s := strings.TrimSpace(body)
+	if idx := strings.IndexAny(s, "\r\n"); idx >= 0 {
+		s = strings.TrimSpace(s[:idx])
+	}
+	s = strings.Join(strings.Fields(s), " ")
+	runes := []rune(s)
+	const maxRunes = 24
+	if len(runes) > maxRunes {
+		s = strings.TrimSpace(string(runes[:maxRunes])) + "…"
+	}
+	return s
+}
+
+// SetConversationTitle updates a Conversation's display title.
+func (d *DB) SetConversationTitle(ctx context.Context, conversationID, title string) error {
+	title = strings.TrimSpace(title)
+	if len([]rune(title)) > 60 {
+		title = strings.TrimSpace(string([]rune(title)[:60]))
+	}
+	res, err := d.sql.ExecContext(ctx, `UPDATE conversations SET title = ? WHERE id = ?`, title, conversationID)
+	if err != nil {
+		return fmt.Errorf("store: update title for Conversation %q: %w", conversationID, err)
+	}
+	if n, err := res.RowsAffected(); err != nil || n == 0 {
+		return fmt.Errorf("store: Conversation %q not found", conversationID)
 	}
 	return nil
 }

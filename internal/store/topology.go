@@ -9,6 +9,7 @@ import (
 // ConversationNode summarizes one independent Conversation feeding the Work's Main Session.
 type ConversationNode struct {
 	ID              string `json:"id"`
+	Title           string `json:"title,omitempty"`
 	MessageCount    int    `json:"message_count"`
 	PendingCount    int    `json:"pending_count"`
 	ProcessingCount int    `json:"processing_count"`
@@ -118,17 +119,17 @@ func (d *DB) WorkTopology(ctx context.Context, workID string) (WorkTopology, err
 	}
 
 	// Conversations.
-	convRows, err := tx.QueryContext(ctx, `SELECT c.id,
+	convRows, err := tx.QueryContext(ctx, `SELECT c.id, c.title,
 		(SELECT COUNT(*) FROM messages m WHERE m.conversation_id = c.id),
 		(SELECT COUNT(*) FROM mailbox b WHERE b.conversation_id = c.id AND b.state = 'pending'),
 		(SELECT COUNT(*) FROM mailbox b WHERE b.conversation_id = c.id AND b.state = 'processing')
-		FROM conversations c WHERE c.work_id = ? ORDER BY c.created_at ASC, c.id ASC`, workID)
+		FROM conversations c WHERE c.work_id = ? ORDER BY c.created_at DESC, c.id DESC`, workID)
 	if err != nil {
 		return WorkTopology{}, fmt.Errorf("store: topology conversations for Work %q: %w", workID, err)
 	}
 	for convRows.Next() {
 		var cn ConversationNode
-		if err := convRows.Scan(&cn.ID, &cn.MessageCount, &cn.PendingCount, &cn.ProcessingCount); err != nil {
+		if err := convRows.Scan(&cn.ID, &cn.Title, &cn.MessageCount, &cn.PendingCount, &cn.ProcessingCount); err != nil {
 			_ = convRows.Close()
 			return WorkTopology{}, fmt.Errorf("store: scan topology conversation: %w", err)
 		}

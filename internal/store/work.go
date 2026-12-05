@@ -23,6 +23,7 @@ type Work struct {
 type Conversation struct {
 	ID        string
 	WorkID    string
+	Title     string
 	CreatedAt int64
 }
 
@@ -142,7 +143,7 @@ func (d *DB) Works(ctx context.Context) ([]Work, error) {
 
 // ConversationsForWork lists all independent Conversations belonging to one Work.
 func (d *DB) ConversationsForWork(ctx context.Context, workID string) ([]Conversation, error) {
-	rows, err := d.sql.QueryContext(ctx, `SELECT id, work_id, created_at FROM conversations WHERE work_id = ? ORDER BY created_at ASC, id ASC`, workID)
+	rows, err := d.sql.QueryContext(ctx, `SELECT id, work_id, title, created_at FROM conversations WHERE work_id = ? ORDER BY created_at DESC, id DESC`, workID)
 	if err != nil {
 		return nil, fmt.Errorf("store: list conversations for Work %q: %w", workID, err)
 	}
@@ -150,7 +151,7 @@ func (d *DB) ConversationsForWork(ctx context.Context, workID string) ([]Convers
 	out := make([]Conversation, 0)
 	for rows.Next() {
 		var c Conversation
-		if err := rows.Scan(&c.ID, &c.WorkID, &c.CreatedAt); err != nil {
+		if err := rows.Scan(&c.ID, &c.WorkID, &c.Title, &c.CreatedAt); err != nil {
 			return nil, fmt.Errorf("store: scan conversation: %w", err)
 		}
 		out = append(out, c)
@@ -163,7 +164,7 @@ func (d *DB) ConversationsForWork(ctx context.Context, workID string) ([]Convers
 
 // CreateConversation creates a new independent message history inside a Work.
 func (d *DB) CreateConversation(ctx context.Context, id, workID string) error {
-	if _, err := d.sql.ExecContext(ctx, `INSERT INTO conversations(id, work_id, created_at) VALUES (?,?,?)`, id, workID, nowMS()); err != nil {
+	if _, err := d.sql.ExecContext(ctx, `INSERT INTO conversations(id, work_id, title, created_at) VALUES (?,?,'',?)`, id, workID, nowMS()); err != nil {
 		return fmt.Errorf("store: create Conversation %q in Work %q: %w", id, workID, err)
 	}
 	return nil
@@ -172,8 +173,8 @@ func (d *DB) CreateConversation(ctx context.Context, id, workID string) error {
 // Conversation returns one Conversation and its Work owner.
 func (d *DB) Conversation(ctx context.Context, id string) (Conversation, error) {
 	var c Conversation
-	err := d.sql.QueryRowContext(ctx, `SELECT id, work_id, created_at FROM conversations WHERE id = ?`, id).
-		Scan(&c.ID, &c.WorkID, &c.CreatedAt)
+	err := d.sql.QueryRowContext(ctx, `SELECT id, work_id, title, created_at FROM conversations WHERE id = ?`, id).
+		Scan(&c.ID, &c.WorkID, &c.Title, &c.CreatedAt)
 	if err != nil {
 		return Conversation{}, fmt.Errorf("store: Conversation %q: %w", id, err)
 	}

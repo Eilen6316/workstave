@@ -17,7 +17,7 @@ interface SidebarProps {
   topology: WorkTopology | null;
   onSelectWork: (workID: string) => void;
   onOpenNewWorkModal: () => void;
-  onCreateConversation: (name: string) => Promise<void>;
+  onCreateConversation: () => Promise<void>;
   onSelectConversation: (convID: string) => void;
   onOpenTopology: () => void;
   onRefresh: () => void;
@@ -44,8 +44,6 @@ export function Sidebar({
   onToggleLocale,
 }: SidebarProps) {
   const [workMenuOpen, setWorkMenuOpen] = useState(false);
-  const [showNewConv, setShowNewConv] = useState(false);
-  const [newConvName, setNewConvName] = useState('');
   const switcherRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -141,7 +139,6 @@ export function Sidebar({
                   onClick={() => {
                     onSelectWork(w.ID);
                     setWorkMenuOpen(false);
-                    setShowNewConv(false);
                   }}
                 >
                   <HarnessIcon harness={w.MainHarness} size={15} />
@@ -171,64 +168,17 @@ export function Sidebar({
         )}
       </div>
 
-      {/* Primary Action: + New Conversation (ChatGPT / Claude signature) */}
+      {/* Primary Action: 1-click + New Chat (ChatGPT / Claude style; title inferred from intent) */}
       {connected && selectedWork && (
         <div className="sidebar-action">
           <button
             type="button"
             className="new-chat-btn"
-            onClick={() => setShowNewConv((v) => !v)}
+            onClick={() => void onCreateConversation()}
           >
             <PlusIcon />
             <span>{t.newConversation}</span>
           </button>
-
-          {showNewConv && (
-            <form
-              className="inline-form"
-              style={{ marginTop: 8 }}
-              onSubmit={(e) => {
-                e.preventDefault();
-                void onCreateConversation(newConvName).then(() => {
-                  setNewConvName('');
-                  setShowNewConv(false);
-                });
-              }}
-            >
-              <input
-                className="input"
-                placeholder={t.conversationNamePlaceholder}
-                value={newConvName}
-                onChange={(e) => setNewConvName(e.target.value)}
-                autoFocus
-              />
-              <div className="chip-row">
-                {t.conversationPresets.map((preset) => (
-                  <button
-                    key={preset}
-                    type="button"
-                    className="chip"
-                    onClick={() =>
-                      void onCreateConversation(preset).then(() => {
-                        setNewConvName('');
-                        setShowNewConv(false);
-                      })
-                    }
-                  >
-                    {preset}
-                  </button>
-                ))}
-              </div>
-              <div className="actions-row">
-                <button type="submit" className="btn btn-primary">
-                  {t.create}
-                </button>
-                <button type="button" className="btn" onClick={() => setShowNewConv(false)}>
-                  {t.cancel}
-                </button>
-              </div>
-            </form>
-          )}
         </div>
       )}
 
@@ -255,7 +205,12 @@ export function Sidebar({
                     onClick={() => onSelectConversation(c.ID)}
                   >
                     <span className="nav-item-title">
-                      {displayConversationName(selectedWork.ID, c.ID)}
+                      {displayConversationName(
+                        selectedWork.ID,
+                        c.ID,
+                        c.Title,
+                        t.defaultConversationName
+                      )}
                     </span>
                   </button>
                 );
