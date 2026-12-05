@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"workstave/internal/daemonapi"
 	"workstave/internal/store"
 	"workstave/internal/workflow"
 )
@@ -24,13 +25,20 @@ func cmdStatus(args []string) int {
 		fmt.Fprintln(os.Stderr, "workstave status: -work is required")
 		return 2
 	}
-	db, closeDB, err := openControlDB(context.Background(), *dbPath)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "workstave status: %v\n", err)
-		return 1
+	ctx := context.Background()
+	var status store.WorkQueueStatus
+	var err error
+	if client := tryDaemonClient(ctx, *dbPath); client != nil {
+		status, err = client.WorkStatus(ctx, *workID)
+	} else {
+		db, closeDB, openErr := openControlDB(ctx, *dbPath)
+		if openErr != nil {
+			fmt.Fprintf(os.Stderr, "workstave status: %v\n", openErr)
+			return 1
+		}
+		defer closeDB()
+		status, err = db.WorkQueueStatus(ctx, *workID)
 	}
-	defer closeDB()
-	status, err := db.WorkQueueStatus(context.Background(), *workID)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "workstave status: %v\n", err)
 		return 1
@@ -66,13 +74,20 @@ func cmdEvents(args []string) int {
 		fmt.Fprintln(os.Stderr, "workstave events: -work is required")
 		return 2
 	}
-	db, closeDB, err := openControlDB(context.Background(), *dbPath)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "workstave events: %v\n", err)
-		return 1
+	ctx := context.Background()
+	var events []store.WorkEvent
+	var err error
+	if client := tryDaemonClient(ctx, *dbPath); client != nil {
+		events, err = client.WorkEvents(ctx, *workID, *after, *limit)
+	} else {
+		db, closeDB, openErr := openControlDB(ctx, *dbPath)
+		if openErr != nil {
+			fmt.Fprintf(os.Stderr, "workstave events: %v\n", openErr)
+			return 1
+		}
+		defer closeDB()
+		events, err = db.WorkEvents(ctx, *workID, *after, *limit)
 	}
-	defer closeDB()
-	events, err := db.WorkEvents(context.Background(), *workID, *after, *limit)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "workstave events: %v\n", err)
 		return 1
@@ -150,24 +165,41 @@ func cmdTaskCreate(args []string) int {
 			refs = append(refs, ref)
 		}
 	}
-	db, closeDB, err := openControlDB(context.Background(), *dbPath)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "workstave task create: %v\n", err)
-		return 1
+	ctx := context.Background()
+	var task store.Task
+	var created bool
+	if client := tryDaemonClient(ctx, *dbPath); client != nil {
+		task, created, err = client.CreateTask(ctx, *workID, daemonapi.CreateTaskRequest{
+			ID:                 *taskID,
+			OpID:               *opID,
+			Title:              *title,
+			Goal:               *goal,
+			AcceptanceCriteria: *criteria,
+			Harness:            harness,
+			WorkingDir:         *dir,
+			DependsOn:          deps,
+			InputRefs:          refs,
+		})
+	} else {
+		db, closeDB, openErr := openControlDB(ctx, *dbPath)
+		if openErr != nil {
+			fmt.Fprintf(os.Stderr, "workstave task create: %v\n", openErr)
+			return 1
+		}
+		defer closeDB()
+		task, created, err = workflow.DelegateTask(ctx, db, workflow.DelegateRequest{
+			WorkID:             *workID,
+			TaskID:             *taskID,
+			OpID:               *opID,
+			Title:              *title,
+			Goal:               *goal,
+			AcceptanceCriteria: *criteria,
+			Harness:            harness,
+			WorkingDir:         *dir,
+			DependsOn:          deps,
+			InputRefs:          refs,
+		})
 	}
-	defer closeDB()
-	task, created, err := workflow.DelegateTask(context.Background(), db, workflow.DelegateRequest{
-		WorkID:             *workID,
-		TaskID:             *taskID,
-		OpID:               *opID,
-		Title:              *title,
-		Goal:               *goal,
-		AcceptanceCriteria: *criteria,
-		Harness:            harness,
-		WorkingDir:         *dir,
-		DependsOn:          deps,
-		InputRefs:          refs,
-	})
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "workstave task create: %v\n", err)
 		return 1
@@ -187,13 +219,20 @@ func cmdTaskList(args []string) int {
 		fmt.Fprintln(os.Stderr, "workstave task list: -work is required")
 		return 2
 	}
-	db, closeDB, err := openControlDB(context.Background(), *dbPath)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "workstave task list: %v\n", err)
-		return 1
+	ctx := context.Background()
+	var tasks []store.Task
+	var err error
+	if client := tryDaemonClient(ctx, *dbPath); client != nil {
+		tasks, err = client.ListTasks(ctx, *workID)
+	} else {
+		db, closeDB, openErr := openControlDB(ctx, *dbPath)
+		if openErr != nil {
+			fmt.Fprintf(os.Stderr, "workstave task list: %v\n", openErr)
+			return 1
+		}
+		defer closeDB()
+		tasks, err = db.TasksForWork(ctx, *workID)
 	}
-	defer closeDB()
-	tasks, err := db.TasksForWork(context.Background(), *workID)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "workstave task list: %v\n", err)
 		return 1
@@ -216,18 +255,25 @@ func cmdTaskShow(args []string) int {
 		fmt.Fprintln(os.Stderr, "workstave task show: -id is required")
 		return 2
 	}
-	db, closeDB, err := openControlDB(context.Background(), *dbPath)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "workstave task show: %v\n", err)
-		return 1
+	ctx := context.Background()
+	var task store.Task
+	var check store.DependencyCheck
+	var err error
+	if client := tryDaemonClient(ctx, *dbPath); client != nil {
+		detail, detailErr := client.GetTask(ctx, *taskID)
+		task, check, err = detail.Task, detail.Dependency, detailErr
+	} else {
+		db, closeDB, openErr := openControlDB(ctx, *dbPath)
+		if openErr != nil {
+			fmt.Fprintf(os.Stderr, "workstave task show: %v\n", openErr)
+			return 1
+		}
+		defer closeDB()
+		task, err = db.Task(ctx, *taskID)
+		if err == nil {
+			check, err = db.CheckTaskDependencies(ctx, *taskID, false)
+		}
 	}
-	defer closeDB()
-	task, err := db.Task(context.Background(), *taskID)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "workstave task show: %v\n", err)
-		return 1
-	}
-	check, err := db.CheckTaskDependencies(context.Background(), *taskID, false)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "workstave task show: %v\n", err)
 		return 1
@@ -251,23 +297,32 @@ func cmdTaskAccept(args []string) int {
 		fmt.Fprintln(os.Stderr, "workstave task accept: -id is required")
 		return 2
 	}
-	db, closeDB, err := openControlDB(context.Background(), *dbPath)
+	ctx := context.Background()
+	if client := tryDaemonClient(ctx, *dbPath); client != nil {
+		if _, err := client.AcceptTask(ctx, *taskID); err != nil {
+			fmt.Fprintf(os.Stderr, "workstave task accept: %v\n", err)
+			return 1
+		}
+		fmt.Printf("task=%s state=completed\n", *taskID)
+		return 0
+	}
+	db, closeDB, err := openControlDB(ctx, *dbPath)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "workstave task accept: %v\n", err)
 		return 1
 	}
 	defer closeDB()
-	task, err := db.Task(context.Background(), *taskID)
+	task, err := db.Task(ctx, *taskID)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "workstave task accept: %v\n", err)
 		return 1
 	}
-	work, err := db.Work(context.Background(), task.WorkID)
+	work, err := db.Work(ctx, task.WorkID)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "workstave task accept: %v\n", err)
 		return 1
 	}
-	if err := db.AcceptTask(context.Background(), *taskID, work.ControllerEpoch); err != nil {
+	if err := db.AcceptTask(ctx, *taskID, work.ControllerEpoch); err != nil {
 		fmt.Fprintf(os.Stderr, "workstave task accept: %v\n", err)
 		return 1
 	}
@@ -286,13 +341,23 @@ func cmdTaskCancel(args []string) int {
 		fmt.Fprintln(os.Stderr, "workstave task cancel: -id is required")
 		return 2
 	}
-	db, closeDB, err := openControlDB(context.Background(), *dbPath)
+	ctx := context.Background()
+	if client := tryDaemonClient(ctx, *dbPath); client != nil {
+		res, err := client.CancelTask(ctx, *taskID)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "workstave task cancel: %v\n", err)
+			return 1
+		}
+		fmt.Printf("task=%s state=%s cancel_requested=%t signal_sent=%t\n", res.Task.ID, res.Task.State, res.Task.CancelRequested, res.SignalSent)
+		return 0
+	}
+	db, closeDB, err := openControlDB(ctx, *dbPath)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "workstave task cancel: %v\n", err)
 		return 1
 	}
 	defer closeDB()
-	task, err := db.RequestCancelTask(context.Background(), *taskID)
+	task, err := db.RequestCancelTask(ctx, *taskID)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "workstave task cancel: %v\n", err)
 		return 1

@@ -165,6 +165,26 @@ func (s *Server) handleListMessages(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"conversation_id": conversationID, "messages": messages})
 }
 
+func (s *Server) handleMailboxStatus(w http.ResponseWriter, r *http.Request) {
+	messageID := r.PathValue("messageID")
+	item, err := s.db.MailboxByMessage(r.Context(), messageID)
+	if err != nil {
+		code := http.StatusInternalServerError
+		if errors.Is(err, sql.ErrNoRows) {
+			code = http.StatusNotFound
+		}
+		writeError(w, code, err.Error())
+		return
+	}
+	resp := MailboxStatus{Item: item}
+	if mainRun, found, err := s.db.MainRunForMessage(r.Context(), messageID); err == nil && found && mainRun.OutputMessageID != "" {
+		if reply, err := s.db.MessageByID(r.Context(), mainRun.OutputMessageID); err == nil {
+			resp.Reply = &reply
+		}
+	}
+	writeJSON(w, http.StatusOK, resp)
+}
+
 func (s *Server) handleWorkEvents(w http.ResponseWriter, r *http.Request) {
 	workID := r.PathValue("workID")
 	after, err := parseCursorParam(r.URL.Query().Get("after"))
@@ -441,7 +461,14 @@ func (s *Server) handleCancelTask(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, task)
+	signalSent := false
+	if s.cancelTask != nil {
+		signalSent = s.cancelTask(taskID)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"task":        task,
+		"signal_sent": signalSent,
+	})
 }
 
 func parseCursorParam(raw string) (int64, error) {

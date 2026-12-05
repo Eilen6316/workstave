@@ -155,8 +155,10 @@ func makeHarness(name, budget string) (runner.Harness, error) {
 		return runner.Codex{}, nil
 	case "claude", "claude-code":
 		return runner.Claude{MaxBudget: budget}, nil
+	case "pi":
+		return runner.Pi{}, nil
 	default:
-		return nil, fmt.Errorf("-harness must be codex or claude")
+		return nil, fmt.Errorf("-harness must be codex, claude, or pi")
 	}
 }
 
@@ -290,7 +292,20 @@ func cmdSetPaused(args []string, paused bool) int {
 		fmt.Fprintf(os.Stderr, "workstave %s: -work is required\n", name)
 		return 2
 	}
-	db, closeDB, err := openControlDB(context.Background(), *dbPath)
+	ctx := context.Background()
+	if client := tryDaemonClient(ctx, *dbPath); client != nil {
+		if err := client.SetPaused(ctx, *workID, paused); err != nil {
+			fmt.Fprintf(os.Stderr, "workstave %s: %v\n", name, err)
+			return 1
+		}
+		state := "paused"
+		if !paused {
+			state = "unpaused"
+		}
+		fmt.Printf("work=%s dispatch=%s\n", *workID, state)
+		return 0
+	}
+	db, closeDB, err := openControlDB(ctx, *dbPath)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "workstave %s: %v\n", name, err)
 		return 1

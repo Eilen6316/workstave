@@ -26,6 +26,7 @@ type Server struct {
 	db           *store.DB
 	token        string
 	pollInterval time.Duration
+	cancelTask   func(taskID string) bool
 	mux          *http.ServeMux
 }
 
@@ -54,6 +55,12 @@ func New(db *store.DB, token string) (*Server, error) {
 
 // Token returns the bearer token required in the Authorization header.
 func (s *Server) Token() string { return s.token }
+
+// SetTaskCanceller wires a Runtime callback that signals an in-flight Worker process tree
+// after RequestCancelTask has been persisted.
+func (s *Server) SetTaskCanceller(fn func(taskID string) bool) {
+	s.cancelTask = fn
+}
 
 // Handler returns the authenticated HTTP handler.
 func (s *Server) Handler() http.Handler {
@@ -131,6 +138,7 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("POST /v1/works/{workID}/conversations", s.handleCreateConversation)
 	s.mux.HandleFunc("POST /v1/conversations/{conversationID}/messages", s.handleAcceptMessage)
 	s.mux.HandleFunc("GET /v1/conversations/{conversationID}/messages", s.handleListMessages)
+	s.mux.HandleFunc("GET /v1/mailbox/{messageID}", s.handleMailboxStatus)
 	s.mux.HandleFunc("GET /v1/works/{workID}/events", s.handleWorkEvents)
 	s.mux.HandleFunc("GET /v1/works/{workID}/events/stream", s.handleWorkEventStream)
 	s.mux.HandleFunc("POST /v1/works/{workID}/tasks", s.handleCreateTask)

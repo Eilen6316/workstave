@@ -144,14 +144,22 @@ func TestAuthAndFastPathEndpoints(t *testing.T) {
 		t.Fatalf("idempotent task status=%d, want 200", resp.StatusCode)
 	}
 
+	var cancelledSignalID string
+	srv.SetTaskCanceller(func(taskID string) bool {
+		cancelledSignalID = taskID
+		return true
+	})
 	resp = doJSON(t, ts, srv.Token(), http.MethodPost, "/v1/tasks/task-1/cancel", nil)
-	var cancelled store.Task
-	if err := json.NewDecoder(resp.Body).Decode(&cancelled); err != nil {
+	var cancelResp struct {
+		Task       store.Task `json:"task"`
+		SignalSent bool       `json:"signal_sent"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&cancelResp); err != nil {
 		t.Fatal(err)
 	}
 	_ = resp.Body.Close()
-	if resp.StatusCode != http.StatusOK || cancelled.State != store.TaskCancelled {
-		t.Fatalf("cancel task status=%d task=%+v", resp.StatusCode, cancelled)
+	if resp.StatusCode != http.StatusOK || cancelResp.Task.State != store.TaskCancelled || !cancelResp.SignalSent || cancelledSignalID != "task-1" {
+		t.Fatalf("cancel task status=%d resp=%+v signalID=%q", resp.StatusCode, cancelResp, cancelledSignalID)
 	}
 }
 

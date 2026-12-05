@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -24,8 +25,10 @@ func commandHarness(name string) (string, error) {
 		return "codex", nil
 	case "claude", "claude-code":
 		return "claude-code", nil
+	case "pi":
+		return "pi", nil
 	default:
-		return "", fmt.Errorf("Harness must be codex or claude")
+		return "", fmt.Errorf("Harness must be codex, claude, or pi")
 	}
 }
 
@@ -144,6 +147,15 @@ func cmdAskContext(ctx context.Context, args []string) int {
 			return 2
 		}
 	}
+	id := *messageID
+	if id == "" {
+		id = "msg-" + newID()
+	}
+	if experiment == "" {
+		if client := tryDaemonClient(ctx, *dbPath); client != nil {
+			return askViaDaemonAPI(ctx, client, *conversationID, id, *prompt, *wait)
+		}
+	}
 	db, closeDB, err := openDB(ctx, *dbPath)
 	busy := false
 	if errors.Is(err, lock.ErrHeld) {
@@ -167,10 +179,6 @@ func cmdAskContext(ctx context.Context, args []string) int {
 			fmt.Fprintf(os.Stderr, "workstave ask: runtime recovery: %v\n", err)
 			return 1
 		}
-	}
-	id := *messageID
-	if id == "" {
-		id = "msg-" + newID()
 	}
 	var accepted store.MailboxItem
 	if experiment != "" {
@@ -248,6 +256,58 @@ func cmdAskContext(ctx context.Context, args []string) int {
 			return 1
 		}
 		fmt.Println(reply.Body)
+	}
+	return 0
+}
+
+func askViaDaemonAPI(ctx context.Context, client *daemonapi.Client, conversationID, messageID, prompt string, wait bool) int {
+	accepted, err := client.AcceptMessage(ctx, conversationID, messageID, prompt)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "workstave ask: accept message: %v\n", err)
+		return 1
+	}
+	fmt.Printf("accepted message=%s operation=%s sequence=%d\n", accepted.MessageID, accepted.OpID, accepted.Sequence)
+	status, err := client.MailboxStatus(ctx, accepted.MessageID)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "workstave ask: read acceptance result: %v\n", err)
+		return 1
+	}
+	if wait && status.Item.State != "completed" && status.Item.State != "unknown" {
+		err = client.StreamEvents(ctx, accepted.WorkID, 0, func(evt store.WorkEvent) bool {
+			if evt.EventType != "main_run.completed" && evt.EventType != "main_run.failed" && evt.EventType != "main_run.unknown" {
+				return true
+			}
+			var payload struct {
+				SourceMessageID string `json:"source_message_id"`
+			}
+			if json.Unmarshal([]byte(evt.Payload), &payload) == nil && payload.SourceMessageID == accepted.MessageID {
+				return false
+			}
+			return true
+		})
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "workstave ask: wait for result: %v\n", err)
+			if errors.Is(err, context.Canceled) {
+				return 130
+			}
+			return 1
+		}
+		status, err = client.MailboxStatus(ctx, accepted.MessageID)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "workstave ask: read acceptance result: %v\n", err)
+			return 1
+		}
+	}
+	item := status.Item
+	fmt.Printf("message=%s operation=%s state=%s result=%s\n", item.MessageID, item.OpID, item.State, item.Result)
+	if item.ResultDetail != "" {
+		fmt.Printf("detail=%s\n", item.ResultDetail)
+	}
+	if item.Result == "failed" || item.Result == "unknown" {
+		return 1
+	}
+	if status.Reply != nil {
+		fmt.Println(status.Reply.Body)
 	}
 	return 0
 }
@@ -337,7 +397,7 @@ func cmdWorkState(args []string) int {
 func cmdDaemon(args []string) int {
 	fs := flag.NewFlagSet("daemon", flag.ContinueOnError)
 	dbPath := fs.String("db", defaultDB(), "database path")
-	listenAddr := fs.String("listen", "", "optional loopback HTTP/SSE API address (e.g. 127.0.0.1:8787)")
+	listenAddr := fs.String("listen", "127.0.0.1:0", "loopback HTTP/SSE API address (use 'none' to disable)")
 	tokenFile := fs.String("token-file", "", "optional file path (0600) to write the generated Daemon API bearer token")
 	budget := fs.String("budget", "0.05", "claude only: USD cap per Run")
 	if err := fs.Parse(args); err != nil {
@@ -356,13 +416,16 @@ func cmdDaemon(args []string) int {
 		return 1
 	}
 	var workers sync.WaitGroup
+	activeRuns := runner.NewActiveRuns()
 	apiErrCh := make(chan error, 1)
-	if *listenAddr != "" {
+	stateDir := filepath.Dir(*dbPath)
+	if *listenAddr != "" && *listenAddr != "none" {
 		srv, err := daemonapi.New(db, "")
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "workstave daemon: create API server: %v\n", err)
 			return 1
 		}
+		srv.SetTaskCanceller(activeRuns.Cancel)
 		ln, err := daemonapi.ListenLoopback(*listenAddr)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "workstave daemon: %v\n", err)
@@ -376,7 +439,16 @@ func cmdDaemon(args []string) int {
 			}
 			defer func() { _ = os.Remove(*tokenFile) }()
 		}
-		fmt.Printf("api_listen=%s\n", ln.Addr().String())
+		if err := daemonapi.WriteRuntimeInfo(stateDir, daemonapi.RuntimeInfo{
+			URL:   "http://" + ln.Addr().String(),
+			Token: srv.Token(),
+			PID:   os.Getpid(),
+		}); err != nil {
+			_ = ln.Close()
+			fmt.Fprintf(os.Stderr, "workstave daemon: write runtime discovery file: %v\n", err)
+			return 1
+		}
+		defer func() { _ = daemonapi.RemoveRuntimeInfo(stateDir) }()
 		workers.Add(1)
 		go func() {
 			defer workers.Done()
@@ -447,7 +519,13 @@ func cmdDaemon(args []string) int {
 					delete(activeTasks, taskID)
 					mu.Unlock()
 				}()
-				if _, err := workflow.RunTask(ctx, db, taskID, harnessFactory); err != nil && ctx.Err() == nil {
+				taskCtx, cancelTask := context.WithCancel(ctx)
+				unregister := activeRuns.Register(taskID, cancelTask)
+				defer func() {
+					unregister()
+					cancelTask()
+				}()
+				if _, err := workflow.RunTask(taskCtx, db, taskID, harnessFactory); err != nil && taskCtx.Err() == nil {
 					fmt.Fprintf(os.Stderr, "workstave daemon: task=%s: %v\n", taskID, err)
 				}
 			}(task.ID)
