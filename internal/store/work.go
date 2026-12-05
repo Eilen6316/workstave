@@ -12,6 +12,7 @@ type Work struct {
 	ID              string
 	MainSessionID   string
 	MainHarness     string
+	MainModel       string
 	WorkingDir      string
 	Revision        int64
 	ControllerEpoch int64
@@ -109,8 +110,8 @@ func (d *DB) CreateWorkWithHarness(ctx context.Context, workID, mainSessionID, m
 // Work returns one persisted Work and its stable Main session identity.
 func (d *DB) Work(ctx context.Context, workID string) (Work, error) {
 	var w Work
-	err := d.sql.QueryRowContext(ctx, `SELECT id, main_session_id, main_harness, working_dir, revision, controller_epoch, created_at FROM works WHERE id = ?`, workID).
-		Scan(&w.ID, &w.MainSessionID, &w.MainHarness, &w.WorkingDir, &w.Revision, &w.ControllerEpoch, &w.CreatedAt)
+	err := d.sql.QueryRowContext(ctx, `SELECT id, main_session_id, main_harness, main_model, working_dir, revision, controller_epoch, created_at FROM works WHERE id = ?`, workID).
+		Scan(&w.ID, &w.MainSessionID, &w.MainHarness, &w.MainModel, &w.WorkingDir, &w.Revision, &w.ControllerEpoch, &w.CreatedAt)
 	if err != nil {
 		return Work{}, fmt.Errorf("store: work %q: %w", workID, err)
 	}
@@ -119,7 +120,7 @@ func (d *DB) Work(ctx context.Context, workID string) (Work, error) {
 
 // Works lists all persisted Works in creation order.
 func (d *DB) Works(ctx context.Context) ([]Work, error) {
-	rows, err := d.sql.QueryContext(ctx, `SELECT id, main_session_id, main_harness, working_dir, revision, controller_epoch, created_at
+	rows, err := d.sql.QueryContext(ctx, `SELECT id, main_session_id, main_harness, main_model, working_dir, revision, controller_epoch, created_at
 		FROM works ORDER BY created_at ASC, id ASC`)
 	if err != nil {
 		return nil, fmt.Errorf("store: list works: %w", err)
@@ -128,7 +129,7 @@ func (d *DB) Works(ctx context.Context) ([]Work, error) {
 	out := make([]Work, 0)
 	for rows.Next() {
 		var w Work
-		if err := rows.Scan(&w.ID, &w.MainSessionID, &w.MainHarness, &w.WorkingDir, &w.Revision, &w.ControllerEpoch, &w.CreatedAt); err != nil {
+		if err := rows.Scan(&w.ID, &w.MainSessionID, &w.MainHarness, &w.MainModel, &w.WorkingDir, &w.Revision, &w.ControllerEpoch, &w.CreatedAt); err != nil {
 			return nil, fmt.Errorf("store: scan work: %w", err)
 		}
 		out = append(out, w)

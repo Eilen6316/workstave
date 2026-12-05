@@ -120,3 +120,55 @@ func (s *Server) handleRevalidateTask(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, updated)
 }
+
+func (s *Server) handleWorkUsage(w http.ResponseWriter, r *http.Request) {
+	workID := r.PathValue("workID")
+	usage, err := s.db.WorkUsage(r.Context(), workID)
+	if err != nil {
+		code := http.StatusInternalServerError
+		if errors.Is(err, sql.ErrNoRows) {
+			code = http.StatusNotFound
+		}
+		writeError(w, code, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, usage)
+}
+
+func (s *Server) handleUpsertWorkFact(w http.ResponseWriter, r *http.Request) {
+	workID := r.PathValue("workID")
+	var req struct {
+		ConversationID   string `json:"conversation_id"`
+		Kind             string `json:"kind"`
+		Key              string `json:"key"`
+		Value            string `json:"value"`
+		Status           string `json:"status"`
+		ExpectedRevision int64  `json:"expected_revision"`
+	}
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	fact, err := s.db.ApplyDirectUserFact(r.Context(), workID, req.ConversationID, req.Kind, req.Key, req.Value, req.Status, req.ExpectedRevision)
+	if err != nil {
+		writeError(w, http.StatusConflict, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, fact)
+}
+
+func (s *Server) handleWorkFactHistory(w http.ResponseWriter, r *http.Request) {
+	workID := r.PathValue("workID")
+	kind := r.URL.Query().Get("kind")
+	key := r.URL.Query().Get("key")
+	if kind == "" || key == "" {
+		writeError(w, http.StatusBadRequest, "kind and key query parameters are required")
+		return
+	}
+	history, err := s.db.WorkFactHistory(r.Context(), workID, kind, key)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"work_id": workID, "kind": kind, "key": key, "history": history})
+}

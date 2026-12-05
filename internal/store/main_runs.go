@@ -454,6 +454,86 @@ func (d *DB) ApplyUserWorkChanges(ctx context.Context, workID, sourceMessageID s
 	return nil
 }
 
+// ApplyDirectUserFact lets the user create or revise a single Work fact directly from a
+// Fast Path control surface (CLI or desktop), recording a traceable audit message without
+// queueing an extra Main LLM Run. Affected Tasks are automatically flagged for revalidation.
+func (d *DB) ApplyDirectUserFact(ctx context.Context, workID, conversationID, kind, key, value, status string, expectedRevision int64) (WorkFact, error) {
+	value = strings.TrimSpace(value)
+	key = strings.TrimSpace(key)
+	if workID == "" || (kind != "requirement" && kind != "decision") || key == "" || value == "" {
+		return WorkFact{}, fmt.Errorf("store: work, kind (requirement|decision), key, and value are required")
+	}
+	if status == "" {
+		status = "confirmed"
+	}
+	if status != "confirmed" && status != "candidate" {
+		return WorkFact{}, fmt.Errorf("store: unsupported fact status %q", status)
+	}
+	tx, err := d.sql.BeginTx(ctx, nil)
+	if err != nil {
+		return WorkFact{}, fmt.Errorf("store: begin direct fact update: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	if conversationID == "" {
+		err := tx.QueryRowContext(ctx, `SELECT id FROM conversations WHERE work_id = ? ORDER BY created_at ASC, id ASC LIMIT 1`, workID).Scan(&conversationID)
+		if errors.Is(err, sql.ErrNoRows) {
+			conversationID, err = randomStoreID("c-")
+			if err != nil {
+				return WorkFact{}, err
+			}
+			if _, err := tx.ExecContext(ctx, `INSERT INTO conversations(id, work_id, created_at) VALUES (?,?,?)`, conversationID, workID, nowMS()); err != nil {
+				return WorkFact{}, fmt.Errorf("store: create audit conversation for Work %q: %w", workID, err)
+			}
+		} else if err != nil {
+			return WorkFact{}, fmt.Errorf("store: locate conversation for direct fact update: %w", err)
+		}
+	}
+	msgID, err := randomStoreID("edit-")
+	if err != nil {
+		return WorkFact{}, err
+	}
+	auditBody := fmt.Sprintf("[Direct update] %s/%s = %s", kind, key, value)
+	if _, err := tx.ExecContext(ctx, `INSERT INTO messages(id, work_id, conversation_id, role, body, created_at) VALUES (?,?,?,'user',?,?)`,
+		msgID, workID, conversationID, auditBody, nowMS()); err != nil {
+		return WorkFact{}, fmt.Errorf("store: record direct fact audit message: %w", err)
+	}
+	detail, err := applyMainWorkChangesTx(ctx, tx, workID, msgID, []WorkChange{{
+		Kind:             kind,
+		Key:              key,
+		Value:            value,
+		Status:           status,
+		Basis:            "explicit_user_statement",
+		Evidence:         value,
+		ExpectedRevision: expectedRevision,
+	}})
+	if err != nil {
+		return WorkFact{}, err
+	}
+	if detail != "" {
+		return WorkFact{}, fmt.Errorf("store: reject direct fact update: %s", detail)
+	}
+	var updated WorkFact
+	if err := tx.QueryRowContext(ctx, `SELECT kind, fact_key, value, status, revision, source_message_id, confirmation_basis
+		FROM work_facts WHERE work_id = ? AND kind = ? AND fact_key = ? AND source_message_id = ?
+		ORDER BY revision DESC LIMIT 1`, workID, kind, key, msgID).
+		Scan(&updated.Kind, &updated.Key, &updated.Value, &updated.Status, &updated.Revision, &updated.SourceMessageID, &updated.ConfirmationBasis); err != nil {
+		return WorkFact{}, fmt.Errorf("store: load updated fact %s/%s: %w", kind, key, err)
+	}
+	if err := appendWorkEventTx(ctx, tx, workID, conversationID, "", "", "work_fact.updated", map[string]any{
+		"kind":     updated.Kind,
+		"key":      updated.Key,
+		"revision": updated.Revision,
+		"status":   updated.Status,
+	}); err != nil {
+		return WorkFact{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return WorkFact{}, fmt.Errorf("store: commit direct fact update: %w", err)
+	}
+	return updated, nil
+}
+
 func nullableID(value string) any {
 	if value == "" {
 		return nil

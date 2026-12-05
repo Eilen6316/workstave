@@ -12,6 +12,7 @@ import (
 	"workstave/internal/harness/pi"
 	"workstave/internal/outcome"
 	"workstave/internal/redact"
+	"workstave/internal/store"
 )
 
 // Claude adapts the Claude Code driver. It pre-assigns the session id before launch.
@@ -31,9 +32,13 @@ func (Claude) NewNativeID() string {
 }
 
 func (c Claude) Execute(ctx context.Context, req Request, onAcknowledged func(string)) (Execution, error) {
+	model := c.Model
+	if req.Model != "" {
+		model = req.Model
+	}
 	res, err := claudecode.Run(ctx, claudecode.Options{
 		Dir: req.Dir, SessionID: req.NativeID, Resume: req.Resume, Prompt: req.Prompt,
-		MaxBudget: c.MaxBudget, Model: c.Model, JSONSchema: req.OutputSchema,
+		MaxBudget: c.MaxBudget, Model: model, JSONSchema: req.OutputSchema,
 		AppendSystemPrompt: req.AppendSystemPrompt,
 		OnProcess:          req.OnProcess,
 		OnEvent: func(ev claudecode.Event) {
@@ -48,7 +53,20 @@ func (c Claude) Execute(ctx context.Context, req Request, onAcknowledged func(st
 			text = ev.Result
 		}
 	}
-	return Execution{Outcome: res.Outcome(), Text: text}, err
+	return Execution{
+		Outcome: res.Outcome(),
+		Text:    text,
+		Usage: store.RunUsage{
+			Reported:         res.Usage.Reported,
+			Model:            res.Usage.Model,
+			InputTokens:      res.Usage.InputTokens,
+			OutputTokens:     res.Usage.OutputTokens,
+			CacheReadTokens:  res.Usage.CacheReadTokens,
+			CacheWriteTokens: res.Usage.CacheWriteTokens,
+			HasCost:          res.Usage.HasCost,
+			CostUSD:          res.Usage.CostUSD,
+		},
+	}, err
 }
 
 // Codex adapts the Codex exec driver. Codex reports its thread id only after creation.
@@ -83,10 +101,14 @@ func (c Codex) Execute(ctx context.Context, req Request, onAcknowledged func(str
 			return Execution{}, errors.Join(fmt.Errorf("runner: close Codex output schema: %w", err), removeErr)
 		}
 	}
+	model := c.Model
+	if req.Model != "" {
+		model = req.Model
+	}
 	res, err := codex.Run(ctx, codex.Options{
 		Dir:              req.Dir,
 		ThreadID:         threadID,
-		Model:            c.Model,
+		Model:            model,
 		ConfigOverrides:  c.ConfigOverrides,
 		Prompt:           req.Prompt,
 		OutputSchemaPath: schemaPath,
@@ -108,7 +130,18 @@ func (c Codex) Execute(ctx context.Context, req Request, onAcknowledged func(str
 			text = ev.Text
 		}
 	}
-	execution := Execution{Outcome: res.Outcome(), Text: text}
+	execution := Execution{
+		Outcome: res.Outcome(),
+		Text:    text,
+		Usage: store.RunUsage{
+			Reported:         res.Usage.Reported,
+			Model:            model,
+			InputTokens:      res.Usage.InputTokens,
+			OutputTokens:     res.Usage.OutputTokens,
+			CacheReadTokens:  res.Usage.CacheReadTokens,
+			CacheWriteTokens: res.Usage.CacheWriteTokens,
+		},
+	}
 	if err != nil && res.Stderr != "" {
 		err = fmt.Errorf("%w; codex stderr: %s", err, codex.Redact([]byte(res.Stderr)))
 	} else if execution.Outcome == outcome.Failed {
@@ -141,10 +174,14 @@ func (Pi) NewNativeID() string {
 }
 
 func (p Pi) Execute(ctx context.Context, req Request, onAcknowledged func(string)) (Execution, error) {
+	model := p.Model
+	if req.Model != "" {
+		model = req.Model
+	}
 	res, err := pi.Run(ctx, pi.Options{
 		Dir:                req.Dir,
 		SessionID:          req.NativeID,
-		Model:              p.Model,
+		Model:              model,
 		AppendSystemPrompt: req.AppendSystemPrompt,
 		Prompt:             req.Prompt,
 		NoTools:            p.NoTools,
@@ -155,7 +192,20 @@ func (p Pi) Execute(ctx context.Context, req Request, onAcknowledged func(string
 			}
 		},
 	})
-	execution := Execution{Outcome: res.Outcome(), Text: res.FinalText()}
+	execution := Execution{
+		Outcome: res.Outcome(),
+		Text:    res.FinalText(),
+		Usage: store.RunUsage{
+			Reported:         res.Usage.Reported,
+			Model:            res.Usage.Model,
+			InputTokens:      res.Usage.InputTokens,
+			OutputTokens:     res.Usage.OutputTokens,
+			CacheReadTokens:  res.Usage.CacheReadTokens,
+			CacheWriteTokens: res.Usage.CacheWriteTokens,
+			HasCost:          res.Usage.HasCost,
+			CostUSD:          res.Usage.CostUSD,
+		},
+	}
 	if err != nil && res.Stderr != "" {
 		err = fmt.Errorf("%w; pi stderr: %s", err, redact.String(res.Stderr))
 	} else if execution.Outcome == outcome.Failed {

@@ -20,6 +20,7 @@ import (
 type Request struct {
 	Dir      string
 	NativeID string
+	Model    string // optional explicit model override; empty uses adapter/user config default
 	Prompt   string
 	Resume   bool
 	// OutputSchema is an optional JSON Schema for a structured final answer. Each adapter passes
@@ -32,10 +33,11 @@ type Request struct {
 	OnProcess func(int)
 }
 
-// Execution contains the terminal outcome and final assistant text observed from the Harness.
+// Execution contains the terminal outcome, final assistant text, and optional Harness usage.
 type Execution struct {
 	Outcome outcome.Outcome
 	Text    string
+	Usage   store.RunUsage
 }
 
 // Harness is the execution surface needed by create and resume.
@@ -72,6 +74,7 @@ type MainParams struct {
 	RunID           string
 	OpID            string
 	WorkingDir      string
+	Model           string
 	InputSnapshot   string
 	ContextRevision int64
 	Prompt          string
@@ -175,7 +178,7 @@ func ProcessMainMessage(ctx context.Context, db *store.DB, h Harness, p MainPara
 		AllowBindingReplacement: p.CrossHarnessExperiment,
 		InputSnapshot:           p.InputSnapshot, ContextRevision: p.ContextRevision,
 	}
-	req := Request{Dir: p.WorkingDir, NativeID: start.NativeID, Prompt: p.Prompt, OutputSchema: p.OutputSchema, AppendSystemPrompt: p.AppendSystemPrompt}
+	req := Request{Dir: p.WorkingDir, NativeID: start.NativeID, Model: p.Model, Prompt: p.Prompt, OutputSchema: p.OutputSchema, AppendSystemPrompt: p.AppendSystemPrompt}
 	if err == nil {
 		if binding.Harness == h.Name() {
 			if binding.NativeID == "" {
@@ -183,7 +186,7 @@ func ProcessMainMessage(ctx context.Context, db *store.DB, h Harness, p MainPara
 			}
 			start.BindingID = binding.ID
 			start.NativeID = binding.NativeID
-			req = Request{Dir: binding.WorkingDir, NativeID: binding.NativeID, Prompt: p.Prompt, Resume: true, OutputSchema: p.OutputSchema, AppendSystemPrompt: p.AppendSystemPrompt}
+			req = Request{Dir: binding.WorkingDir, NativeID: binding.NativeID, Model: p.Model, Prompt: p.Prompt, Resume: true, OutputSchema: p.OutputSchema, AppendSystemPrompt: p.AppendSystemPrompt}
 		} else if !p.CrossHarnessExperiment {
 			return Execution{}, fmt.Errorf("runner: Main session %q is bound to %q; cross-Harness rebuild requires an explicit experiment", work.MainSessionID, binding.Harness)
 		}
@@ -275,6 +278,9 @@ func runHarness(ctx context.Context, db *store.DB, h Harness, bindingID int64, r
 	execution.Text = redact.String(execution.Text)
 	if runErr != nil || idErr != nil || execution.Outcome == "" {
 		execution.Outcome = outcome.Unknown
+	}
+	if usageErr := db.RecordRunUsage(recordCtx, runID, execution.Usage); usageErr != nil {
+		idErr = errors.Join(idErr, usageErr)
 	}
 	return execution, errors.Join(runErr, idErr)
 }

@@ -119,7 +119,7 @@ func ProcessPending(ctx context.Context, db *store.DB, workID, workingDir string
 		_, err = runner.ProcessMainMessage(ctx, db, h, runner.MainParams{
 			WorkID: workID, ConversationID: item.ConversationID, MailboxSequence: item.Sequence,
 			MessageID: item.MessageID, ReplyID: "reply-" + item.MessageID,
-			RunID: runID, OpID: item.OpID, WorkingDir: workingDir, OutputSchema: outputSchema,
+			RunID: runID, OpID: item.OpID, WorkingDir: workingDir, Model: work.MainModel, OutputSchema: outputSchema,
 			AppendSystemPrompt: appendSystemPrompt,
 			InputSnapshot:      string(encoded), ContextRevision: state.Revision, Prompt: prompt,
 			DecodeReply:            decodeMainReply,

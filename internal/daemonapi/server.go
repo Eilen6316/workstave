@@ -130,10 +130,15 @@ func (s *Server) authorized(r *http.Request) bool {
 
 func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("GET /v1/health", s.handleHealth)
+	s.mux.HandleFunc("GET /v1/harnesses", s.handleListHarnesses)
 	s.mux.HandleFunc("GET /v1/works", s.handleListWorks)
 	s.mux.HandleFunc("POST /v1/works", s.handleCreateWork)
 	s.mux.HandleFunc("GET /v1/works/{workID}", s.handleGetWork)
+	s.mux.HandleFunc("POST /v1/works/{workID}/model", s.handleUpdateWorkModel)
 	s.mux.HandleFunc("GET /v1/works/{workID}/status", s.handleWorkStatus)
+	s.mux.HandleFunc("GET /v1/works/{workID}/usage", s.handleWorkUsage)
+	s.mux.HandleFunc("POST /v1/works/{workID}/facts", s.handleUpsertWorkFact)
+	s.mux.HandleFunc("GET /v1/works/{workID}/facts/history", s.handleWorkFactHistory)
 	s.mux.HandleFunc("GET /v1/works/{workID}/notifications", s.handleWorkNotifications)
 	s.mux.HandleFunc("POST /v1/works/{workID}/pause", s.handleSetPaused(true))
 	s.mux.HandleFunc("POST /v1/works/{workID}/unpause", s.handleSetPaused(false))

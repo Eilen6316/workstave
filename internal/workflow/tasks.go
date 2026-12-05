@@ -19,6 +19,7 @@ type DelegateRequest struct {
 	Goal               string
 	AcceptanceCriteria string
 	Harness            string
+	Model              string
 	WorkingDir         string
 	SourceMessageID    string
 	ControllerEpoch    int64
@@ -67,6 +68,7 @@ func DelegateTask(ctx context.Context, db *store.DB, req DelegateRequest) (store
 		Goal:               req.Goal,
 		AcceptanceCriteria: req.AcceptanceCriteria,
 		Harness:            req.Harness,
+		Model:              req.Model,
 		WorkingDir:         dir,
 		WorkerSessionID:    workerSessionID,
 		ControllerEpoch:    epoch,

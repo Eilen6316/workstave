@@ -44,6 +44,15 @@ type Options struct {
 	OnProcess func(pid int)
 }
 
+// Usage holds token metrics reported on Codex's turn.completed event.
+type Usage struct {
+	Reported         bool
+	InputTokens      int64
+	OutputTokens     int64
+	CacheReadTokens  int64
+	CacheWriteTokens int64
+}
+
 // Result is what one invocation actually produced.
 type Result struct {
 	Events      []Event
@@ -53,6 +62,7 @@ type Result struct {
 	Completed   bool   // true only if a turn.completed event was observed
 	ExitCode    int
 	Stderr      string
+	Usage       Usage // token metrics reported by turn.completed, if any
 }
 
 // Redact masks API-key-like strings. Codex echoes partial keys inside error messages.
@@ -147,6 +157,12 @@ func Run(ctx context.Context, o Options) (Result, error) {
 				Type string `json:"type"`
 				Text string `json:"text"`
 			} `json:"item"`
+			Usage *struct {
+				InputTokens           int64 `json:"input_tokens"`
+				CachedInputTokens     int64 `json:"cached_input_tokens"`
+				CacheWriteInputTokens int64 `json:"cache_write_input_tokens"`
+				OutputTokens          int64 `json:"output_tokens"`
+			} `json:"usage"`
 		}
 		if err := json.Unmarshal(line, &env); err != nil {
 			parseErrs = append(parseErrs, fmt.Errorf("codex: line %d: %w", len(res.Events)+len(parseErrs)+1, err))
@@ -161,6 +177,13 @@ func Run(ctx context.Context, o Options) (Result, error) {
 			res.FailMessage = env.Error.Message
 		case "turn.completed":
 			res.Completed = true
+			if env.Usage != nil {
+				res.Usage.Reported = true
+				res.Usage.InputTokens += env.Usage.InputTokens
+				res.Usage.OutputTokens += env.Usage.OutputTokens
+				res.Usage.CacheReadTokens += env.Usage.CachedInputTokens
+				res.Usage.CacheWriteTokens += env.Usage.CacheWriteInputTokens
+			}
 		}
 		res.Events = append(res.Events, ev)
 		if o.OnEvent != nil {

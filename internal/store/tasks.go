@@ -50,6 +50,7 @@ type TaskSpec struct {
 	Goal               string         `json:"goal"`
 	AcceptanceCriteria string         `json:"acceptance_criteria"`
 	Harness            string         `json:"harness"`
+	Model              string         `json:"model,omitempty"`
 	WorkingDir         string         `json:"working_dir"`
 	WorkerSessionID    string         `json:"worker_session_id"`
 	ControllerEpoch    int64          `json:"controller_epoch"`
@@ -67,6 +68,7 @@ type Task struct {
 	Goal               string         `json:"goal"`
 	AcceptanceCriteria string         `json:"acceptance_criteria"`
 	Harness            string         `json:"harness"`
+	Model              string         `json:"model,omitempty"`
 	WorkingDir         string         `json:"working_dir"`
 	WorkerSessionID    string         `json:"worker_session_id"`
 	CurrentRunID       string         `json:"current_run_id,omitempty"`
@@ -81,6 +83,8 @@ type Task struct {
 	CompletedAt        int64          `json:"completed_at,omitempty"`
 	DependsOn          []string       `json:"depends_on"`
 	InputRefs          []TaskInputRef `json:"input_refs"`
+	Usage              RunUsage       `json:"usage"`
+	RunCount           int            `json:"run_count"`
 }
 
 // DependencyCheck is the structured prerequisite evaluation for one Task.
@@ -240,10 +244,10 @@ func (d *DB) CreateTask(ctx context.Context, spec TaskSpec) (Task, bool, error) 
 		return Task{}, false, fmt.Errorf("store: create worker session %q: %w", spec.WorkerSessionID, err)
 	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO tasks(id, work_id, op_id, intent_hash, title, goal, acceptance_criteria,
-		harness, working_dir, worker_session_id, state, controller_epoch, source_message_id, created_at, updated_at)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		harness, model, working_dir, worker_session_id, state, controller_epoch, source_message_id, created_at, updated_at)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		spec.ID, spec.WorkID, spec.OpID, intentHash, spec.Title, spec.Goal, spec.AcceptanceCriteria,
-		spec.Harness, spec.WorkingDir, spec.WorkerSessionID, initialState, spec.ControllerEpoch, spec.SourceMessageID, now, now); err != nil {
+		spec.Harness, strings.TrimSpace(spec.Model), spec.WorkingDir, spec.WorkerSessionID, initialState, spec.ControllerEpoch, spec.SourceMessageID, now, now); err != nil {
 		return Task{}, false, fmt.Errorf("store: insert task %q: %w", spec.ID, err)
 	}
 	for depID := range seenDeps {
@@ -546,11 +550,11 @@ func loadTaskTx(ctx context.Context, tx *sql.Tx, taskID string) (Task, error) {
 	var needsRevalidation, cancelRequested int
 	var completedAt sql.NullInt64
 	if err := tx.QueryRowContext(ctx, `SELECT id, work_id, op_id, title, goal, acceptance_criteria,
-		harness, working_dir, worker_session_id, COALESCE(current_run_id,''), state, needs_revalidation,
+		harness, model, working_dir, worker_session_id, COALESCE(current_run_id,''), state, needs_revalidation,
 		cancel_requested, controller_epoch, source_message_id, result_summary, created_at, updated_at, completed_at
 		FROM tasks WHERE id = ?`, taskID).
 		Scan(&t.ID, &t.WorkID, &t.OpID, &t.Title, &t.Goal, &t.AcceptanceCriteria,
-			&t.Harness, &t.WorkingDir, &t.WorkerSessionID, &t.CurrentRunID, &t.State, &needsRevalidation,
+			&t.Harness, &t.Model, &t.WorkingDir, &t.WorkerSessionID, &t.CurrentRunID, &t.State, &needsRevalidation,
 			&cancelRequested, &t.ControllerEpoch, &t.SourceMessageID, &t.ResultSummary, &t.CreatedAt, &t.UpdatedAt, &completedAt); err != nil {
 		return Task{}, fmt.Errorf("store: task %q: %w", taskID, err)
 	}
@@ -583,6 +587,27 @@ func loadTaskTx(ctx context.Context, tx *sql.Tx, taskID string) (Task, error) {
 		return Task{}, err
 	}
 	t.InputRefs = refs
+	var reportedCount, costCount int
+	var totalCost float64
+	if err := tx.QueryRowContext(ctx, `SELECT
+		COUNT(*),
+		COALESCE(SUM(CASE WHEN r.usage_reported = 1 THEN 1 ELSE 0 END), 0),
+		COALESCE(SUM(r.input_tokens), 0),
+		COALESCE(SUM(r.output_tokens), 0),
+		COALESCE(SUM(r.cache_read_tokens), 0),
+		COALESCE(SUM(r.cache_write_tokens), 0),
+		COUNT(r.cost_usd),
+		COALESCE(SUM(r.cost_usd), 0.0)
+		FROM task_runs tr JOIN runs r ON r.id = tr.run_id WHERE tr.task_id = ?`, taskID).
+		Scan(&t.RunCount, &reportedCount, &t.Usage.InputTokens, &t.Usage.OutputTokens,
+			&t.Usage.CacheReadTokens, &t.Usage.CacheWriteTokens, &costCount, &totalCost); err != nil {
+		return Task{}, fmt.Errorf("store: aggregate task usage %q: %w", taskID, err)
+	}
+	t.Usage.Reported = reportedCount > 0
+	if costCount > 0 {
+		t.Usage.HasCost = true
+		t.Usage.CostUSD = totalCost
+	}
 	return t, nil
 }
 

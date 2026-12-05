@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"strings"
 
@@ -22,14 +23,15 @@ type TaskRunStart struct {
 
 // TaskRunRecord preserves one historical execution attempt of a Task.
 type TaskRunRecord struct {
-	RunID      string `json:"run_id"`
-	TaskID     string `json:"task_id"`
-	Attempt    int    `json:"attempt"`
-	Dispatch   string `json:"dispatch"`
-	Outcome    string `json:"outcome,omitempty"`
-	OutputText string `json:"output_text,omitempty"`
-	StartedAt  int64  `json:"started_at"`
-	EndedAt    int64  `json:"ended_at,omitempty"`
+	RunID      string   `json:"run_id"`
+	TaskID     string   `json:"task_id"`
+	Attempt    int      `json:"attempt"`
+	Dispatch   string   `json:"dispatch"`
+	Outcome    string   `json:"outcome,omitempty"`
+	OutputText string   `json:"output_text,omitempty"`
+	StartedAt  int64    `json:"started_at"`
+	EndedAt    int64    `json:"ended_at,omitempty"`
+	Usage      RunUsage `json:"usage"`
 }
 
 // BeginTaskRun atomically checks Task eligibility, dependencies, input versions, and Work pause
@@ -218,7 +220,8 @@ func (d *DB) CompleteTaskRun(ctx context.Context, taskID, runID string, runOutco
 
 // TaskRuns lists every execution attempt recorded for a Task in attempt order.
 func (d *DB) TaskRuns(ctx context.Context, taskID string) ([]TaskRunRecord, error) {
-	rows, err := d.sql.QueryContext(ctx, `SELECT tr.run_id, tr.task_id, tr.attempt, r.dispatch, COALESCE(r.outcome,''), tr.output_text, r.started_at, COALESCE(r.ended_at, 0)
+	rows, err := d.sql.QueryContext(ctx, `SELECT tr.run_id, tr.task_id, tr.attempt, r.dispatch, COALESCE(r.outcome,''), tr.output_text, r.started_at, COALESCE(r.ended_at, 0),
+		r.usage_reported, COALESCE(r.model,''), COALESCE(r.input_tokens,0), COALESCE(r.output_tokens,0), COALESCE(r.cache_read_tokens,0), COALESCE(r.cache_write_tokens,0), r.cost_usd
 		FROM task_runs tr JOIN runs r ON r.id = tr.run_id
 		WHERE tr.task_id = ? ORDER BY tr.attempt ASC`, taskID)
 	if err != nil {
@@ -228,8 +231,16 @@ func (d *DB) TaskRuns(ctx context.Context, taskID string) ([]TaskRunRecord, erro
 	records := make([]TaskRunRecord, 0)
 	for rows.Next() {
 		var rec TaskRunRecord
-		if err := rows.Scan(&rec.RunID, &rec.TaskID, &rec.Attempt, &rec.Dispatch, &rec.Outcome, &rec.OutputText, &rec.StartedAt, &rec.EndedAt); err != nil {
+		var reported int
+		var cost sql.NullFloat64
+		if err := rows.Scan(&rec.RunID, &rec.TaskID, &rec.Attempt, &rec.Dispatch, &rec.Outcome, &rec.OutputText, &rec.StartedAt, &rec.EndedAt,
+			&reported, &rec.Usage.Model, &rec.Usage.InputTokens, &rec.Usage.OutputTokens, &rec.Usage.CacheReadTokens, &rec.Usage.CacheWriteTokens, &cost); err != nil {
 			return nil, fmt.Errorf("store: scan Run for task %q: %w", taskID, err)
+		}
+		rec.Usage.Reported = reported == 1
+		if cost.Valid {
+			rec.Usage.HasCost = true
+			rec.Usage.CostUSD = cost.Float64
 		}
 		records = append(records, rec)
 	}

@@ -15,15 +15,36 @@ import (
 	"workstave/internal/redact"
 )
 
+// Usage holds token and optional cost metrics reported on the Claude Code stream.
+type Usage struct {
+	Reported         bool
+	Model            string
+	InputTokens      int64
+	OutputTokens     int64
+	CacheReadTokens  int64
+	CacheWriteTokens int64
+	HasCost          bool
+	CostUSD          float64
+}
+
 // Event is one JSONL line from stdout. Raw keeps redacted bytes for evidence.
 type Event struct {
-	Type         string `json:"type"`
-	Subtype      string `json:"subtype"`
-	IsError      bool   `json:"is_error"`
-	SessionID    string `json:"session_id"`
-	Result       string `json:"result"`
-	SystemPrompt string `json:"system_prompt"`
-	Message      struct {
+	Type         string   `json:"type"`
+	Subtype      string   `json:"subtype"`
+	IsError      bool     `json:"is_error"`
+	SessionID    string   `json:"session_id"`
+	Model        string   `json:"model"`
+	Result       string   `json:"result"`
+	SystemPrompt string   `json:"system_prompt"`
+	TotalCostUSD *float64 `json:"total_cost_usd"`
+	Usage        *struct {
+		InputTokens              int64 `json:"input_tokens"`
+		OutputTokens             int64 `json:"output_tokens"`
+		CacheReadInputTokens     int64 `json:"cache_read_input_tokens"`
+		CacheCreationInputTokens int64 `json:"cache_creation_input_tokens"`
+	} `json:"usage"`
+	Message struct {
+		Model   string `json:"model"`
 		Content []struct {
 			Type string `json:"type"`
 		} `json:"content"`
@@ -67,6 +88,7 @@ type Result struct {
 	ExitCode     int
 	Stderr       string
 	SystemPrompt string // populated when CaptureSystemPrompt is true; empty otherwise
+	Usage        Usage  // token/cost metrics reported by the CLI, if any
 }
 
 func buildArgs(o Options) []string {
@@ -150,8 +172,27 @@ func Run(ctx context.Context, o Options) (Result, error) {
 		}
 		ev.Raw = line
 		res.Events = append(res.Events, ev)
-		if o.CaptureSystemPrompt && ev.Type == "system" && ev.Subtype == "init" && ev.SystemPrompt != "" {
-			res.SystemPrompt = ev.SystemPrompt
+		if ev.Type == "system" && ev.Subtype == "init" {
+			if o.CaptureSystemPrompt && ev.SystemPrompt != "" {
+				res.SystemPrompt = ev.SystemPrompt
+			}
+			if ev.Model != "" {
+				res.Usage.Model = ev.Model
+			}
+		} else if ev.Type == "assistant" && ev.Message.Model != "" {
+			res.Usage.Model = ev.Message.Model
+		} else if ev.Type == "result" {
+			if ev.Usage != nil {
+				res.Usage.Reported = true
+				res.Usage.InputTokens = ev.Usage.InputTokens
+				res.Usage.OutputTokens = ev.Usage.OutputTokens
+				res.Usage.CacheReadTokens = ev.Usage.CacheReadInputTokens
+				res.Usage.CacheWriteTokens = ev.Usage.CacheCreationInputTokens
+			}
+			if ev.TotalCostUSD != nil {
+				res.Usage.HasCost = true
+				res.Usage.CostUSD = *ev.TotalCostUSD
+			}
 		}
 		if o.OnEvent != nil {
 			o.OnEvent(ev)

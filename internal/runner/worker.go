@@ -46,11 +46,11 @@ func RunWorkerTask(ctx context.Context, db *store.DB, h Harness, p TaskParams) (
 		WorkingDir: dir,
 		NativeID:   h.NewNativeID(),
 	}
-	req := Request{Dir: dir, NativeID: start.NativeID, Prompt: p.Prompt}
+	req := Request{Dir: dir, NativeID: start.NativeID, Model: task.Model, Prompt: p.Prompt}
 	if err == nil && binding.Harness == h.Name() && binding.NativeID != "" {
 		start.BindingID = binding.ID
 		start.NativeID = binding.NativeID
-		req = Request{Dir: binding.WorkingDir, NativeID: binding.NativeID, Prompt: p.Prompt, Resume: true}
+		req = Request{Dir: binding.WorkingDir, NativeID: binding.NativeID, Model: task.Model, Prompt: p.Prompt, Resume: true}
 	}
 	intentHash, err := intentFingerprint("worker_task", task.WorkID, p.TaskID, h.Name(), req.Dir, req.NativeID, fmt.Sprint(req.Resume), p.Prompt)
 	if err != nil {

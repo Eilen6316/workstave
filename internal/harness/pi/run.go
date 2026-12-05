@@ -23,11 +23,36 @@ type ContentBlock struct {
 	Text string `json:"text"`
 }
 
+// WireUsage mirrors Pi's message usage object from JSON mode events.
+type WireUsage struct {
+	Input      int64 `json:"input"`
+	Output     int64 `json:"output"`
+	CacheRead  int64 `json:"cacheRead"`
+	CacheWrite int64 `json:"cacheWrite"`
+	Cost       *struct {
+		Total *float64 `json:"total"`
+	} `json:"cost"`
+}
+
+// Usage aggregates reported token and cost metrics across assistant messages in one Pi Run.
+type Usage struct {
+	Reported         bool
+	Model            string
+	InputTokens      int64
+	OutputTokens     int64
+	CacheReadTokens  int64
+	CacheWriteTokens int64
+	HasCost          bool
+	CostUSD          float64
+}
+
 // AssistantMessage holds the authoritative message fields from message_end events.
 type AssistantMessage struct {
 	Role         string          `json:"role"`
+	Model        string          `json:"model"`
 	StopReason   string          `json:"stopReason"`
 	ErrorMessage string          `json:"errorMessage"`
+	Usage        *WireUsage      `json:"usage"`
 	RawContent   json.RawMessage `json:"content"`
 }
 
@@ -61,6 +86,7 @@ type Event struct {
 	Aborted    bool             `json:"aborted"`    // populated on type=="agent_settled"
 	Success    bool             `json:"success"`    // populated on type=="auto_retry_end"
 	FinalError string           `json:"finalError"` // populated on type=="auto_retry_end"
+	Usage      *WireUsage       `json:"usage"`      // populated on type=="message_update"
 	Message    AssistantMessage `json:"message"`    // populated on type=="message_end"
 	Raw        json.RawMessage  `json:"-"`
 }
@@ -85,6 +111,7 @@ type Result struct {
 	ExitCode    int
 	Stderr      string
 	FailMessage string
+	Usage       Usage
 }
 
 // FinalText returns the text of the last assistant message_end event observed.
@@ -150,6 +177,7 @@ func Run(ctx context.Context, o Options) (Result, error) {
 
 	var res Result
 	var parseErrs []error
+	var lastUpdateUsage *WireUsage
 	// Pi docs specify strict LF record framing (strip optional trailing CR).
 	reader := bufio.NewReaderSize(out, 64*1024)
 	lineNo := 0
@@ -167,8 +195,31 @@ func Run(ctx context.Context, o Options) (Result, error) {
 				} else {
 					ev.Raw = redacted
 					res.Events = append(res.Events, ev)
-					if ev.Type == "message_end" && ev.Message.Role == "assistant" && ev.Message.ErrorMessage != "" {
-						res.FailMessage = ev.Message.ErrorMessage
+					if ev.Type == "message_update" && ev.Usage != nil {
+						lastUpdateUsage = ev.Usage
+					} else if ev.Type == "message_end" && ev.Message.Role == "assistant" {
+						if ev.Message.ErrorMessage != "" {
+							res.FailMessage = ev.Message.ErrorMessage
+						}
+						if ev.Message.Model != "" {
+							res.Usage.Model = ev.Message.Model
+						}
+						u := ev.Message.Usage
+						if u == nil {
+							u = lastUpdateUsage
+						}
+						lastUpdateUsage = nil
+						if u != nil && (u.Input > 0 || u.Output > 0 || u.CacheRead > 0 || u.CacheWrite > 0) {
+							res.Usage.Reported = true
+							res.Usage.InputTokens += u.Input
+							res.Usage.OutputTokens += u.Output
+							res.Usage.CacheReadTokens += u.CacheRead
+							res.Usage.CacheWriteTokens += u.CacheWrite
+							if u.Cost != nil && u.Cost.Total != nil && *u.Cost.Total > 0 {
+								res.Usage.HasCost = true
+								res.Usage.CostUSD += *u.Cost.Total
+							}
+						}
 					} else if ev.Type == "auto_retry_end" && !ev.Success && ev.FinalError != "" {
 						res.FailMessage = ev.FinalError
 					}

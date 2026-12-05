@@ -26,6 +26,7 @@ CREATE TABLE IF NOT EXISTS works (
 	id              TEXT PRIMARY KEY,
 	main_session_id TEXT NOT NULL UNIQUE REFERENCES sessions(id),
 	main_harness    TEXT NOT NULL DEFAULT 'codex' CHECK (length(trim(main_harness)) > 0),
+	main_model      TEXT NOT NULL DEFAULT '',
 	working_dir     TEXT NOT NULL DEFAULT '',
 	revision        INTEGER NOT NULL DEFAULT 0,
 	controller_epoch INTEGER NOT NULL DEFAULT 1,
@@ -95,7 +96,14 @@ CREATE TABLE IF NOT EXISTS runs (
 	outcome    TEXT CHECK (outcome IN ('completed','failed','unknown')),
 	intent_hash TEXT NOT NULL DEFAULT '',
 	process_id INTEGER,
-	process_start_time TEXT
+	process_start_time TEXT,
+	usage_reported INTEGER NOT NULL DEFAULT 0 CHECK (usage_reported IN (0,1)),
+	input_tokens INTEGER,
+	output_tokens INTEGER,
+	cache_read_tokens INTEGER,
+	cache_write_tokens INTEGER,
+	cost_usd REAL,
+	model TEXT
 );
 CREATE TABLE IF NOT EXISTS main_runs (
 	run_id            TEXT PRIMARY KEY REFERENCES runs(id),
@@ -151,6 +159,7 @@ CREATE TABLE IF NOT EXISTS tasks (
 	goal                TEXT NOT NULL,
 	acceptance_criteria TEXT NOT NULL DEFAULT '',
 	harness             TEXT NOT NULL CHECK (length(trim(harness)) > 0),
+	model               TEXT NOT NULL DEFAULT '',
 	working_dir         TEXT NOT NULL DEFAULT '',
 	worker_session_id   TEXT NOT NULL UNIQUE REFERENCES sessions(id),
 	current_run_id      TEXT REFERENCES runs(id),
@@ -207,7 +216,7 @@ type DB struct {
 // schemaVersion is stored in PRAGMA user_version. Open refuses a database whose version is
 // newer than this, so an older binary never writes into a schema it does not understand.
 // Databases created before versioning have user_version 0 and are stamped on first open.
-const schemaVersion = 10
+const schemaVersion = 12
 
 // IsSupportedHarness reports whether name is a recognized Harness identifier accepted at
 // store boundaries. Adding a Harness requires updating only this boundary and the adapter,
@@ -258,6 +267,14 @@ func Open(ctx context.Context, path string) (*DB, error) {
 		return nil, err
 	}
 	if err := migrateHarnessChecks(ctx, db); err != nil {
+		_ = db.Close()
+		return nil, err
+	}
+	if err := migrateRunUsage(ctx, db); err != nil {
+		_ = db.Close()
+		return nil, err
+	}
+	if err := migrateModels(ctx, db); err != nil {
 		_ = db.Close()
 		return nil, err
 	}

@@ -22,6 +22,7 @@ func (s *Server) handleCreateWork(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		ID         string `json:"id"`
 		Harness    string `json:"harness"`
+		Model      string `json:"model"`
 		WorkingDir string `json:"working_dir"`
 	}
 	if err := decodeJSON(r, &req); err != nil {
@@ -47,6 +48,12 @@ func (s *Server) handleCreateWork(w http.ResponseWriter, r *http.Request) {
 	if err := s.db.CreateWorkWithHarness(r.Context(), req.ID, mainSessionID, req.Harness, req.WorkingDir); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
+	}
+	if req.Model != "" {
+		if err := s.db.SetWorkMainModel(r.Context(), req.ID, req.Model); err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
 	}
 	work, err := s.db.Work(r.Context(), req.ID)
 	if err != nil {
@@ -297,6 +304,7 @@ func (s *Server) handleCreateTask(w http.ResponseWriter, r *http.Request) {
 		Goal               string               `json:"goal"`
 		AcceptanceCriteria string               `json:"acceptance_criteria"`
 		Harness            string               `json:"harness"`
+		Model              string               `json:"model"`
 		WorkingDir         string               `json:"working_dir"`
 		SourceMessageID    string               `json:"source_message_id"`
 		ControllerEpoch    int64                `json:"controller_epoch"`
@@ -315,6 +323,7 @@ func (s *Server) handleCreateTask(w http.ResponseWriter, r *http.Request) {
 		Goal:               req.Goal,
 		AcceptanceCriteria: req.AcceptanceCriteria,
 		Harness:            req.Harness,
+		Model:              req.Model,
 		WorkingDir:         req.WorkingDir,
 		SourceMessageID:    req.SourceMessageID,
 		ControllerEpoch:    req.ControllerEpoch,
