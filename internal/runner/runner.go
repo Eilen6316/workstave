@@ -16,6 +16,14 @@ import (
 	"workstave/internal/store"
 )
 
+// ActivityEvent describes one redacted, ephemeral execution step observed from a Harness
+// stream (such as a tool invocation, command output, or reasoning note) for live console viewing.
+type ActivityEvent struct {
+	Kind    string // tool_start, tool_end, thinking, status, error
+	Summary string
+	Detail  string
+}
+
 // Request is one prompt for one native session.
 type Request struct {
 	Dir      string
@@ -34,6 +42,8 @@ type Request struct {
 	// OnTextDelta, when set, receives ephemeral incremental assistant text chunks as they arrive.
 	// Callers must treat streamed chunks as partial until a terminal outcome is persisted (C4.4).
 	OnTextDelta func(string)
+	// OnActivity, when set, receives redacted ephemeral tool/command/reasoning events.
+	OnActivity func(ActivityEvent)
 }
 
 // Execution contains the terminal outcome, final assistant text, and optional Harness usage.
@@ -86,6 +96,7 @@ type MainParams struct {
 	// pass it to --append-system-prompt. Other adapters ignore it.
 	AppendSystemPrompt     string
 	OnTextDelta            func(string)
+	OnActivity             func(ActivityEvent)
 	DecodeReply            func(string) (store.MainCompletion, error)
 	CrossHarnessExperiment bool
 }
@@ -182,7 +193,7 @@ func ProcessMainMessage(ctx context.Context, db *store.DB, h Harness, p MainPara
 		AllowBindingReplacement: p.CrossHarnessExperiment,
 		InputSnapshot:           p.InputSnapshot, ContextRevision: p.ContextRevision,
 	}
-	req := Request{Dir: p.WorkingDir, NativeID: start.NativeID, Model: p.Model, Prompt: p.Prompt, OutputSchema: p.OutputSchema, AppendSystemPrompt: p.AppendSystemPrompt, OnTextDelta: p.OnTextDelta}
+	req := Request{Dir: p.WorkingDir, NativeID: start.NativeID, Model: p.Model, Prompt: p.Prompt, OutputSchema: p.OutputSchema, AppendSystemPrompt: p.AppendSystemPrompt, OnTextDelta: p.OnTextDelta, OnActivity: p.OnActivity}
 	if err == nil {
 		if binding.Harness == h.Name() {
 			if binding.NativeID == "" {
@@ -190,7 +201,7 @@ func ProcessMainMessage(ctx context.Context, db *store.DB, h Harness, p MainPara
 			}
 			start.BindingID = binding.ID
 			start.NativeID = binding.NativeID
-			req = Request{Dir: binding.WorkingDir, NativeID: binding.NativeID, Model: p.Model, Prompt: p.Prompt, Resume: true, OutputSchema: p.OutputSchema, AppendSystemPrompt: p.AppendSystemPrompt, OnTextDelta: p.OnTextDelta}
+			req = Request{Dir: binding.WorkingDir, NativeID: binding.NativeID, Model: p.Model, Prompt: p.Prompt, Resume: true, OutputSchema: p.OutputSchema, AppendSystemPrompt: p.AppendSystemPrompt, OnTextDelta: p.OnTextDelta, OnActivity: p.OnActivity}
 		} else if !p.CrossHarnessExperiment {
 			return Execution{}, fmt.Errorf("runner: Main session %q is bound to %q; cross-Harness rebuild requires an explicit experiment", work.MainSessionID, binding.Harness)
 		}

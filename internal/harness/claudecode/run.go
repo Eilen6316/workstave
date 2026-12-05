@@ -46,8 +46,11 @@ type Event struct {
 	Message struct {
 		Model   string `json:"model"`
 		Content []struct {
-			Type string `json:"type"`
-			Text string `json:"text"`
+			Type    string          `json:"type"`
+			Name    string          `json:"name"`
+			Text    string          `json:"text"`
+			Input   json.RawMessage `json:"input"`
+			Content json.RawMessage `json:"content"`
 		} `json:"content"`
 	} `json:"message"`
 	StreamEvent *struct {

@@ -80,13 +80,18 @@ func (m AssistantMessage) Text() string {
 
 // Event is one LF-delimited JSONL record from `pi --mode json`. Raw holds redacted bytes.
 type Event struct {
-	Type                  string     `json:"type"`
-	ID                    string     `json:"id"`         // populated on type=="session"
-	Cwd                   string     `json:"cwd"`        // populated on type=="session"
-	Aborted               bool       `json:"aborted"`    // populated on type=="agent_settled"
-	Success               bool       `json:"success"`    // populated on type=="auto_retry_end"
-	FinalError            string     `json:"finalError"` // populated on type=="auto_retry_end"
-	Usage                 *WireUsage `json:"usage"`      // populated on type=="message_update"
+	Type                  string          `json:"type"`
+	ID                    string          `json:"id"`         // populated on type=="session"
+	Cwd                   string          `json:"cwd"`        // populated on type=="session"
+	Aborted               bool            `json:"aborted"`    // populated on type=="agent_settled"
+	Success               bool            `json:"success"`    // populated on type=="auto_retry_end"
+	FinalError            string          `json:"finalError"` // populated on type=="auto_retry_end"
+	ToolName              string          `json:"toolName"`   // populated on tool_execution_*
+	Args                  json.RawMessage `json:"args"`       // populated on tool_execution_*
+	IsError               bool            `json:"isError"`    // populated on tool_execution_end
+	DurationMS            int64           `json:"durationMs"` // populated on tool_execution_end
+	ToolResult            json.RawMessage `json:"result"`     // populated on tool_execution_end
+	Usage                 *WireUsage      `json:"usage"`      // populated on type=="message_update"
 	AssistantMessageEvent *struct {
 		Type  string `json:"type"`
 		Delta string `json:"delta"`

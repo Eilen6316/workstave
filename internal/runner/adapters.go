@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 
 	"workstave/internal/harness/claudecode"
 	"workstave/internal/harness/codex"
@@ -48,6 +49,24 @@ func (c Claude) Execute(ctx context.Context, req Request, onAcknowledged func(st
 			}
 			if req.OnTextDelta != nil && ev.TextDelta != "" {
 				req.OnTextDelta(redact.String(ev.TextDelta))
+			}
+			if req.OnActivity != nil {
+				for _, blk := range ev.Message.Content {
+					switch blk.Type {
+					case "tool_use":
+						req.OnActivity(ActivityEvent{
+							Kind:    "tool_start",
+							Summary: truncateLive(blk.Name, 80),
+							Detail:  truncateLive(redact.String(string(blk.Input)), 600),
+						})
+					case "tool_result":
+						req.OnActivity(ActivityEvent{
+							Kind:    "tool_end",
+							Summary: "tool_result",
+							Detail:  truncateLive(redact.String(string(blk.Content)), 800),
+						})
+					}
+				}
 			}
 		},
 	})
@@ -132,6 +151,35 @@ func (c Codex) Execute(ctx context.Context, req Request, onAcknowledged func(str
 					prevCodexText = clean
 				}
 			}
+			if req.OnActivity != nil {
+				switch {
+				case ev.Type == "item.started" && ev.ItemType == "command_execution":
+					req.OnActivity(ActivityEvent{
+						Kind:    "tool_start",
+						Summary: "$ " + truncateLive(redact.String(ev.Command), 240),
+					})
+				case ev.Type == "item.completed" && ev.ItemType == "command_execution":
+					summary := "command finished"
+					if ev.ExitCode != nil {
+						summary = fmt.Sprintf("exit %d", *ev.ExitCode)
+					}
+					req.OnActivity(ActivityEvent{
+						Kind:    "tool_end",
+						Summary: summary,
+						Detail:  truncateLive(redact.String(ev.AggregatedOutput), 1000),
+					})
+				case ev.Type == "item.completed" && ev.ItemType == "reasoning" && ev.Text != "":
+					req.OnActivity(ActivityEvent{
+						Kind:    "thinking",
+						Summary: truncateLive(redact.String(ev.Text), 320),
+					})
+				case ev.Type == "turn.failed":
+					req.OnActivity(ActivityEvent{
+						Kind:    "error",
+						Summary: "turn failed",
+					})
+				}
+			}
 		},
 	})
 	if schemaPath != "" {
@@ -208,6 +256,28 @@ func (p Pi) Execute(ctx context.Context, req Request, onAcknowledged func(string
 			if req.OnTextDelta != nil && ev.TextDelta != "" {
 				req.OnTextDelta(redact.String(ev.TextDelta))
 			}
+			if req.OnActivity != nil {
+				switch ev.Type {
+				case "tool_execution_start":
+					req.OnActivity(ActivityEvent{
+						Kind:    "tool_start",
+						Summary: truncateLive(ev.ToolName, 80),
+						Detail:  truncateLive(redact.String(string(ev.Args)), 600),
+					})
+				case "tool_execution_end":
+					summary := ev.ToolName
+					if ev.IsError {
+						summary += " (error)"
+					} else if ev.DurationMS > 0 {
+						summary = fmt.Sprintf("%s (%dms)", summary, ev.DurationMS)
+					}
+					req.OnActivity(ActivityEvent{
+						Kind:    "tool_end",
+						Summary: truncateLive(summary, 120),
+						Detail:  truncateLive(redact.String(string(ev.ToolResult)), 800),
+					})
+				}
+			}
 		},
 	})
 	execution := Execution{
@@ -236,4 +306,13 @@ func (p Pi) Execute(ctx context.Context, req Request, onAcknowledged func(string
 		}
 	}
 	return execution, err
+}
+
+func truncateLive(s string, maxRunes int) string {
+	s = strings.TrimSpace(s)
+	runes := []rune(s)
+	if len(runes) <= maxRunes {
+		return s
+	}
+	return strings.TrimSpace(string(runes[:maxRunes])) + "…"
 }

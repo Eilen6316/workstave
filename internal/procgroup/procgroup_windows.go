@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -19,8 +20,15 @@ var jobs = struct {
 	m  map[int]windows.Handle
 }{m: map[int]windows.Handle{}}
 
-// Configure is a no-op on Windows; Job Object membership is established by Attach after Start.
-func Configure(cmd *exec.Cmd) {}
+// Configure hides child console windows on Windows so background Harness invocations (such as
+// npm .cmd wrappers for codex, claude, or pi) do not flash black cmd.exe windows over the desktop.
+// Job Object membership is established by Attach after Start.
+func Configure(cmd *exec.Cmd) {
+	if cmd.SysProcAttr == nil {
+		cmd.SysProcAttr = &syscall.SysProcAttr{}
+	}
+	cmd.SysProcAttr.HideWindow = true
+}
 
 // Attach places the started process pid in a new Job Object that kills all members when the
 // owner's handle closes. Call it right after cmd.Start. A descendant created before Attach

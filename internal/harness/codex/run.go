@@ -18,11 +18,14 @@ import (
 
 // Event is one JSONL line from stdout. Raw is redacted before it is stored.
 type Event struct {
-	Type     string          `json:"type"`
-	ThreadID string          `json:"thread_id"`
-	ItemType string          `json:"-"`
-	Text     string          `json:"-"`
-	Raw      json.RawMessage `json:"-"`
+	Type             string          `json:"type"`
+	ThreadID         string          `json:"thread_id"`
+	ItemType         string          `json:"-"`
+	Text             string          `json:"-"`
+	Command          string          `json:"-"`
+	AggregatedOutput string          `json:"-"`
+	ExitCode         *int            `json:"-"`
+	Raw              json.RawMessage `json:"-"`
 }
 
 // Options describes one invocation.
@@ -157,8 +160,11 @@ func Run(ctx context.Context, o Options) (Result, error) {
 				Message string `json:"message"`
 			} `json:"error"`
 			Item struct {
-				Type string `json:"type"`
-				Text string `json:"text"`
+				Type             string `json:"type"`
+				Text             string `json:"text"`
+				Command          string `json:"command"`
+				AggregatedOutput string `json:"aggregated_output"`
+				ExitCode         *int   `json:"exit_code"`
 			} `json:"item"`
 			Usage *struct {
 				InputTokens           int64 `json:"input_tokens"`
@@ -171,7 +177,16 @@ func Run(ctx context.Context, o Options) (Result, error) {
 			parseErrs = append(parseErrs, fmt.Errorf("codex: line %d: %w", len(res.Events)+len(parseErrs)+1, err))
 			continue
 		}
-		ev := Event{Type: env.Type, ThreadID: env.ThreadID, ItemType: env.Item.Type, Text: env.Item.Text, Raw: line}
+		ev := Event{
+			Type:             env.Type,
+			ThreadID:         env.ThreadID,
+			ItemType:         env.Item.Type,
+			Text:             env.Item.Text,
+			Command:          env.Item.Command,
+			AggregatedOutput: env.Item.AggregatedOutput,
+			ExitCode:         env.Item.ExitCode,
+			Raw:              line,
+		}
 		switch ev.Type {
 		case "thread.started":
 			res.ThreadID = ev.ThreadID
@@ -182,7 +197,13 @@ func Run(ctx context.Context, o Options) (Result, error) {
 			res.Completed = true
 			if env.Usage != nil {
 				res.Usage.Reported = true
-				res.Usage.InputTokens += env.Usage.InputTokens
+				// OpenAI/Codex input_tokens includes cached_input_tokens; subtract so
+				// InputTokens holds non-cached new input consistently across all Harnesses.
+				uncached := env.Usage.InputTokens - env.Usage.CachedInputTokens
+				if uncached < 0 {
+					uncached = 0
+				}
+				res.Usage.InputTokens += uncached
 				res.Usage.OutputTokens += env.Usage.OutputTokens
 				res.Usage.CacheReadTokens += env.Usage.CachedInputTokens
 				res.Usage.CacheWriteTokens += env.Usage.CacheWriteInputTokens
