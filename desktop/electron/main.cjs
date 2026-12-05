@@ -2,7 +2,7 @@
 // proxies allowlisted HTTP/JSON + SSE calls over IPC. The bearer token never enters the
 // renderer process, and closing this window only detaches SSE streams without stopping the
 // Daemon or any background Work/Task (Engineering Contracts C5.1).
-const { app, BrowserWindow, ipcMain } = require('electron');
+const { app, BrowserWindow, clipboard, dialog, ipcMain } = require('electron');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -24,12 +24,24 @@ function defaultStateDir() {
   return path.join(xdg, 'workstave');
 }
 
+function runtimeFilePath() {
+  return path.join(defaultStateDir(), 'daemon.json');
+}
+
 function readRuntimeInfo() {
-  const file = path.join(defaultStateDir(), 'daemon.json');
-  const raw = fs.readFileSync(file, 'utf8');
+  const file = runtimeFilePath();
+  let raw;
+  try {
+    raw = fs.readFileSync(file, 'utf8');
+  } catch (err) {
+    if (err && err.code === 'ENOENT') {
+      throw new Error(`DAEMON_NOT_RUNNING:${file}`);
+    }
+    throw err;
+  }
   const parsed = JSON.parse(raw);
   if (!parsed || typeof parsed.url !== 'string' || typeof parsed.token !== 'string') {
-    throw new Error('Invalid daemon.json runtime discovery file');
+    throw new Error(`DAEMON_INVALID_CONFIG:${file}`);
   }
   const u = new URL(parsed.url);
   if (u.hostname !== '127.0.0.1' && u.hostname !== 'localhost' && u.hostname !== '[::1]') {
@@ -49,7 +61,12 @@ async function daemonFetch(method, apiPath, body) {
     headers['Content-Type'] = 'application/json';
     payload = JSON.stringify(body);
   }
-  const resp = await fetch(info.url + apiPath, { method, headers, body: payload });
+  let resp;
+  try {
+    resp = await fetch(info.url + apiPath, { method, headers, body: payload });
+  } catch {
+    throw new Error(`DAEMON_UNREACHABLE:${info.url}`);
+  }
   const text = await resp.text();
   let json = null;
   try {
@@ -73,7 +90,15 @@ function stopSSE() {
 
 async function startSSE(workID, afterCursor) {
   stopSSE();
-  const info = readRuntimeInfo();
+  let info;
+  try {
+    info = readRuntimeInfo();
+  } catch (err) {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('workstave:stream-error', String(err.message || err));
+    }
+    return;
+  }
   const controller = new AbortController();
   sseController = controller;
   const headers = {
@@ -124,6 +149,9 @@ function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1280,
     height: 820,
+    minWidth: 920,
+    minHeight: 620,
+    backgroundColor: '#FAFAFA',
     title: 'Workstave',
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
@@ -144,8 +172,40 @@ function createWindow() {
   });
 }
 
+ipcMain.handle('workstave:runtime-meta', async () => {
+  const file = runtimeFilePath();
+  return {
+    stateDir: defaultStateDir(),
+    runtimeFile: file,
+    repoRoot: path.resolve(__dirname, '..', '..'),
+    found: fs.existsSync(file),
+  };
+});
+
+ipcMain.handle('workstave:pick-directory', async () => {
+  const res = await dialog.showOpenDialog(mainWindow || undefined, {
+    properties: ['openDirectory'],
+  });
+  if (res.canceled || !res.filePaths || res.filePaths.length === 0) {
+    return null;
+  }
+  return res.filePaths[0];
+});
+
+ipcMain.handle('workstave:copy-text', async (_event, text) => {
+  if (typeof text === 'string') {
+    clipboard.writeText(text);
+  }
+  return true;
+});
+
 ipcMain.handle('workstave:request', async (_event, { method, path: apiPath, body }) => {
-  return daemonFetch(method, apiPath, body);
+  try {
+    const data = await daemonFetch(method, apiPath, body);
+    return { ok: true, data };
+  } catch (err) {
+    return { ok: false, error: String(err instanceof Error ? err.message : err) };
+  }
 });
 
 ipcMain.handle('workstave:stream:start', async (_event, { workID, afterCursor }) => {

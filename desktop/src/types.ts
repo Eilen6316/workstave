@@ -104,7 +104,17 @@ export interface WorkEvent {
   created_at: number;
 }
 
+export interface RuntimeMeta {
+  stateDir: string;
+  runtimeFile: string;
+  repoRoot: string;
+  found: boolean;
+}
+
 export interface WorkstaveAPI {
+  getRuntimeMeta(): Promise<RuntimeMeta>;
+  pickDirectory(): Promise<string | null>;
+  copyText(text: string): Promise<boolean>;
   health(): Promise<{ status: string }>;
   listWorks(): Promise<{ works: Work[] }>;
   createWork(payload: { id?: string; harness: string; working_dir?: string }): Promise<Work>;

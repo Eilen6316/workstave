@@ -1,10 +1,17 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
-function request(method, apiPath, body) {
-  return ipcRenderer.invoke('workstave:request', { method, path: apiPath, body });
+async function request(method, apiPath, body) {
+  const res = await ipcRenderer.invoke('workstave:request', { method, path: apiPath, body });
+  if (res && res.ok === false) {
+    throw new Error(res.error || 'Daemon request failed');
+  }
+  return res && 'data' in res ? res.data : res;
 }
 
 contextBridge.exposeInMainWorld('workstave', {
+  getRuntimeMeta: () => ipcRenderer.invoke('workstave:runtime-meta'),
+  pickDirectory: () => ipcRenderer.invoke('workstave:pick-directory'),
+  copyText: (text) => ipcRenderer.invoke('workstave:copy-text', text),
   health: () => request('GET', '/v1/health'),
   listWorks: () => request('GET', '/v1/works'),
   createWork: (payload) => request('POST', '/v1/works', payload),
