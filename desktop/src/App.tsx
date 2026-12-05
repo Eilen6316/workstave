@@ -1,9 +1,8 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { HARNESS_OPTIONS, HarnessIcon, HarnessSelect, ModelSelect } from './HarnessSelect';
 import {
   dictionaries,
   displayConversationName,
-  formatFactKey,
   formatHarnessName,
   formatTokens,
   initialLocale,
@@ -14,10 +13,7 @@ import {
   AlertIcon,
   CheckIcon,
   CopyIcon,
-  FolderIcon,
-  GlobeIcon,
   LayersIcon,
-  PanelRightIcon,
   PauseIcon,
   PlayIcon,
   PlusIcon,
@@ -26,7 +22,9 @@ import {
 } from './icons';
 import { Inspector, type InspectorTab } from './Inspector';
 import { Markdown } from './Markdown';
+import { Sidebar } from './Sidebar';
 import { TopologyView } from './TopologyView';
+import { NewWorkModal } from './WorkModal';
 import type {
   Conversation,
   HarnessInfo,
@@ -43,6 +41,12 @@ import type {
   WorkUsageSummary,
 } from './types';
 
+function makeID(prefix: string): string {
+  return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+type ConnectionProblem = '' | 'missing' | 'unreachable';
+
 interface LiveDraft {
   conversationId: string;
   messageId: string;
@@ -50,12 +54,6 @@ interface LiveDraft {
   text: string;
   interrupted: boolean;
 }
-
-function makeID(prefix: string): string {
-  return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
-}
-
-type ConnectionProblem = '' | 'missing' | 'unreachable';
 
 function classifyError(raw: string): { problem: ConnectionProblem; message: string } {
   if (raw.includes('DAEMON_NOT_RUNNING:')) {
@@ -96,19 +94,14 @@ export function App() {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [events, setEvents] = useState<WorkEvent[]>([]);
   const [mainView, setMainView] = useState<'chat' | 'topology'>('chat');
-  const [inspectorOpen, setInspectorOpen] = useState(true);
+  const [inspectorOpen, setInspectorOpen] = useState(false);
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>('state');
+  const [showNewWorkModal, setShowNewWorkModal] = useState(false);
 
-  const [showNewWork, setShowNewWork] = useState(false);
-  const [newWorkID, setNewWorkID] = useState('');
-  const [newWorkDir, setNewWorkDir] = useState('');
   const [newWorkHarness, setNewWorkHarness] = useState('claude-code');
   const [newWorkModel, setNewWorkModel] = useState('');
-
-  const [showNewConv, setShowNewConv] = useState(false);
-  const [newConvName, setNewConvName] = useState('');
-
   const [prompt, setPrompt] = useState('');
+
   const composerRef = useRef<HTMLTextAreaElement | null>(null);
   const selectedConvIDRef = useRef('');
   const autoStartAttemptedRef = useRef(false);
@@ -143,7 +136,6 @@ export function App() {
       await api.health();
       setConnected(true);
       setConnProblem('');
-      // Fetch harnesses without blocking the initial Work list render.
       void api
         .listHarnesses()
         .then((h) => setHarnesses(h.harnesses || []))
@@ -234,8 +226,6 @@ export function App() {
     void refreshWorks();
   }, [refreshWorks]);
 
-  // Zero-friction auto-start: if Daemon is offline on startup and local bin/workstave exists,
-  // launch it automatically as an independent detached process (C5.1).
   useEffect(() => {
     if (!api || connected || startingDaemon || autoStartAttemptedRef.current) return;
     if (connProblem === 'missing' && runtimeMeta?.hasLocalBin) {
@@ -286,7 +276,6 @@ export function App() {
         if (liveEvt.outcome === 'completed') {
           setLiveDraft((prev) => (prev && prev.runId === (liveEvt.run_id || '') ? null : prev));
         } else {
-          // C4.4: explicitly mark partial text as interrupted/incomplete instead of final.
           setLiveDraft((prev) =>
             prev && prev.runId === (liveEvt.run_id || '') && prev.text
               ? { ...prev, interrupted: true }
@@ -314,7 +303,7 @@ export function App() {
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages.length]);
+  }, [messages.length, liveDraft?.text]);
 
   useEffect(() => {
     const el = composerRef.current;
@@ -349,28 +338,21 @@ export function App() {
     window.setTimeout(() => setCopiedCmd(false), 1800);
   }
 
-  async function handlePickDir() {
-    const dir = await api!.pickDirectory();
-    if (dir) setNewWorkDir(dir);
-  }
-
-  async function handleCreateWork(e: React.FormEvent) {
-    e.preventDefault();
+  async function handleCreateWorkModal(payload: {
+    id?: string;
+    harness: string;
+    model?: string;
+    working_dir?: string;
+  }) {
     try {
-      const created = await api!.createWork({
-        id: newWorkID.trim() || undefined,
-        harness: newWorkHarness,
-        model: newWorkModel || undefined,
-        working_dir: newWorkDir.trim() || undefined,
-      });
-      const defaultConvID = `${created.ID}--${t.defaultConversationName}`;
-      const conv = await api!.createConversation(created.ID, defaultConvID);
-      setNewWorkID('');
-      setNewWorkDir('');
-      setNewWorkModel('');
-      setShowNewWork(false);
+      const created = await api!.createWork(payload);
+      const conv = await api!.createConversation(
+        created.ID,
+        `${created.ID}--${t.defaultConversationName}`
+      );
       setSelectedWorkID(created.ID);
       setSelectedConvID(conv.ID);
+      setMainView('chat');
       await refreshWorks();
       await refreshWorkDetail(created.ID);
     } catch (err) {
@@ -384,17 +366,14 @@ export function App() {
     const id = clean ? `${selectedWorkID}--${clean}` : undefined;
     try {
       const created = await api!.createConversation(selectedWorkID, id);
-      setNewConvName('');
-      setShowNewConv(false);
       setSelectedConvID(created.ID);
+      setMainView('chat');
       await refreshWorkDetail(selectedWorkID);
     } catch (err) {
       handleError(err);
     }
   }
 
-  // Zero-friction ChatGPT-like send: if no Work or Conversation exists yet, automatically
-  // bootstrap one with the selected assistant and send the message immediately.
   async function submitMessage(overrideText?: string) {
     const text = (overrideText ?? prompt).trim();
     if (!connected || !text) return;
@@ -406,7 +385,6 @@ export function App() {
         const created = await api!.createWork({
           harness: newWorkHarness,
           model: newWorkModel || undefined,
-          working_dir: newWorkDir.trim() || undefined,
         });
         workID = created.ID;
         setSelectedWorkID(workID);
@@ -461,6 +439,15 @@ export function App() {
     }
   }
 
+  function toggleInspectorTab(tab: InspectorTab) {
+    if (inspectorOpen && inspectorTab === tab) {
+      setInspectorOpen(false);
+    } else {
+      setInspectorTab(tab);
+      setInspectorOpen(true);
+    }
+  }
+
   const selectedWork = works.find((w) => w.ID === selectedWorkID) || null;
   const confirmedFacts = facts.filter((f) => f.Status === 'confirmed');
   const currentConvLabel = selectedConvID
@@ -471,333 +458,129 @@ export function App() {
   const queuedHere =
     status?.pending_items?.some((item) => item.conversation_id === selectedConvID) ?? false;
 
-  const mainStateLabel = status
-    ? status.main_state === 'idle'
-      ? t.mainIdle
-      : status.main_state === 'processing'
-      ? t.mainProcessing
-      : t.mainBlockedUnknown
-    : '';
-
-  const mainStateTone = status
-    ? status.main_state === 'idle'
-      ? 'ok'
-      : status.main_state === 'processing'
-      ? 'warn'
-      : 'err'
-    : '';
-
-  const attentionCount = notifications.length;
+  const activeHarness = selectedWork ? selectedWork.MainHarness : newWorkHarness;
+  const showBusyPill =
+    status && (status.main_state !== 'idle' || status.pending_count > 0 || status.paused);
 
   return (
     <div className={`workspace ${inspectorOpen ? '' : 'inspector-closed'}`}>
-      <aside className="sidebar" aria-label={t.works}>
-        <div className="brand-row">
-          <h1 className="brand-title">{t.appName}</h1>
-          <span className="conn-indicator" title={connected ? t.daemonConnected : t.daemonDisconnected}>
-            <span className={`dot ${connected ? 'ok' : startingDaemon ? 'warn pulse' : 'err'}`} />
-            {connected ? t.daemonConnected : t.daemonDisconnected}
-          </span>
-        </div>
-
-        <div className="nav-section">
-          <div className="nav-header">
-            <h2 className="section-label">{t.works}</h2>
-            <button
-              type="button"
-              className="btn-icon"
-              title={t.newWork}
-              aria-label={t.newWork}
-              disabled={!connected}
-              onClick={() => setShowNewWork((v) => !v)}
-            >
-              <PlusIcon />
-            </button>
-          </div>
-
-          {showNewWork && connected && (
-            <form className="inline-form" onSubmit={(e) => void handleCreateWork(e)}>
-              <div className="field-group">
-                <span className="field-label">{t.workNameLabel}</span>
-                <input
-                  className="input"
-                  placeholder={t.workIdPlaceholder}
-                  value={newWorkID}
-                  onChange={(e) => setNewWorkID(e.target.value)}
-                  autoFocus
-                />
-              </div>
-              <div className="field-group">
-                <span className="field-label">{t.workDirLabel}</span>
-                <div className="input-row">
-                  <input
-                    className="input"
-                    placeholder={t.workDirPlaceholder}
-                    value={newWorkDir}
-                    onChange={(e) => setNewWorkDir(e.target.value)}
-                  />
-                  <button
-                    type="button"
-                    className="btn"
-                    title={t.browseFolder}
-                    aria-label={t.browseFolder}
-                    onClick={() => void handlePickDir()}
-                    style={{ padding: '4px 8px' }}
-                  >
-                    <FolderIcon />
-                  </button>
-                </div>
-              </div>
-              <div className="field-group">
-                <span className="field-label">{t.assistantLabel}</span>
-                <HarnessSelect
-                  value={newWorkHarness}
-                  onChange={(next) => {
-                    setNewWorkHarness(next);
-                    setNewWorkModel('');
-                  }}
-                  harnesses={harnesses}
-                  notInstalledLabel={t.notInstalled}
-                  ariaLabel={t.assistantLabel}
-                />
-              </div>
-              <div className="field-group">
-                <span className="field-label">{t.modelLabel}</span>
-                <ModelSelect
-                  harness={newWorkHarness}
-                  value={newWorkModel}
-                  onChange={setNewWorkModel}
-                  harnesses={harnesses}
-                  defaultLabel={t.modelDefault}
-                  ariaLabel={t.modelLabel}
-                />
-              </div>
-              <div className="actions-row">
-                <button type="submit" className="btn btn-primary">
-                  {t.create}
-                </button>
-                <button type="button" className="btn" onClick={() => setShowNewWork(false)}>
-                  {t.cancel}
-                </button>
-              </div>
-            </form>
-          )}
-
-          {connected && works.length === 0 && !showNewWork && (
-            <div className="meta-text" style={{ padding: '4px 8px' }}>
-              {t.noWorksSidebar}
-            </div>
-          )}
-          {works.map((w) => (
-            <button
-              key={w.ID}
-              type="button"
-              className={`nav-item ${w.ID === selectedWorkID ? 'active' : ''}`}
-              onClick={() => {
-                setSelectedWorkID(w.ID);
-                setSelectedConvID('');
-                setShowNewConv(false);
-              }}
-            >
-              <span className="nav-item-title">{w.ID}</span>
-              <span className="nav-item-meta harness-inline">
-                <HarnessIcon harness={w.MainHarness} size={13} />
-                <span>
-                  {formatHarnessName(w.MainHarness)}
-                  {w.MainModel
-                    ? ` · ${w.MainModel}`
-                    : harnesses.find((h) => h.id === w.MainHarness)?.default_model
-                    ? ` · ${harnesses.find((h) => h.id === w.MainHarness)?.default_model}`
-                    : ''}{' '}
-                  · {t.revisionPrefix}
-                  {w.Revision}
-                </span>
-              </span>
-            </button>
-          ))}
-        </div>
-
-        {connected && selectedWorkID && (
-          <div className="nav-section">
-            <div className="nav-header">
-              <h2 className="section-label">{t.conversations}</h2>
-              <button
-                type="button"
-                className="btn-icon"
-                title={t.newConversation}
-                aria-label={t.newConversation}
-                onClick={() => setShowNewConv((v) => !v)}
-              >
-                <PlusIcon />
-              </button>
-            </div>
-
-            {showNewConv && (
-              <form
-                className="inline-form"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  void createNamedConversation(newConvName);
-                }}
-              >
-                <input
-                  className="input"
-                  placeholder={t.conversationNamePlaceholder}
-                  value={newConvName}
-                  onChange={(e) => setNewConvName(e.target.value)}
-                  autoFocus
-                />
-                <div className="chip-row">
-                  {t.conversationPresets.map((preset) => (
-                    <button
-                      key={preset}
-                      type="button"
-                      className="chip"
-                      onClick={() => void createNamedConversation(preset)}
-                    >
-                      {preset}
-                    </button>
-                  ))}
-                </div>
-                <div className="actions-row">
-                  <button type="submit" className="btn btn-primary">
-                    {t.create}
-                  </button>
-                  <button type="button" className="btn" onClick={() => setShowNewConv(false)}>
-                    {t.cancel}
-                  </button>
-                </div>
-              </form>
-            )}
-
-            {conversations.length === 0 && !showNewConv && (
-              <div className="meta-text" style={{ padding: '4px 8px' }}>
-                {t.noConversations}
-              </div>
-            )}
-            {conversations.map((c) => (
-              <button
-                key={c.ID}
-                type="button"
-                className={`nav-item ${c.ID === selectedConvID && mainView === 'chat' ? 'active' : ''}`}
-                onClick={() => {
-                  setSelectedConvID(c.ID);
-                  setMainView('chat');
-                  setInspectorOpen(true);
-                }}
-              >
-                <span className="nav-item-title">
-                  {displayConversationName(selectedWorkID, c.ID)}
-                </span>
-              </button>
-            ))}
-          </div>
-        )}
-        {connected && selectedWorkID && (
-          <div className="nav-section">
-            <div className="nav-header">
-              <h2 className="section-label">{t.viewTopology}</h2>
-            </div>
-            <button
-              type="button"
-              className={`nav-item ${mainView === 'topology' ? 'active' : ''}`}
-              onClick={() => {
-                setMainView('topology');
-                setInspectorOpen(false);
-              }}
-            >
-              <span className="nav-item-title harness-inline">
-                <LayersIcon />
-                <span>{t.topoTitle}</span>
-              </span>
-              {topology && (
-                <span className="nav-item-meta">
-                  {topology.conversations.length} · 1 Main · {topology.workers.length} Worker
-                </span>
-              )}
-            </button>
-          </div>
-        )}
-      </aside>
+      <Sidebar
+        t={t}
+        connected={connected}
+        startingDaemon={startingDaemon}
+        works={works}
+        selectedWork={selectedWork}
+        harnesses={harnesses}
+        conversations={conversations}
+        selectedConvID={selectedConvID}
+        mainView={mainView}
+        topology={topology}
+        onSelectWork={(id) => {
+          setSelectedWorkID(id);
+          setSelectedConvID('');
+          setLiveDraft(null);
+          setMainView('chat');
+        }}
+        onOpenNewWorkModal={() => setShowNewWorkModal(true)}
+        onCreateConversation={createNamedConversation}
+        onSelectConversation={(cid) => {
+          setSelectedConvID(cid);
+          setMainView('chat');
+        }}
+        onOpenTopology={() => {
+          setMainView('topology');
+          setInspectorOpen(false);
+        }}
+        onRefresh={() => void refreshWorks()}
+        onToggleLocale={toggleLocale}
+      />
 
       <main className="main-pane">
+        {/* Ultra-clean Apple / Claude-style topbar */}
         <header className="topbar">
           <div className="topbar-title">
-            <h1>
-              {connected
-                ? mainView === 'topology'
-                  ? t.topoTitle
-                  : currentConvLabel || selectedWorkID || t.appName
-                : t.appName}
-            </h1>
-            {selectedWorkID && connected && (mainView === 'topology' || currentConvLabel) && (
-              <span className="meta-text mono topbar-work-id">{selectedWorkID}</span>
+            {!(connected && mainView === 'chat' && messages.length === 0) && (
+              <h1>
+                {connected
+                  ? mainView === 'topology'
+                    ? t.topoTitle
+                    : currentConvLabel || selectedWorkID || t.appName
+                  : t.appName}
+              </h1>
+            )}
+            {connected && showBusyPill && status && (
+              <span
+                className={`status-pill ${
+                  status.main_state === 'blocked_unknown'
+                    ? 'err'
+                    : status.main_state === 'processing' || status.paused
+                    ? 'warn'
+                    : ''
+                }`}
+              >
+                {status.main_state === 'processing' && <span className="dot warn pulse" />}
+                {status.main_state === 'blocked_unknown'
+                  ? t.mainBlockedUnknown
+                  : status.main_state === 'processing'
+                  ? t.mainProcessing
+                  : status.pending_count > 0
+                  ? t.queuedCount(status.pending_count)
+                  : t.pauseDispatch}
+              </span>
             )}
           </div>
 
-          <div className="topbar-controls">
-            {connected && status && (
-              <>
-                <span className={`status-pill ${mainStateTone}`}>
-                  <span
-                    className={`dot ${mainStateTone} ${
-                      status.main_state === 'processing' ? 'pulse' : ''
-                    }`}
-                  />
-                  {mainStateLabel}
-                </span>
-                {status.pending_count > 0 && (
-                  <span className="status-pill">{t.queuedCount(status.pending_count)}</span>
-                )}
+          {connected && selectedWorkID && (
+            <div className="topbar-controls">
+              {status && (
                 <button
                   type="button"
-                  className={`btn ${status.paused ? 'btn-primary' : ''}`}
+                  className={`pill-btn ${status.paused ? 'pill-btn-warn' : ''}`}
                   title={status.paused ? t.unpauseTooltip : t.pauseTooltip}
                   onClick={() => void handleTogglePause()}
                 >
                   {status.paused ? <PlayIcon /> : <PauseIcon />}
-                  {status.paused ? t.unpauseDispatch : t.pauseDispatch}
+                  <span>{status.paused ? t.unpauseDispatch : t.pauseDispatch}</span>
                 </button>
-              </>
-            )}
-            <button
-              type="button"
-              className="btn"
-              onClick={() => void refreshWorks()}
-              title={t.refresh}
-              aria-label={t.refresh}
-              style={{ padding: '4px 8px' }}
-            >
-              <RefreshIcon />
-            </button>
-            <button
-              type="button"
-              className="btn"
-              onClick={toggleLocale}
-              title="Switch language / 切换语言"
-            >
-              <GlobeIcon />
-              {t.langToggle}
-            </button>
-            <button
-              type="button"
-              className={`btn ${inspectorOpen ? 'btn-active' : ''}`}
-              onClick={() => setInspectorOpen((v) => !v)}
-              title={t.toggleInspector}
-              aria-label={t.toggleInspector}
-              style={{ padding: '4px 8px' }}
-            >
-              <PanelRightIcon />
-              {!inspectorOpen && attentionCount > 0 && (
-                <span
-                  className="tab-count"
-                  style={{ background: 'var(--warn-soft)', color: 'var(--warn)' }}
-                >
-                  {attentionCount}
-                </span>
               )}
-            </button>
-          </div>
+
+              <div className="pill-cluster" role="group" aria-label={t.toggleInspector}>
+                <button
+                  type="button"
+                  className={`cluster-btn ${inspectorOpen && inspectorTab === 'state' ? 'active' : ''}`}
+                  onClick={() => toggleInspectorTab('state')}
+                >
+                  <span>{t.tabState}</span>
+                  {confirmedFacts.length > 0 && (
+                    <span className="cluster-badge">{confirmedFacts.length}</span>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  className={`cluster-btn ${inspectorOpen && inspectorTab === 'tasks' ? 'active' : ''}`}
+                  onClick={() => toggleInspectorTab('tasks')}
+                >
+                  <span>{t.tabTasks}</span>
+                  {notifications.length > 0 ? (
+                    <span className="cluster-badge warn">{notifications.length}</span>
+                  ) : tasks.length > 0 ? (
+                    <span className="cluster-badge">{tasks.length}</span>
+                  ) : null}
+                </button>
+                <button
+                  type="button"
+                  className={`cluster-btn ${inspectorOpen && inspectorTab === 'usage' ? 'active' : ''}`}
+                  onClick={() => toggleInspectorTab('usage')}
+                >
+                  <span className={usage && usage.total_tokens > 0 ? 'mono' : ''}>
+                    {usage && usage.total_tokens > 0
+                      ? formatTokens(usage.total_tokens)
+                      : t.tabUsage}
+                  </span>
+                </button>
+              </div>
+            </div>
+          )}
         </header>
 
         {connected && status?.paused && (
@@ -811,56 +594,6 @@ export function App() {
             >
               {t.unpauseDispatch}
             </button>
-          </div>
-        )}
-
-        {connected && selectedConvID && (confirmedFacts.length > 0 || (usage && usage.total_tokens > 0)) && (
-          <div className="context-strip">
-            <div className="context-strip-items">
-              <LayersIcon />
-              {confirmedFacts.length > 0 ? (
-                <>
-                  <span>{t.sharedContextActive(confirmedFacts.length)}</span>
-                  <span className="context-summary">
-                    ·{' '}
-                    {confirmedFacts
-                      .slice(0, 3)
-                      .map((f) => `${formatFactKey(locale, f.Key)}: ${f.Value}`)
-                      .join(' · ')}
-                  </span>
-                </>
-              ) : (
-                <span>{t.usageTotalTokens}</span>
-              )}
-            </div>
-            <div className="row-head" style={{ gap: 6, flexShrink: 0 }}>
-              {usage && usage.total_tokens > 0 && (
-                <button
-                  type="button"
-                  className="btn-ghost mono"
-                  style={{ minHeight: 24, padding: '2px 8px', fontSize: 12 }}
-                  onClick={() => {
-                    setInspectorOpen(true);
-                    setInspectorTab('usage');
-                  }}
-                >
-                  {formatTokens(usage.total_tokens)} tokens
-                </button>
-              )}
-              {confirmedFacts.length > 0 && (
-                <button
-                  type="button"
-                  className="btn-ghost"
-                  style={{ minHeight: 24, padding: '2px 8px', fontSize: 12 }}
-                  onClick={() => {
-                    setInspectorOpen(true);
-                    setInspectorTab('state');
-                  }}
-                >
-                  {t.viewAllFacts}
-                </button>
-              )}
-            </div>
           </div>
         )}
 
@@ -880,7 +613,6 @@ export function App() {
             onSelectConversation={(cid) => {
               setSelectedConvID(cid);
               setMainView('chat');
-              setInspectorOpen(true);
             }}
             onOpenStateTab={() => {
               setInspectorOpen(true);
@@ -900,204 +632,210 @@ export function App() {
             }}
           />
         ) : (
-        <div className="thread-scroll">
-          {!connected ? (
-            <div className="empty-state">
-              <h2>{t.daemonMissingTitle}</h2>
-              <p>{connProblem === 'unreachable' ? t.daemonUnreachableDesc : t.daemonMissingDesc}</p>
-              <div className="actions-row" style={{ marginTop: 4 }}>
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  disabled={startingDaemon}
-                  onClick={() => void handleStartDaemon()}
-                >
-                  <PlayIcon />
-                  {startingDaemon ? t.daemonStarting : t.daemonStartButton}
-                </button>
-                <button
-                  type="button"
-                  className="btn"
-                  disabled={startingDaemon}
-                  onClick={() => void refreshWorks()}
-                >
-                  <RefreshIcon />
-                  {t.retryConnect}
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-ghost"
-                  onClick={() => setShowManualCmd((v) => !v)}
-                >
-                  {t.showTerminalCommand}
-                </button>
-              </div>
-              {showManualCmd && (
-                <>
-                  <div className="meta-text">{t.daemonStartHint}</div>
-                  <div className="code-row">
-                    <span className="code-inline">{daemonCommand}</span>
-                    <button
-                      type="button"
-                      className="btn"
-                      onClick={() => void handleCopyDaemonCommand()}
-                    >
-                      {copiedCmd ? <CheckIcon /> : <CopyIcon />}
-                      {copiedCmd ? t.copied : t.copy}
-                    </button>
-                  </div>
-                  {runtimeMeta && (
-                    <div className="meta-text">
-                      {t.daemonDiscoveryPath}: <span className="mono">{runtimeMeta.runtimeFile}</span>
-                    </div>
-                  )}
-                </>
-              )}
-              <div className="meta-text">{t.daemonAutoConnectHint}</div>
-            </div>
-          ) : works.length === 0 ? (
-            <div className="empty-state">
-              <h2>{t.noWorksTitle}</h2>
-              <p>{t.noWorksDesc}</p>
-              <div className="field-group" style={{ marginTop: 4 }}>
-                <span className="field-label">{t.assistantLabel}</span>
-                <div className="harness-picker">
-                  {HARNESS_OPTIONS.map((h) => {
-                    const info = harnesses.find((x) => x.id === h);
-                    return (
-                      <button
-                        key={h}
-                        type="button"
-                        className={`harness-opt ${newWorkHarness === h ? 'active' : ''}`}
-                        onClick={() => {
-                          setNewWorkHarness(h);
-                          setNewWorkModel('');
-                        }}
-                      >
-                        <HarnessIcon harness={h} size={15} />
-                        <span>{formatHarnessName(h)}</span>
-                        {info?.default_model && (
-                          <span className="meta-text mono" style={{ fontSize: 11 }}>
-                            {info.default_model}
-                          </span>
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-              <div className="field-group" style={{ maxWidth: 320 }}>
-                <span className="field-label">{t.modelLabel}</span>
-                <ModelSelect
-                  harness={newWorkHarness}
-                  value={newWorkModel}
-                  onChange={setNewWorkModel}
-                  harnesses={harnesses}
-                  defaultLabel={t.modelDefault}
-                  ariaLabel={t.modelLabel}
-                />
-              </div>
-              <div className="starter-list">
-                {t.starterPrompts.map((sample) => (
+          <div className="thread-scroll">
+            {!connected ? (
+              <div className="welcome-center">
+                <h2 className="welcome-title">{t.daemonMissingTitle}</h2>
+                <p className="welcome-sub">
+                  {connProblem === 'unreachable' ? t.daemonUnreachableDesc : t.daemonMissingDesc}
+                </p>
+                <div className="actions-row" style={{ justifyContent: 'center', marginTop: 8 }}>
                   <button
-                    key={sample}
                     type="button"
-                    className="starter-btn"
-                    onClick={() => {
-                      setPrompt(sample);
-                      composerRef.current?.focus();
-                    }}
+                    className="btn btn-primary"
+                    disabled={startingDaemon}
+                    onClick={() => void handleStartDaemon()}
                   >
-                    {sample}
+                    <PlayIcon />
+                    {startingDaemon ? t.daemonStarting : t.daemonStartButton}
                   </button>
-                ))}
-              </div>
-            </div>
-          ) : !selectedConvID ? (
-            <div className="empty-state">
-              <h2>{t.selectConversation}</h2>
-              <p>{t.emptyConversationDesc}</p>
-              <div className="chip-row">
-                {t.conversationPresets.map((preset) => (
                   <button
-                    key={preset}
                     type="button"
                     className="btn"
-                    onClick={() => void createNamedConversation(preset)}
+                    disabled={startingDaemon}
+                    onClick={() => void refreshWorks()}
                   >
-                    <PlusIcon />
-                    {preset}
+                    <RefreshIcon />
+                    {t.retryConnect}
                   </button>
-                ))}
-              </div>
-            </div>
-          ) : messages.length === 0 ? (
-            <div className="empty-state">
-              <h2>{currentConvLabel || t.emptyConversationTitle}</h2>
-              <p>{t.emptyConversationDesc}</p>
-              <div className="starter-list">
-                {t.starterPrompts.map((sample) => (
                   <button
-                    key={sample}
                     type="button"
-                    className="starter-btn"
+                    className="btn btn-ghost"
+                    onClick={() => setShowManualCmd((v) => !v)}
+                  >
+                    {t.showTerminalCommand}
+                  </button>
+                </div>
+                {showManualCmd && (
+                  <div style={{ width: '100%', textAlign: 'left', marginTop: 12 }}>
+                    <div className="code-row">
+                      <span className="code-inline">{daemonCommand}</span>
+                      <button
+                        type="button"
+                        className="btn"
+                        onClick={() => void handleCopyDaemonCommand()}
+                      >
+                        {copiedCmd ? <CheckIcon /> : <CopyIcon />}
+                        {copiedCmd ? t.copied : t.copy}
+                      </button>
+                    </div>
+                    {runtimeMeta && (
+                      <div className="meta-text" style={{ marginTop: 6 }}>
+                        {t.daemonDiscoveryPath}: <span className="mono">{runtimeMeta.runtimeFile}</span>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            ) : works.length === 0 ? (
+              <div className="welcome-center">
+                <h2 className="welcome-title">{t.welcomeGreeting}</h2>
+                <p className="welcome-sub">{t.noWorksDesc}</p>
+                <div className="harness-picker" style={{ justifyContent: 'center' }}>
+                  {HARNESS_OPTIONS.map((h) => (
+                    <button
+                      key={h}
+                      type="button"
+                      className={`harness-opt ${newWorkHarness === h ? 'active' : ''}`}
+                      onClick={() => {
+                        setNewWorkHarness(h);
+                        setNewWorkModel('');
+                      }}
+                    >
+                      <HarnessIcon harness={h} size={15} />
+                      <span>{formatHarnessName(h)}</span>
+                    </button>
+                  ))}
+                </div>
+                <div className="starter-grid">
+                  {t.starterPrompts.map((sample) => (
+                    <button
+                      key={sample}
+                      type="button"
+                      className="starter-card"
+                      onClick={() => {
+                        setPrompt(sample);
+                        composerRef.current?.focus();
+                      }}
+                    >
+                      {sample}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : !selectedConvID ? (
+              <div className="welcome-center">
+                <h2 className="welcome-title">{t.selectConversation}</h2>
+                <p className="welcome-sub">{t.emptyConversationDesc}</p>
+                <div className="chip-row" style={{ justifyContent: 'center' }}>
+                  {t.conversationPresets.map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      className="btn"
+                      onClick={() => void createNamedConversation(preset)}
+                    >
+                      <PlusIcon />
+                      {preset}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : messages.length === 0 ? (
+              <div className="welcome-center">
+                <h2 className="welcome-title">{currentConvLabel || t.welcomeGreeting}</h2>
+                <p className="welcome-sub">{t.emptyConversationDesc}</p>
+                {confirmedFacts.length > 0 && (
+                  <button
+                    type="button"
+                    className="shared-whisper"
                     onClick={() => {
-                      setPrompt(sample);
-                      composerRef.current?.focus();
+                      setInspectorTab('state');
+                      setInspectorOpen(true);
                     }}
                   >
-                    {sample}
+                    <LayersIcon />
+                    <span>{t.sharedContextActive(confirmedFacts.length)}</span>
                   </button>
-                ))}
+                )}
+                <div className="starter-grid">
+                  {t.starterPrompts.map((sample) => (
+                    <button
+                      key={sample}
+                      type="button"
+                      className="starter-card"
+                      onClick={() => {
+                        setPrompt(sample);
+                        composerRef.current?.focus();
+                      }}
+                    >
+                      {sample}
+                    </button>
+                  ))}
+                </div>
               </div>
-            </div>
-          ) : (
-            <div className="thread-column">
-              {messages.map((m) => (
-                <article key={m.ID} className={`message-block ${m.Role}`}>
-                  <div className="message-head">
-                    <span className="message-role">
-                      {m.Role === 'user' ? t.roleUser : t.roleMain}
-                    </span>
-                    {m.Role === 'user' && m.MailboxState !== 'completed' && (
-                      <span>{t.mailboxState(m.MailboxState)}</span>
-                    )}
-                    {m.MailboxResult === 'failed' && (
-                      <span style={{ color: 'var(--err)' }}>
-                        {t.mailboxResultDetail(m.MailboxResultDetail || 'failed')}
-                      </span>
-                    )}
-                    {m.MailboxResult === 'unknown' && (
-                      <span style={{ color: 'var(--err)' }}>{t.mailboxState('unknown')}</span>
-                    )}
-                    {m.Role === 'assistant' &&
-                      m.MailboxResult === 'completed' &&
-                      m.MailboxResultDetail &&
-                      m.MailboxResultDetail !== 'no_change_extracted' && (
-                        <span>{t.mailboxResultDetail(m.MailboxResultDetail)}</span>
+            ) : (
+              <div className="thread-column">
+                {messages.map((m) =>
+                  m.Role === 'user' ? (
+                    <div key={m.ID} className="msg-user-row">
+                      <div className="msg-user-bubble">{m.Body}</div>
+                      {(m.MailboxState !== 'completed' ||
+                        m.MailboxResult === 'failed' ||
+                        m.MailboxResult === 'unknown') && (
+                        <div className="msg-user-status">
+                          {m.MailboxState !== 'completed' && (
+                            <span>{t.mailboxState(m.MailboxState)}</span>
+                          )}
+                          {m.MailboxResult === 'failed' && (
+                            <span style={{ color: 'var(--err)' }}>
+                              {t.mailboxResultDetail(m.MailboxResultDetail || 'failed')}
+                            </span>
+                          )}
+                          {m.MailboxResult === 'unknown' && (
+                            <span style={{ color: 'var(--err)' }}>{t.mailboxState('unknown')}</span>
+                          )}
+                        </div>
                       )}
-                  </div>
-                  {m.Role === 'assistant' ? (
-                    <Markdown
-                      content={m.Body}
-                      copyLabel={t.copyCode}
-                      copiedLabel={t.copied}
-                      onCopy={(txt) => void handleCopyText(txt)}
-                    />
+                    </div>
                   ) : (
-                    <div className="message-body">{m.Body}</div>
-                  )}
-                </article>
-              ))}
-              {liveDraft &&
-                liveDraft.conversationId === selectedConvID &&
-                liveDraft.text && (
-                  <article className="message-block assistant live-draft-block">
-                    <div className="message-head">
-                      <span className="message-role">{t.roleMain}</span>
+                    <article key={m.ID} className="msg-assistant">
+                      <div className="msg-assistant-head">
+                        <HarnessIcon harness={activeHarness} size={14} />
+                        <span className="msg-assistant-name">
+                          {formatHarnessName(activeHarness)}
+                        </span>
+                        {m.MailboxResult === 'failed' && (
+                          <span className="status-pill err" style={{ padding: '1px 7px' }}>
+                            {t.mailboxResultDetail(m.MailboxResultDetail || 'failed')}
+                          </span>
+                        )}
+                        {m.MailboxResult === 'completed' &&
+                          m.MailboxResultDetail &&
+                          m.MailboxResultDetail !== 'no_change_extracted' && (
+                            <span className="meta-text">
+                              · {t.mailboxResultDetail(m.MailboxResultDetail)}
+                            </span>
+                          )}
+                      </div>
+                      <Markdown
+                        content={m.Body}
+                        copyLabel={t.copyCode}
+                        copiedLabel={t.copied}
+                        onCopy={(txt) => void handleCopyText(txt)}
+                      />
+                    </article>
+                  )
+                )}
+
+                {liveDraft && liveDraft.conversationId === selectedConvID && liveDraft.text && (
+                  <article className="msg-assistant">
+                    <div className="msg-assistant-head">
+                      <HarnessIcon harness={activeHarness} size={14} />
+                      <span className="msg-assistant-name">{formatHarnessName(activeHarness)}</span>
                       <span
                         className={`status-pill ${liveDraft.interrupted ? 'err' : 'warn'}`}
-                        style={{ padding: '2px 8px' }}
+                        style={{ padding: '1px 8px' }}
                       >
                         {!liveDraft.interrupted && <span className="dot warn pulse" />}
                         {liveDraft.interrupted ? t.partialInterruptedBadge : t.streamingBadge}
@@ -1111,18 +849,21 @@ export function App() {
                     />
                   </article>
                 )}
-              {(activeHere || queuedHere) && (!liveDraft || liveDraft.conversationId !== selectedConvID) && (
-                <div className="live-progress">
-                  <span className="dot warn pulse" />
-                  <span>{activeHere ? t.thinkingHint : t.queuedHint}</span>
-                </div>
-              )}
-              <div ref={messagesEndRef} />
-            </div>
-          )}
-        </div>
+
+                {(activeHere || queuedHere) &&
+                  (!liveDraft || liveDraft.conversationId !== selectedConvID) && (
+                    <div className="live-progress">
+                      <span className="dot warn pulse" />
+                      <span>{activeHere ? t.thinkingHint : t.queuedHint}</span>
+                    </div>
+                  )}
+                <div ref={messagesEndRef} />
+              </div>
+            )}
+          </div>
         )}
 
+        {/* ChatGPT / Claude-inspired floating pill composer */}
         {connected && mainView === 'chat' && (
           <form
             className="composer-wrap"
@@ -1150,22 +891,19 @@ export function App() {
                 <div className="composer-model-bar">
                   {selectedWork ? (
                     <>
-                      <span className="harness-inline" title={t.switchHarnessSafeOnly}>
-                        <HarnessIcon harness={selectedWork.MainHarness} size={15} />
-                        <select
-                          className="model-select-compact"
-                          style={{ fontFamily: 'var(--font-sans)', fontWeight: 500, maxWidth: 128 }}
-                          aria-label={t.assistantLabel}
-                          disabled={status?.main_state !== 'idle'}
-                          value={selectedWork.MainHarness}
-                          onChange={(e) => void handleSwitchWorkHarness(e.target.value)}
-                        >
-                          {HARNESS_OPTIONS.map((h) => (
-                            <option key={h} value={h}>
-                              {formatHarnessName(h)}
-                            </option>
-                          ))}
-                        </select>
+                      <HarnessSelect
+                        value={selectedWork.MainHarness}
+                        onChange={(h) => void handleSwitchWorkHarness(h)}
+                        harnesses={harnesses}
+                        notInstalledLabel={t.notInstalled}
+                        ariaLabel={t.assistantLabel}
+                        title={t.switchHarnessSafeOnly}
+                        disabled={status?.main_state !== 'idle'}
+                        direction="up"
+                        variant="ghost"
+                      />
+                      <span className="composer-sep" aria-hidden="true">
+                        /
                       </span>
                       <ModelSelect
                         harness={selectedWork.MainHarness}
@@ -1173,30 +911,27 @@ export function App() {
                         onChange={(m) => void handleUpdateWorkModel(m)}
                         harnesses={harnesses}
                         defaultLabel={t.modelDefault}
-                        compact
+                        direction="up"
+                        variant="ghost"
                         ariaLabel={t.modelLabel}
                       />
                     </>
                   ) : (
                     <>
-                      <span className="harness-inline">
-                        <HarnessIcon harness={newWorkHarness} size={15} />
-                        <select
-                          className="model-select-compact"
-                          style={{ fontFamily: 'var(--font-sans)', fontWeight: 500, maxWidth: 128 }}
-                          aria-label={t.assistantLabel}
-                          value={newWorkHarness}
-                          onChange={(e) => {
-                            setNewWorkHarness(e.target.value);
-                            setNewWorkModel('');
-                          }}
-                        >
-                          {HARNESS_OPTIONS.map((h) => (
-                            <option key={h} value={h}>
-                              {formatHarnessName(h)}
-                            </option>
-                          ))}
-                        </select>
+                      <HarnessSelect
+                        value={newWorkHarness}
+                        onChange={(h) => {
+                          setNewWorkHarness(h);
+                          setNewWorkModel('');
+                        }}
+                        harnesses={harnesses}
+                        notInstalledLabel={t.notInstalled}
+                        ariaLabel={t.assistantLabel}
+                        direction="up"
+                        variant="ghost"
+                      />
+                      <span className="composer-sep" aria-hidden="true">
+                        /
                       </span>
                       <ModelSelect
                         harness={newWorkHarness}
@@ -1204,21 +939,22 @@ export function App() {
                         onChange={setNewWorkModel}
                         harnesses={harnesses}
                         defaultLabel={t.modelDefault}
-                        compact
+                        direction="up"
+                        variant="ghost"
                         ariaLabel={t.modelLabel}
                       />
                     </>
                   )}
                 </div>
+
                 <button
                   type="submit"
-                  className="btn btn-primary"
+                  className="send-circle-btn"
                   disabled={!prompt.trim()}
                   title={t.sendShortcut}
                   aria-label={t.send}
                 >
                   <SendIcon />
-                  {t.send}
                 </button>
               </div>
             </div>
@@ -1313,6 +1049,16 @@ export function App() {
               handleError(err);
             }
           }}
+        />
+      )}
+
+      {showNewWorkModal && (
+        <NewWorkModal
+          t={t}
+          harnesses={harnesses}
+          onPickDirectory={() => api.pickDirectory()}
+          onSubmit={handleCreateWorkModal}
+          onClose={() => setShowNewWorkModal(false)}
         />
       )}
     </div>

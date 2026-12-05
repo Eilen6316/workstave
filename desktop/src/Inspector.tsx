@@ -196,36 +196,35 @@ export function Inspector({
 
   return (
     <aside className="inspector" aria-label={t.toggleInspector}>
-      <div className="tabs" role="tablist">
-        <button
-          role="tab"
-          aria-selected={tab === 'state'}
-          className={`tab-btn ${tab === 'state' ? 'active' : ''}`}
-          onClick={() => onTabChange('state')}
-        >
-          {t.tabState}
-          {confirmedFacts.length > 0 && <span className="tab-count">{confirmedFacts.length}</span>}
-        </button>
-        <button
-          role="tab"
-          aria-selected={tab === 'tasks'}
-          className={`tab-btn ${tab === 'tasks' ? 'active' : ''}`}
-          onClick={() => onTabChange('tasks')}
-        >
-          {t.tabTasks}
-          {tasks.length > 0 && <span className="tab-count">{tasks.length}</span>}
-        </button>
-        <button
-          role="tab"
-          aria-selected={tab === 'usage'}
-          className={`tab-btn ${tab === 'usage' ? 'active' : ''}`}
-          onClick={() => onTabChange('usage')}
-        >
-          {t.tabUsage}
-          {usage && usage.total_tokens > 0 && (
-            <span className="tab-count">{formatTokens(usage.total_tokens)}</span>
-          )}
-        </button>
+      <div className="inspector-head">
+        <div className="seg-tabs" role="tablist">
+          <button
+            role="tab"
+            aria-selected={tab === 'state'}
+            className={`seg-tab ${tab === 'state' ? 'active' : ''}`}
+            onClick={() => onTabChange('state')}
+          >
+            <span>{t.tabState}</span>
+            {confirmedFacts.length > 0 && <span className="seg-count">{confirmedFacts.length}</span>}
+          </button>
+          <button
+            role="tab"
+            aria-selected={tab === 'tasks'}
+            className={`seg-tab ${tab === 'tasks' ? 'active' : ''}`}
+            onClick={() => onTabChange('tasks')}
+          >
+            <span>{t.tabTasks}</span>
+            {tasks.length > 0 && <span className="seg-count">{tasks.length}</span>}
+          </button>
+          <button
+            role="tab"
+            aria-selected={tab === 'usage'}
+            className={`seg-tab ${tab === 'usage' ? 'active' : ''}`}
+            onClick={() => onTabChange('usage')}
+          >
+            <span>{t.tabUsage}</span>
+          </button>
+        </div>
       </div>
 
       <div className="inspector-body">
@@ -373,7 +372,7 @@ export function Inspector({
                               <span className="meta-text">
                                 {t.factKind(f.Kind)} · {formatFactKey(locale, f.Key)}
                               </span>
-                              <div className="row-head" style={{ gap: 2 }}>
+                              <div className="row-hover-actions">
                                 <button
                                   type="button"
                                   className="btn-ghost"

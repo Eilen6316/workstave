@@ -1,0 +1,157 @@
+import React, { useEffect, useState } from 'react';
+import { HARNESS_OPTIONS, HarnessIcon, ModelSelect } from './HarnessSelect';
+import { formatHarnessName, type Messages } from './i18n';
+import { FolderIcon } from './icons';
+import type { HarnessInfo } from './types';
+
+interface NewWorkModalProps {
+  t: Messages;
+  harnesses: HarnessInfo[];
+  onPickDirectory: () => Promise<string | null>;
+  onSubmit: (payload: { id?: string; harness: string; model?: string; working_dir?: string }) => Promise<void>;
+  onClose: () => void;
+}
+
+export function NewWorkModal({
+  t,
+  harnesses,
+  onPickDirectory,
+  onSubmit,
+  onClose,
+}: NewWorkModalProps) {
+  const [workID, setWorkID] = useState('');
+  const [dir, setDir] = useState('');
+  const [harness, setHarness] = useState('claude-code');
+  const [model, setModel] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (submitting) return;
+    setSubmitting(true);
+    try {
+      await onSubmit({
+        id: workID.trim() || undefined,
+        harness,
+        model: model || undefined,
+        working_dir: dir.trim() || undefined,
+      });
+      onClose();
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <div
+      className="modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label={t.newWork}
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <form className="modal-sheet" onSubmit={(e) => void handleSubmit(e)}>
+        <div className="modal-head">
+          <h2>{t.newWork}</h2>
+          <button type="button" className="btn-icon" aria-label={t.close} onClick={onClose}>
+            ✕
+          </button>
+        </div>
+
+        <div className="modal-body">
+          <div className="field-group">
+            <span className="field-label">{t.assistantLabel}</span>
+            <div className="harness-cards">
+              {HARNESS_OPTIONS.map((opt) => {
+                const info = harnesses.find((h) => h.id === opt);
+                const active = harness === opt;
+                return (
+                  <button
+                    key={opt}
+                    type="button"
+                    className={`harness-card ${active ? 'active' : ''}`}
+                    onClick={() => {
+                      setHarness(opt);
+                      setModel('');
+                    }}
+                  >
+                    <HarnessIcon harness={opt} size={18} />
+                    <span className="harness-card-name">{formatHarnessName(opt)}</span>
+                    <span className="meta-text mono" style={{ fontSize: 11 }}>
+                      {info && !info.installed ? t.notInstalled : info?.default_model || 'default'}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="field-group">
+            <span className="field-label">{t.modelLabel}</span>
+            <ModelSelect
+              harness={harness}
+              value={model}
+              onChange={setModel}
+              harnesses={harnesses}
+              defaultLabel={t.modelDefault}
+              ariaLabel={t.modelLabel}
+            />
+          </div>
+
+          <div className="field-group">
+            <span className="field-label">{t.workNameLabel}</span>
+            <input
+              className="input"
+              placeholder={t.workIdPlaceholder}
+              value={workID}
+              onChange={(e) => setWorkID(e.target.value)}
+              autoFocus
+            />
+          </div>
+
+          <div className="field-group">
+            <span className="field-label">{t.workDirLabel}</span>
+            <div className="input-row">
+              <input
+                className="input"
+                placeholder={t.workDirPlaceholder}
+                value={dir}
+                onChange={(e) => setDir(e.target.value)}
+              />
+              <button
+                type="button"
+                className="btn"
+                onClick={async () => {
+                  const picked = await onPickDirectory();
+                  if (picked) setDir(picked);
+                }}
+              >
+                <FolderIcon />
+                {t.browseFolder}
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div className="modal-foot">
+          <button type="button" className="btn" onClick={onClose}>
+            {t.cancel}
+          </button>
+          <button type="submit" className="btn btn-primary" disabled={submitting}>
+            {t.create}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}

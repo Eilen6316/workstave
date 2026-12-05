@@ -4,7 +4,7 @@ import type { HarnessInfo } from './types';
 
 export const HARNESS_OPTIONS = ['claude-code', 'codex', 'pi'] as const;
 
-export function HarnessIcon({ harness, size = 18 }: { harness: string; size?: number }) {
+export function HarnessIcon({ harness, size = 16 }: { harness: string; size?: number }) {
   switch (harness) {
     case 'claude-code':
       return (
@@ -15,7 +15,7 @@ export function HarnessIcon({ harness, size = 18 }: { harness: string; size?: nu
             viewBox="0 0 24 24"
             fill="none"
             stroke="currentColor"
-            strokeWidth="1.75"
+            strokeWidth="1.8"
             strokeLinecap="round"
           >
             <path d="M12 3v18M3 12h18M5.64 5.64l12.72 12.72M18.36 5.64L5.64 18.36" />
@@ -31,7 +31,7 @@ export function HarnessIcon({ harness, size = 18 }: { harness: string; size?: nu
             viewBox="0 0 24 24"
             fill="none"
             stroke="currentColor"
-            strokeWidth="1.65"
+            strokeWidth="1.7"
             strokeLinecap="round"
             strokeLinejoin="round"
           >
@@ -49,7 +49,7 @@ export function HarnessIcon({ harness, size = 18 }: { harness: string; size?: nu
             viewBox="0 0 24 24"
             fill="none"
             stroke="currentColor"
-            strokeWidth="1.75"
+            strokeWidth="1.8"
             strokeLinecap="round"
             strokeLinejoin="round"
           >
@@ -77,12 +77,53 @@ export function HarnessIcon({ harness, size = 18 }: { harness: string; size?: nu
   }
 }
 
+function Chevron({ open }: { open: boolean }) {
+  return (
+    <svg
+      className={`select-chevron ${open ? 'open' : ''}`}
+      width="13"
+      height="13"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M6 9l6 6 6-6" />
+    </svg>
+  );
+}
+
+function CheckMark() {
+  return (
+    <svg
+      width="14"
+      height="14"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M5 13l4 4L19 7" />
+    </svg>
+  );
+}
+
 interface HarnessSelectProps {
   value: string;
   onChange: (harness: string) => void;
   harnesses?: HarnessInfo[];
   notInstalledLabel?: string;
   ariaLabel?: string;
+  title?: string;
+  disabled?: boolean;
+  direction?: 'down' | 'up';
+  variant?: 'field' | 'ghost';
 }
 
 export function HarnessSelect({
@@ -91,6 +132,10 @@ export function HarnessSelect({
   harnesses = [],
   notInstalledLabel = 'Not installed',
   ariaLabel,
+  title,
+  disabled = false,
+  direction = 'down',
+  variant = 'field',
 }: HarnessSelectProps) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -117,42 +162,34 @@ export function HarnessSelect({
   }, [open]);
 
   return (
-    <div ref={rootRef} className="harness-select">
+    <div ref={rootRef} className={`custom-select ${variant}`}>
       <button
         type="button"
-        className="harness-select-trigger"
+        className={`custom-select-trigger ${variant}`}
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-label={ariaLabel}
+        title={title}
+        disabled={disabled}
         onClick={() => setOpen((v) => !v)}
       >
-        <span className="harness-select-value">
-          <HarnessIcon harness={value} size={16} />
-          <span>{formatHarnessName(value)}</span>
-          {selectedInfo?.default_model && (
+        <span className="custom-select-value">
+          <HarnessIcon harness={value} size={15} />
+          <span className="custom-select-label">{formatHarnessName(value)}</span>
+          {variant === 'field' && selectedInfo?.default_model && (
             <span className="meta-text mono" style={{ fontSize: 11 }}>
               {selectedInfo.default_model}
             </span>
           )}
         </span>
-        <svg
-          className={`harness-select-chevron ${open ? 'open' : ''}`}
-          width="14"
-          height="14"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.75"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden="true"
-        >
-          <path d="M6 9l6 6 6-6" />
-        </svg>
+        <Chevron open={open} />
       </button>
 
       {open && (
-        <div className="harness-select-menu" role="listbox">
+        <div
+          className={`custom-select-menu ${direction === 'up' ? 'up' : 'down'}`}
+          role="listbox"
+        >
           {HARNESS_OPTIONS.map((opt) => {
             const active = opt === value;
             const info = infoMap.get(opt);
@@ -162,36 +199,20 @@ export function HarnessSelect({
                 type="button"
                 role="option"
                 aria-selected={active}
-                className={`harness-select-option ${active ? 'active' : ''}`}
+                className={`custom-select-option ${active ? 'active' : ''}`}
                 onClick={() => {
                   onChange(opt);
                   setOpen(false);
                 }}
               >
                 <HarnessIcon harness={opt} size={16} />
-                <span className="harness-option-text">
+                <span className="custom-option-text">
                   <span>{formatHarnessName(opt)}</span>
                   <span className="meta-text mono" style={{ fontSize: 11 }}>
-                    {info && !info.installed
-                      ? notInstalledLabel
-                      : info?.default_model || ''}
+                    {info && !info.installed ? notInstalledLabel : info?.default_model || ''}
                   </span>
                 </span>
-                {active && (
-                  <svg
-                    width="14"
-                    height="14"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                  >
-                    <path d="M5 13l4 4L19 7" />
-                  </svg>
-                )}
+                {active && <CheckMark />}
               </button>
             );
           })}
@@ -207,7 +228,8 @@ interface ModelSelectProps {
   onChange: (model: string) => void;
   harnesses: HarnessInfo[];
   defaultLabel: (defaultModel?: string) => string;
-  compact?: boolean;
+  direction?: 'down' | 'up';
+  variant?: 'field' | 'ghost';
   ariaLabel?: string;
 }
 
@@ -217,26 +239,101 @@ export function ModelSelect({
   onChange,
   harnesses,
   defaultLabel,
-  compact = false,
+  direction = 'down',
+  variant = 'field',
   ariaLabel,
 }: ModelSelectProps) {
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement | null>(null);
+
   const info = harnesses.find((h) => h.id === harness);
   const options = info?.models || [];
   const allOptions = value && !options.includes(value) ? [value, ...options] : options;
+  const displayLabel = value || defaultLabel(info?.default_model);
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [open]);
 
   return (
-    <select
-      className={compact ? 'model-select-compact' : 'select'}
-      aria-label={ariaLabel}
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-    >
-      <option value="">{defaultLabel(info?.default_model)}</option>
-      {allOptions.map((m) => (
-        <option key={m} value={m}>
-          {m}
-        </option>
-      ))}
-    </select>
+    <div ref={rootRef} className={`custom-select ${variant}`}>
+      <button
+        type="button"
+        className={`custom-select-trigger ${variant}`}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-label={ariaLabel}
+        onClick={() => setOpen((v) => !v)}
+      >
+        <span className="custom-select-value">
+          <span className="custom-select-label mono" style={{ fontSize: 12 }}>
+            {displayLabel}
+          </span>
+        </span>
+        <Chevron open={open} />
+      </button>
+
+      {open && (
+        <div
+          className={`custom-select-menu ${direction === 'up' ? 'up' : 'down'}`}
+          role="listbox"
+        >
+          <button
+            type="button"
+            role="option"
+            aria-selected={value === ''}
+            className={`custom-select-option ${value === '' ? 'active' : ''}`}
+            onClick={() => {
+              onChange('');
+              setOpen(false);
+            }}
+          >
+            <span className="custom-option-text">
+              <span className="mono" style={{ fontSize: 12 }}>
+                {defaultLabel(info?.default_model)}
+              </span>
+            </span>
+            {value === '' && <CheckMark />}
+          </button>
+          {allOptions.map((m) => {
+            const active = m === value;
+            return (
+              <button
+                key={m}
+                type="button"
+                role="option"
+                aria-selected={active}
+                className={`custom-select-option ${active ? 'active' : ''}`}
+                onClick={() => {
+                  onChange(m);
+                  setOpen(false);
+                }}
+              >
+                <span className="custom-option-text">
+                  <span className="mono" style={{ fontSize: 12 }}>
+                    {m}
+                  </span>
+                </span>
+                {active && <CheckMark />}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
   );
 }

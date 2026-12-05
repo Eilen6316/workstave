@@ -116,6 +116,9 @@ export interface Messages {
   selectConversation: string;
   emptyConversationTitle: string;
   emptyConversationDesc: string;
+  welcomeGreeting: string;
+  switchWork: string;
+  close: string;
   starterPrompts: string[];
   sharedContextActive: (count: number) => string;
   viewAllFacts: string;
@@ -260,9 +263,12 @@ const zh: Messages = {
   defaultConversationName: '综合讨论',
   noConversations: '暂无对话',
   selectConversation: '选择或新建一个对话',
-  emptyConversationTitle: '开始独立对话',
+  emptyConversationTitle: '开始新对话',
   emptyConversationDesc:
-    '本对话拥有独立的历史记录，同时自动读取右侧“共享共识”中已确认的要求与决策。',
+    '对话历史彼此独立，同时自动继承该项目的所有已确认共识。',
+  welcomeGreeting: '今天要推进什么工作？',
+  switchWork: '切换项目',
+  close: '关闭',
   starterPrompts: [
     '认证服务必须使用 JWT，访问令牌有效期设为 30 分钟。',
     '基于当前已确认的共识，列出接下来最关键的 3 个实现步骤。',
@@ -446,9 +452,12 @@ const en: Messages = {
   defaultConversationName: 'general',
   noConversations: 'No conversations',
   selectConversation: 'Select or start a conversation',
-  emptyConversationTitle: 'Independent Conversation',
+  emptyConversationTitle: 'New Conversation',
   emptyConversationDesc:
-    'Messages here keep a clean, separate history while automatically inheriting all confirmed facts from this Work.',
+    'History stays cleanly isolated here while automatically sharing all confirmed Work decisions.',
+  welcomeGreeting: 'What are we working on today?',
+  switchWork: 'Switch Work',
+  close: 'Close',
   starterPrompts: [
     'The authentication service must use JWT with a 30-minute access token lifetime.',
     'Based on the confirmed facts, outline the top 3 implementation steps.',
