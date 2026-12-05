@@ -315,40 +315,8 @@ func (d *DB) AcceptTask(ctx context.Context, taskID string, controllerEpoch int6
 		return err
 	}
 
-	rows, err := tx.QueryContext(ctx, `SELECT t.id FROM tasks t
-		JOIN task_dependencies td ON td.task_id = t.id
-		WHERE td.depends_on_task_id = ? AND t.state = 'waiting_deps' AND t.cancel_requested = 0
-		AND NOT EXISTS (
-			SELECT 1 FROM task_dependencies td2 JOIN tasks dep ON dep.id = td2.depends_on_task_id
-			WHERE td2.task_id = t.id AND dep.state != 'completed'
-		)`, taskID)
-	if err != nil {
-		return fmt.Errorf("store: find downstream join tasks for %q: %w", taskID, err)
-	}
-	var readyIDs []string
-	for rows.Next() {
-		var readyID string
-		if err := rows.Scan(&readyID); err != nil {
-			_ = rows.Close()
-			return fmt.Errorf("store: scan ready join task: %w", err)
-		}
-		readyIDs = append(readyIDs, readyID)
-	}
-	if err := rows.Close(); err != nil {
-		return fmt.Errorf("store: close ready join tasks: %w", err)
-	}
-	if err := rows.Err(); err != nil {
-		return fmt.Errorf("store: read ready join tasks: %w", err)
-	}
-	for _, readyID := range readyIDs {
-		if _, err := tx.ExecContext(ctx, `UPDATE tasks SET state = ?, updated_at = ? WHERE id = ?`, TaskPending, now, readyID); err != nil {
-			return fmt.Errorf("store: promote join task %q: %w", readyID, err)
-		}
-		if err := appendWorkEventTx(ctx, tx, workID, "", readyID, "", "task.join_ready", map[string]any{
-			"unblocked_by": taskID,
-		}); err != nil {
-			return err
-		}
+	if err := promoteReadyJoinTasksTx(ctx, tx, workID, taskID, now); err != nil {
+		return err
 	}
 
 	if err := tx.Commit(); err != nil {

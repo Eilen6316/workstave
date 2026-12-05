@@ -25,7 +25,7 @@ CREATE TABLE IF NOT EXISTS sessions (
 CREATE TABLE IF NOT EXISTS works (
 	id              TEXT PRIMARY KEY,
 	main_session_id TEXT NOT NULL UNIQUE REFERENCES sessions(id),
-	main_harness    TEXT NOT NULL DEFAULT 'codex' CHECK (main_harness IN ('codex','claude-code')),
+	main_harness    TEXT NOT NULL DEFAULT 'codex' CHECK (length(trim(main_harness)) > 0),
 	working_dir     TEXT NOT NULL DEFAULT '',
 	revision        INTEGER NOT NULL DEFAULT 0,
 	controller_epoch INTEGER NOT NULL DEFAULT 1,
@@ -64,7 +64,7 @@ CREATE TABLE IF NOT EXISTS mailbox (
 	conversation_id TEXT NOT NULL REFERENCES conversations(id),
 	message_id     TEXT NOT NULL UNIQUE REFERENCES messages(id),
 	op_id          TEXT NOT NULL DEFAULT '',
-	harness        TEXT NOT NULL CHECK (harness IN ('claude-code','codex')),
+	harness        TEXT NOT NULL CHECK (length(trim(harness)) > 0),
 	harness_experiment INTEGER NOT NULL DEFAULT 0 CHECK (harness_experiment IN (0,1)),
 	state          TEXT NOT NULL DEFAULT 'pending' CHECK (state IN ('pending','processing','completed','unknown')),
 	result         TEXT CHECK (result IN ('completed','failed','unknown')),
@@ -150,7 +150,7 @@ CREATE TABLE IF NOT EXISTS tasks (
 	title               TEXT NOT NULL,
 	goal                TEXT NOT NULL,
 	acceptance_criteria TEXT NOT NULL DEFAULT '',
-	harness             TEXT NOT NULL CHECK (harness IN ('codex','claude-code')),
+	harness             TEXT NOT NULL CHECK (length(trim(harness)) > 0),
 	working_dir         TEXT NOT NULL DEFAULT '',
 	worker_session_id   TEXT NOT NULL UNIQUE REFERENCES sessions(id),
 	current_run_id      TEXT REFERENCES runs(id),
@@ -207,7 +207,19 @@ type DB struct {
 // schemaVersion is stored in PRAGMA user_version. Open refuses a database whose version is
 // newer than this, so an older binary never writes into a schema it does not understand.
 // Databases created before versioning have user_version 0 and are stamped on first open.
-const schemaVersion = 9
+const schemaVersion = 10
+
+// IsSupportedHarness reports whether name is a recognized Harness identifier accepted at
+// store boundaries. Adding a Harness requires updating only this boundary and the adapter,
+// not SQLite table CHECK constraints.
+func IsSupportedHarness(name string) bool {
+	switch name {
+	case "codex", "claude-code", "pi":
+		return true
+	default:
+		return false
+	}
+}
 
 // Open opens or creates the database at path and applies the schema. Every connection runs
 // with synchronous=FULL so a committed record survives a power loss, not only a process crash.
@@ -242,6 +254,10 @@ func Open(ctx context.Context, path string) (*DB, error) {
 		return nil, err
 	}
 	if err := migrateRunProcess(ctx, db); err != nil {
+		_ = db.Close()
+		return nil, err
+	}
+	if err := migrateHarnessChecks(ctx, db); err != nil {
 		_ = db.Close()
 		return nil, err
 	}

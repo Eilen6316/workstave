@@ -40,7 +40,7 @@ func (d *DB) acceptUserMessage(ctx context.Context, messageID, conversationID, r
 	if messageID == "" || conversationID == "" || body == "" {
 		return MailboxItem{}, fmt.Errorf("store: message id, Conversation id and body are required")
 	}
-	if requestedHarness != "" && requestedHarness != "codex" && requestedHarness != "claude-code" {
+	if requestedHarness != "" && !IsSupportedHarness(requestedHarness) {
 		return MailboxItem{}, fmt.Errorf("store: unsupported Main harness %q", requestedHarness)
 	}
 	tx, err := d.sql.BeginTx(ctx, nil)

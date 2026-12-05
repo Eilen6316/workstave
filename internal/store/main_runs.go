@@ -35,6 +35,8 @@ type MainCompletion struct {
 	ReplyID      string
 	Reply        string
 	Changes      []WorkChange
+	Delegations  []TaskDelegationProposal
+	TaskActions  []TaskActionProposal
 	Result       string
 	ResultDetail string
 }
@@ -147,9 +149,17 @@ func (d *DB) BeginMainRun(ctx context.Context, p MainRunStart) (int64, error) {
 	return bindingID, nil
 }
 
-// CompleteMainRun atomically records the terminal Run outcome, validated Work changes, reply,
-// Main Run completion and Mailbox processing conclusion.
+// CompleteMainRun atomically records the terminal Run outcome, validated Work changes,
+// delegated tasks/actions, reply, Main Run completion and Mailbox processing conclusion.
 func (d *DB) CompleteMainRun(ctx context.Context, runID string, completion MainCompletion, runOutcome outcome.Outcome) error {
+	var artifactFailures map[string]string
+	if runOutcome == outcome.Completed && (completion.Result == "" || completion.Result == "completed") && len(completion.TaskActions) > 0 {
+		var err error
+		artifactFailures, err = d.verifyTaskArtifactsForActions(ctx, completion.TaskActions)
+		if err != nil {
+			return err
+		}
+	}
 	tx, err := d.sql.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("store: begin Main Run completion %q: %w", runID, err)
@@ -193,31 +203,30 @@ func (d *DB) CompleteMainRun(ctx context.Context, runID string, completion MainC
 	}
 	if runOutcome == outcome.Completed && processingResult == "completed" {
 		changes := slices.Clone(completion.Changes)
-		if len(changes) != 0 {
-			if !snapshotValid {
-				processingResult = "failed"
-				resultDetail = "invalid_main_input_snapshot"
-			} else {
-				// Bind each proposal to the facts supplied to this Run. The transaction below
-				// compares those versions with current state, including changes made during inference.
-				for i := range changes {
-					changes[i].ExpectedRevision = 0
-					for _, fact := range snapshot.Context.Facts {
-						if fact.Kind == changes[i].Kind && fact.Key == changes[i].Key && fact.Revision > changes[i].ExpectedRevision {
-							changes[i].ExpectedRevision = fact.Revision
-						}
+		hasMutations := len(changes) != 0 || len(completion.Delegations) != 0 || len(completion.TaskActions) != 0
+		if hasMutations && !snapshotValid {
+			processingResult = "failed"
+			resultDetail = "invalid_main_input_snapshot"
+		} else if len(changes) != 0 {
+			// Bind each proposal to the facts supplied to this Run. The transaction below
+			// compares those versions with current state, including changes made during inference.
+			for i := range changes {
+				changes[i].ExpectedRevision = 0
+				for _, fact := range snapshot.Context.Facts {
+					if fact.Kind == changes[i].Kind && fact.Key == changes[i].Key && fact.Revision > changes[i].ExpectedRevision {
+						changes[i].ExpectedRevision = fact.Revision
 					}
-					target := changes[i].Target
-					if target != nil && (changes[i].ExpectedRevision == 0 || target.Kind != changes[i].Kind || target.Key != changes[i].Key) {
-						processingResult = "failed"
-						resultDetail = "invalid_work_change_target"
-						break
-					}
-					if target == nil && changes[i].ExpectedRevision != 0 {
-						processingResult = "failed"
-						resultDetail = "missing_work_change_target"
-						break
-					}
+				}
+				target := changes[i].Target
+				if target != nil && (changes[i].ExpectedRevision == 0 || target.Kind != changes[i].Kind || target.Key != changes[i].Key) {
+					processingResult = "failed"
+					resultDetail = "invalid_work_change_target"
+					break
+				}
+				if target == nil && changes[i].ExpectedRevision != 0 {
+					processingResult = "failed"
+					resultDetail = "missing_work_change_target"
+					break
 				}
 			}
 		}
@@ -228,12 +237,35 @@ func (d *DB) CompleteMainRun(ctx context.Context, runID string, completion MainC
 		if currentEpoch != controllerEpoch {
 			processingResult = "failed"
 			resultDetail = "stale_controller_epoch"
-		} else if processingResult == "completed" {
-			if detail, err := applyMainWorkChangesTx(ctx, tx, workID, sourceMessageID, changes); err != nil {
-				return err
-			} else if detail != "" {
+		} else if processingResult == "completed" && hasMutations {
+			if _, err := tx.ExecContext(ctx, `SAVEPOINT main_mutations`); err != nil {
+				return fmt.Errorf("store: savepoint Main mutations %q: %w", runID, err)
+			}
+			var detail string
+			if len(changes) != 0 {
+				detail, err = applyMainWorkChangesTx(ctx, tx, workID, sourceMessageID, changes)
+				if err != nil {
+					return err
+				}
+			}
+			if detail == "" && (len(completion.Delegations) != 0 || len(completion.TaskActions) != 0) {
+				detail, err = applyMainTaskProposalsTx(ctx, tx, workID, sourceMessageID, controllerEpoch,
+					snapshot.Context.Facts, completion.Delegations, completion.TaskActions, artifactFailures)
+				if err != nil {
+					return err
+				}
+			}
+			if detail != "" {
+				if _, err := tx.ExecContext(ctx, `ROLLBACK TO main_mutations`); err != nil {
+					return fmt.Errorf("store: rollback Main mutations %q: %w", runID, err)
+				}
+				if _, err := tx.ExecContext(ctx, `RELEASE main_mutations`); err != nil {
+					return fmt.Errorf("store: release rolled-back Main mutations %q: %w", runID, err)
+				}
 				processingResult = "failed"
 				resultDetail = detail
+			} else if _, err := tx.ExecContext(ctx, `RELEASE main_mutations`); err != nil {
+				return fmt.Errorf("store: release Main mutations %q: %w", runID, err)
 			}
 		}
 	}

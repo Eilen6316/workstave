@@ -211,7 +211,7 @@ func ProcessMainMessage(ctx context.Context, db *store.DB, h Harness, p MainPara
 		} else {
 			completion = decoded
 			completion.ReplyID = p.ReplyID
-			if len(decoded.Changes) == 0 && completion.ResultDetail == "" {
+			if len(decoded.Changes) == 0 && len(decoded.Delegations) == 0 && len(decoded.TaskActions) == 0 && completion.ResultDetail == "" {
 				// Record the absence of proposals. The decoder can supply a more specific
 				// result detail using the model's input assessment.
 				completion.ResultDetail = "no_change_extracted"

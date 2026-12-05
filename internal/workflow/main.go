@@ -34,9 +34,11 @@ type structuredChange struct {
 }
 
 type structuredReply struct {
-	Reply           string             `json:"reply"`
-	Changes         []structuredChange `json:"changes"`
-	InputAssessment string             `json:"input_assessment"`
+	Reply           string                         `json:"reply"`
+	Changes         []structuredChange             `json:"changes"`
+	InputAssessment string                         `json:"input_assessment"`
+	Delegations     []store.TaskDelegationProposal `json:"delegations,omitempty"`
+	TaskActions     []store.TaskActionProposal     `json:"task_actions,omitempty"`
 }
 
 // ConfirmedFacts parses an explicit fixture format for deterministic tests. Accept does not
@@ -110,8 +112,8 @@ func ProcessPending(ctx context.Context, db *store.DB, workID, workingDir string
 		appendSystemPrompt := ""
 		if item.Harness == "codex" {
 			outputSchema = mainOutputSchema
-		} else if item.Harness == "claude-code" {
-			// Supply the Main output constraints through Claude's appended system prompt.
+		} else if item.Harness == "claude-code" || item.Harness == "pi" {
+			// Supply the Main output constraints through appended system prompt.
 			appendSystemPrompt = mainAppendPrompt
 		}
 		_, err = runner.ProcessMainMessage(ctx, db, h, runner.MainParams{
@@ -174,6 +176,21 @@ func compilePrompt(input inputSnapshot) string {
 			fmt.Fprintf(&b, "Candidate %s %s, revision %d, source message %s, basis %s: %s\n", fact.Kind, fact.Key, fact.Revision, fact.SourceMessageID, fact.ConfirmationBasis, fact.Value)
 		}
 	}
+	if len(input.Context.Tasks) != 0 {
+		b.WriteString("Current Work tasks (authoritative state):\n")
+		for _, task := range input.Context.Tasks {
+			fmt.Fprintf(&b, "- Task %s (%s) harness=%s state=%s needs_revalidation=%t cancel_requested=%t",
+				task.ID, task.Title, task.Harness, task.State, task.NeedsRevalidation, task.CancelRequested)
+			if len(task.DependsOn) > 0 {
+				fmt.Fprintf(&b, " depends_on=%s", strings.Join(task.DependsOn, ","))
+			}
+			if task.ResultSummary != "" {
+				fmt.Fprintf(&b, " summary=%q", task.ResultSummary)
+			}
+			b.WriteByte('\n')
+		}
+		b.WriteString("Optional JSON fields delegations (array of {title, goal, acceptance_criteria, harness, depends_on, input_refs}) and task_actions (array of {action: accept|cancel|retry, task_id}) may be included only when delegating or acting on tasks.\n")
+	}
 	if len(input.Context.History) != 0 {
 		b.WriteString("Recent messages from this Conversation only:\n")
 		b.WriteString("Use the Kernel processing result when interpreting each earlier reply and its proposed state changes.\n")
@@ -227,8 +244,14 @@ func decodeMainReply(text string) (store.MainCompletion, error) {
 			Basis: change.Basis, Evidence: change.Evidence, Target: change.Target,
 		})
 	}
-	completion := store.MainCompletion{Reply: response.Reply, Changes: changes, Result: "completed"}
-	if len(changes) == 0 {
+	completion := store.MainCompletion{
+		Reply:       response.Reply,
+		Changes:     changes,
+		Delegations: response.Delegations,
+		TaskActions: response.TaskActions,
+		Result:      "completed",
+	}
+	if len(changes) == 0 && len(response.Delegations) == 0 && len(response.TaskActions) == 0 {
 		switch response.InputAssessment {
 		case "explicit_requirement":
 			completion.ResultDetail = "explicit_requirement_not_extracted"

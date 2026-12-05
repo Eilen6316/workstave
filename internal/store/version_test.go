@@ -156,3 +156,59 @@ func TestOpenControlRequiresExistingCurrentSchema(t *testing.T) {
 		t.Fatal("control connection accepted a database requiring migration")
 	}
 }
+
+func TestOpenMigratesV9HardcodedHarnessChecksToSupportPi(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "v9.db")
+	old, err := sql.Open("sqlite", "file:"+path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	statements := []string{
+		`CREATE TABLE sessions(id TEXT PRIMARY KEY, work_id TEXT NOT NULL, role TEXT NOT NULL CHECK (role IN ('main','worker')), created_at INTEGER NOT NULL)`,
+		`CREATE TABLE works(id TEXT PRIMARY KEY, main_session_id TEXT NOT NULL UNIQUE REFERENCES sessions(id), main_harness TEXT NOT NULL DEFAULT 'codex' CHECK (main_harness IN ('codex','claude-code')), working_dir TEXT NOT NULL DEFAULT '', revision INTEGER NOT NULL DEFAULT 0, controller_epoch INTEGER NOT NULL DEFAULT 1, created_at INTEGER NOT NULL)`,
+		`CREATE TABLE work_pause(work_id TEXT PRIMARY KEY, paused INTEGER NOT NULL DEFAULT 0 CHECK (paused IN (0,1)))`,
+		`CREATE TABLE conversations(id TEXT PRIMARY KEY, work_id TEXT NOT NULL REFERENCES works(id), created_at INTEGER NOT NULL)`,
+		`CREATE TABLE messages(id TEXT PRIMARY KEY, work_id TEXT NOT NULL REFERENCES works(id), conversation_id TEXT NOT NULL REFERENCES conversations(id), role TEXT NOT NULL CHECK (role IN ('user','assistant')), body TEXT NOT NULL, reply_to TEXT REFERENCES messages(id), created_at INTEGER NOT NULL)`,
+		`CREATE TABLE mailbox(sequence INTEGER PRIMARY KEY AUTOINCREMENT, work_id TEXT NOT NULL REFERENCES works(id), conversation_id TEXT NOT NULL REFERENCES conversations(id), message_id TEXT NOT NULL UNIQUE REFERENCES messages(id), op_id TEXT NOT NULL DEFAULT '', harness TEXT NOT NULL CHECK (harness IN ('claude-code','codex')), harness_experiment INTEGER NOT NULL DEFAULT 0 CHECK (harness_experiment IN (0,1)), state TEXT NOT NULL DEFAULT 'pending' CHECK (state IN ('pending','processing','completed','unknown')), result TEXT CHECK (result IN ('completed','failed','unknown')), result_detail TEXT, accepted_at INTEGER NOT NULL, started_at INTEGER, finished_at INTEGER)`,
+		`CREATE TABLE native_bindings(id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT NOT NULL REFERENCES sessions(id), harness TEXT NOT NULL, native_id TEXT, cwd TEXT NOT NULL, native_path TEXT, active INTEGER NOT NULL DEFAULT 0 CHECK (active IN (0,1)), created_at INTEGER NOT NULL)`,
+		`CREATE TABLE runs(id TEXT PRIMARY KEY, session_id TEXT NOT NULL REFERENCES sessions(id), binding_id INTEGER REFERENCES native_bindings(id), op_id TEXT NOT NULL UNIQUE, started_at INTEGER NOT NULL, ended_at INTEGER, outcome TEXT CHECK (outcome IN ('completed','failed','unknown')), dispatch TEXT NOT NULL DEFAULT 'pending', intent_hash TEXT NOT NULL DEFAULT '', process_id INTEGER, process_start_time TEXT)`,
+		`CREATE TABLE tasks(id TEXT PRIMARY KEY, work_id TEXT NOT NULL REFERENCES works(id), op_id TEXT NOT NULL UNIQUE, intent_hash TEXT NOT NULL, title TEXT NOT NULL, goal TEXT NOT NULL, acceptance_criteria TEXT NOT NULL DEFAULT '', harness TEXT NOT NULL CHECK (harness IN ('codex','claude-code')), working_dir TEXT NOT NULL DEFAULT '', worker_session_id TEXT NOT NULL UNIQUE REFERENCES sessions(id), current_run_id TEXT REFERENCES runs(id), state TEXT NOT NULL CHECK (state IN ('pending','waiting_deps','running','pending_acceptance','completed','failed','cancelled','needs_reconciliation')), needs_revalidation INTEGER NOT NULL DEFAULT 0 CHECK (needs_revalidation IN (0,1)), cancel_requested INTEGER NOT NULL DEFAULT 0 CHECK (cancel_requested IN (0,1)), controller_epoch INTEGER NOT NULL, source_message_id TEXT NOT NULL DEFAULT '', result_summary TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, completed_at INTEGER)`,
+		`INSERT INTO sessions VALUES ('main-old','w-old','main',1)`,
+		`INSERT INTO works VALUES ('w-old','main-old','codex','/old',0,1,1)`,
+		`INSERT INTO work_pause VALUES ('w-old',0)`,
+		`PRAGMA user_version = 9`,
+	}
+	for _, stmt := range statements {
+		if _, err := old.ExecContext(ctx, stmt); err != nil {
+			t.Fatalf("create v9 fixture: %v", err)
+		}
+	}
+	if err := old.Close(); err != nil {
+		t.Fatal(err)
+	}
+	db, err := Open(ctx, path)
+	if err != nil {
+		t.Fatalf("open v9 database: %v", err)
+	}
+	defer db.Close()
+	if err := db.CreateWorkWithHarness(ctx, "w-pi", "main-pi", "pi", "/repo"); err != nil {
+		t.Fatalf("create pi Work after v9 migration: %v", err)
+	}
+	if err := db.CreateConversation(ctx, "c-pi", "w-pi"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.AcceptUserMessage(ctx, "m-pi", "c-pi", "Hello pi.", nil); err != nil {
+		t.Fatalf("accept pi message after v9 migration: %v", err)
+	}
+	if _, _, err := db.CreateTask(ctx, TaskSpec{
+		ID: "t-pi", WorkID: "w-pi", OpID: "op-t-pi",
+		Title: "Pi worker", Goal: "Run on pi", Harness: "pi",
+		WorkerSessionID: "worker-pi", ControllerEpoch: 1,
+	}); err != nil {
+		t.Fatalf("create pi task after v9 migration: %v", err)
+	}
+	if oldWork, err := db.Work(ctx, "w-old"); err != nil || oldWork.MainHarness != "codex" {
+		t.Fatalf("existing v9 Work lost during migration: %+v err=%v", oldWork, err)
+	}
+}

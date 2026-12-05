@@ -53,6 +53,18 @@ type ContextMessage struct {
 	MailboxResultDetail string
 }
 
+// TaskSummary is the authoritative view of a Work Task supplied to Main before a decision.
+type TaskSummary struct {
+	ID                string
+	Title             string
+	Harness           string
+	State             string
+	NeedsRevalidation bool
+	CancelRequested   bool
+	DependsOn         []string
+	ResultSummary     string
+}
+
 // MainContext is a consistent authority snapshot used to compile one Main input.
 type MainContext struct {
 	WorkID          string
@@ -60,6 +72,7 @@ type MainContext struct {
 	Revision        int64
 	ControllerEpoch int64
 	Facts           []WorkFact
+	Tasks           []TaskSummary
 	History         []ContextMessage
 }
 
@@ -70,7 +83,7 @@ func (d *DB) CreateWork(ctx context.Context, workID, mainSessionID string) error
 
 // CreateWorkWithHarness selects the Main Harness used for ordinary Conversation messages.
 func (d *DB) CreateWorkWithHarness(ctx context.Context, workID, mainSessionID, mainHarness, workingDir string) error {
-	if mainHarness != "codex" && mainHarness != "claude-code" {
+	if !IsSupportedHarness(mainHarness) {
 		return fmt.Errorf("store: unsupported Main harness %q", mainHarness)
 	}
 	tx, err := d.sql.BeginTx(ctx, nil)
@@ -156,6 +169,48 @@ func (d *DB) MainContext(ctx context.Context, workID, conversationID string, bef
 	}
 	if err := rows.Err(); err != nil {
 		return MainContext{}, fmt.Errorf("store: read Work facts: %w", err)
+	}
+	taskRows, err := tx.QueryContext(ctx, `SELECT id, title, harness, state, needs_revalidation, cancel_requested, result_summary
+		FROM tasks WHERE work_id = ? ORDER BY created_at ASC, id ASC`, workID)
+	if err != nil {
+		return MainContext{}, fmt.Errorf("store: read Work tasks for %q: %w", workID, err)
+	}
+	for taskRows.Next() {
+		var ts TaskSummary
+		var needsReval, cancelReq int
+		if err := taskRows.Scan(&ts.ID, &ts.Title, &ts.Harness, &ts.State, &needsReval, &cancelReq, &ts.ResultSummary); err != nil {
+			_ = taskRows.Close()
+			return MainContext{}, fmt.Errorf("store: scan Work task: %w", err)
+		}
+		ts.NeedsRevalidation = needsReval == 1
+		ts.CancelRequested = cancelReq == 1
+		c.Tasks = append(c.Tasks, ts)
+	}
+	if err := taskRows.Close(); err != nil {
+		return MainContext{}, fmt.Errorf("store: close Work tasks: %w", err)
+	}
+	if err := taskRows.Err(); err != nil {
+		return MainContext{}, fmt.Errorf("store: read Work tasks: %w", err)
+	}
+	for i := range c.Tasks {
+		depRows, err := tx.QueryContext(ctx, `SELECT depends_on_task_id FROM task_dependencies WHERE task_id = ? ORDER BY depends_on_task_id ASC`, c.Tasks[i].ID)
+		if err != nil {
+			return MainContext{}, fmt.Errorf("store: read dependencies for task %q: %w", c.Tasks[i].ID, err)
+		}
+		for depRows.Next() {
+			var dep string
+			if err := depRows.Scan(&dep); err != nil {
+				_ = depRows.Close()
+				return MainContext{}, fmt.Errorf("store: scan dependency for task %q: %w", c.Tasks[i].ID, err)
+			}
+			c.Tasks[i].DependsOn = append(c.Tasks[i].DependsOn, dep)
+		}
+		if err := depRows.Close(); err != nil {
+			return MainContext{}, fmt.Errorf("store: close dependencies for task %q: %w", c.Tasks[i].ID, err)
+		}
+		if err := depRows.Err(); err != nil {
+			return MainContext{}, fmt.Errorf("store: read dependencies for task %q: %w", c.Tasks[i].ID, err)
+		}
 	}
 	if beforeSequence > 0 {
 		rows, err = tx.QueryContext(ctx, `SELECT m.id, m.role, m.body, COALESCE(b.result,''), COALESCE(b.result_detail,'')

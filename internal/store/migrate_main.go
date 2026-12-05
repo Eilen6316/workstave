@@ -29,7 +29,7 @@ func migrateIdentityAndResults(ctx context.Context, db *sql.DB) error {
 		{"mailbox", "result_detail", `ALTER TABLE mailbox ADD COLUMN result_detail TEXT`},
 		{"runs", "intent_hash", `ALTER TABLE runs ADD COLUMN intent_hash TEXT NOT NULL DEFAULT ''`},
 		{"work_facts", "confirmation_basis", `ALTER TABLE work_facts ADD COLUMN confirmation_basis TEXT NOT NULL DEFAULT 'legacy'`},
-		{"works", "main_harness", `ALTER TABLE works ADD COLUMN main_harness TEXT NOT NULL DEFAULT 'codex' CHECK (main_harness IN ('codex','claude-code'))`},
+		{"works", "main_harness", `ALTER TABLE works ADD COLUMN main_harness TEXT NOT NULL DEFAULT 'codex' CHECK (length(trim(main_harness)) > 0)`},
 		{"works", "working_dir", `ALTER TABLE works ADD COLUMN working_dir TEXT NOT NULL DEFAULT ''`},
 		{"mailbox", "harness_experiment", `ALTER TABLE mailbox ADD COLUMN harness_experiment INTEGER NOT NULL DEFAULT 0 CHECK (harness_experiment IN (0,1))`},
 	}
