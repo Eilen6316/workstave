@@ -27,6 +27,7 @@ type Server struct {
 	token        string
 	pollInterval time.Duration
 	cancelTask   func(taskID string) bool
+	live         *liveHub
 	mux          *http.ServeMux
 }
 
@@ -47,6 +48,7 @@ func New(db *store.DB, token string) (*Server, error) {
 		db:           db,
 		token:        token,
 		pollInterval: 100 * time.Millisecond,
+		live:         newLiveHub(),
 		mux:          http.NewServeMux(),
 	}
 	s.registerRoutes()
@@ -60,6 +62,12 @@ func (s *Server) Token() string { return s.token }
 // after RequestCancelTask has been persisted.
 func (s *Server) SetTaskCanceller(fn func(taskID string) bool) {
 	s.cancelTask = fn
+}
+
+// PublishLive fans out an ephemeral streaming update to active SSE clients subscribed to
+// evt.WorkID without touching SQLite or advancing durable event cursors.
+func (s *Server) PublishLive(evt LiveEvent) {
+	s.live.publish(evt)
 }
 
 // Handler returns the authenticated HTTP handler.
@@ -134,6 +142,7 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("GET /v1/works", s.handleListWorks)
 	s.mux.HandleFunc("POST /v1/works", s.handleCreateWork)
 	s.mux.HandleFunc("GET /v1/works/{workID}", s.handleGetWork)
+	s.mux.HandleFunc("POST /v1/works/{workID}/harness", s.handleSwitchWorkHarness)
 	s.mux.HandleFunc("POST /v1/works/{workID}/model", s.handleUpdateWorkModel)
 	s.mux.HandleFunc("GET /v1/works/{workID}/status", s.handleWorkStatus)
 	s.mux.HandleFunc("GET /v1/works/{workID}/topology", s.handleWorkTopology)

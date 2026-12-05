@@ -253,6 +253,8 @@ func (s *Server) handleWorkEventStream(w http.ResponseWriter, r *http.Request) {
 	defer poll.Stop()
 	keepalive := time.NewTicker(15 * time.Second)
 	defer keepalive.Stop()
+	liveCh, unsubscribeLive := s.live.subscribe(workID)
+	defer unsubscribeLive()
 
 	emitPending := func() bool {
 		events, err := s.db.WorkEvents(r.Context(), workID, cursor, 100)
@@ -282,6 +284,16 @@ func (s *Server) handleWorkEventStream(w http.ResponseWriter, r *http.Request) {
 		select {
 		case <-r.Context().Done():
 			return
+		case liveEvt := <-liveCh:
+			encoded, err := json.Marshal(liveEvt)
+			if err != nil {
+				continue
+			}
+			// Ephemeral streaming frames omit `id:` so Last-Event-ID only tracks durable events.
+			if _, err := fmt.Fprintf(w, "event: %s\ndata: %s\n\n", liveEvt.EventType, encoded); err != nil {
+				return
+			}
+			flusher.Flush()
 		case <-poll.C:
 			if !emitPending() {
 				return

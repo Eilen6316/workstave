@@ -40,10 +40,14 @@ func (c Claude) Execute(ctx context.Context, req Request, onAcknowledged func(st
 		Dir: req.Dir, SessionID: req.NativeID, Resume: req.Resume, Prompt: req.Prompt,
 		MaxBudget: c.MaxBudget, Model: model, JSONSchema: req.OutputSchema,
 		AppendSystemPrompt: req.AppendSystemPrompt,
+		IncludePartial:     req.OnTextDelta != nil,
 		OnProcess:          req.OnProcess,
 		OnEvent: func(ev claudecode.Event) {
 			if ev.Type == "system" && ev.Subtype == "init" {
 				onAcknowledged(ev.SessionID)
+			}
+			if req.OnTextDelta != nil && ev.TextDelta != "" {
+				req.OnTextDelta(redact.String(ev.TextDelta))
 			}
 		},
 	})
@@ -105,6 +109,7 @@ func (c Codex) Execute(ctx context.Context, req Request, onAcknowledged func(str
 	if req.Model != "" {
 		model = req.Model
 	}
+	var prevCodexText string
 	res, err := codex.Run(ctx, codex.Options{
 		Dir:              req.Dir,
 		ThreadID:         threadID,
@@ -116,6 +121,16 @@ func (c Codex) Execute(ctx context.Context, req Request, onAcknowledged func(str
 		OnEvent: func(ev codex.Event) {
 			if ev.Type == "thread.started" {
 				onAcknowledged(ev.ThreadID)
+			}
+			if req.OnTextDelta != nil && (ev.ItemType == "agentMessage" || ev.ItemType == "agent_message") && ev.Text != "" {
+				clean := redact.String(ev.Text)
+				if len(clean) > len(prevCodexText) && clean[:len(prevCodexText)] == prevCodexText {
+					req.OnTextDelta(clean[len(prevCodexText):])
+					prevCodexText = clean
+				} else if clean != prevCodexText {
+					req.OnTextDelta(clean)
+					prevCodexText = clean
+				}
 			}
 		},
 	})
@@ -189,6 +204,9 @@ func (p Pi) Execute(ctx context.Context, req Request, onAcknowledged func(string
 		OnEvent: func(ev pi.Event) {
 			if ev.Type == "session" && ev.ID != "" {
 				onAcknowledged(ev.ID)
+			}
+			if req.OnTextDelta != nil && ev.TextDelta != "" {
+				req.OnTextDelta(redact.String(ev.TextDelta))
 			}
 		},
 	})

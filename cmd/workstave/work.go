@@ -416,6 +416,7 @@ func cmdDaemon(args []string) int {
 		return 1
 	}
 	var workers sync.WaitGroup
+	var apiServer *daemonapi.Server
 	activeRuns := runner.NewActiveRuns()
 	apiErrCh := make(chan error, 1)
 	stateDir := filepath.Dir(*dbPath)
@@ -425,6 +426,7 @@ func cmdDaemon(args []string) int {
 			fmt.Fprintf(os.Stderr, "workstave daemon: create API server: %v\n", err)
 			return 1
 		}
+		apiServer = srv
 		srv.SetTaskCanceller(activeRuns.Cancel)
 		ln, err := daemonapi.ListenLoopback(*listenAddr)
 		if err != nil {
@@ -491,7 +493,25 @@ func cmdDaemon(args []string) int {
 					delete(activeWorks, workID)
 					mu.Unlock()
 				}()
-				if err := workflow.ProcessPending(ctx, db, workID, "", harnessFactory); err != nil && ctx.Err() == nil {
+				var onStream func(workflow.StreamReplyEvent)
+				if apiServer != nil {
+					onStream = func(ev workflow.StreamReplyEvent) {
+						eventType := "live.delta"
+						if ev.Done {
+							eventType = "live.clear"
+						}
+						apiServer.PublishLive(daemonapi.LiveEvent{
+							EventType:      eventType,
+							WorkID:         ev.WorkID,
+							ConversationID: ev.ConversationID,
+							MessageID:      ev.MessageID,
+							RunID:          ev.RunID,
+							Delta:          ev.Delta,
+							Outcome:        ev.Outcome,
+						})
+					}
+				}
+				if err := workflow.ProcessPendingWithStream(ctx, db, workID, "", harnessFactory, onStream); err != nil && ctx.Err() == nil {
 					fmt.Fprintf(os.Stderr, "workstave daemon: work=%s: %v\n", workID, err)
 				}
 			}(workID)

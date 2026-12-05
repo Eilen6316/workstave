@@ -47,9 +47,18 @@ type Event struct {
 		Model   string `json:"model"`
 		Content []struct {
 			Type string `json:"type"`
+			Text string `json:"text"`
 		} `json:"content"`
 	} `json:"message"`
-	Raw json.RawMessage `json:"-"`
+	StreamEvent *struct {
+		Type  string `json:"type"`
+		Delta *struct {
+			Type string `json:"type"`
+			Text string `json:"text"`
+		} `json:"delta"`
+	} `json:"event"`
+	TextDelta string          `json:"-"`
+	Raw       json.RawMessage `json:"-"`
 }
 
 // Options describes one print-mode invocation.
@@ -75,6 +84,9 @@ type Options struct {
 	// CaptureSystemPrompt, when true, passes --system-prompt-snapshot on so the effective system
 	// prompt (including any injected content) is recorded in the event stream for diagnosis.
 	CaptureSystemPrompt bool
+	// IncludePartial, when true, passes --include-partial-messages so incremental text deltas
+	// arrive as stream_event records while the model is still generating.
+	IncludePartial bool
 	// OnEvent, if set, is called synchronously for each parsed event, in order, on the
 	// goroutine that called Run. It lets the caller cancel the context mid-run.
 	OnEvent func(Event)
@@ -110,6 +122,9 @@ func buildArgs(o Options) []string {
 	}
 	if o.CaptureSystemPrompt {
 		a = append(a, "--system-prompt-snapshot", "on")
+	}
+	if o.IncludePartial {
+		a = append(a, "--include-partial-messages")
 	}
 	if o.JSONSchema != "" {
 		a = append(a, "--json-schema", o.JSONSchema)
@@ -171,6 +186,11 @@ func Run(ctx context.Context, o Options) (Result, error) {
 			continue
 		}
 		ev.Raw = line
+		if ev.Type == "stream_event" && ev.StreamEvent != nil &&
+			ev.StreamEvent.Type == "content_block_delta" &&
+			ev.StreamEvent.Delta != nil && ev.StreamEvent.Delta.Type == "text_delta" {
+			ev.TextDelta = ev.StreamEvent.Delta.Text
+		}
 		res.Events = append(res.Events, ev)
 		if ev.Type == "system" && ev.Subtype == "init" {
 			if o.CaptureSystemPrompt && ev.SystemPrompt != "" {

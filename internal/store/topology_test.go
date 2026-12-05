@@ -87,4 +87,31 @@ func TestWorkTopologyCapturesConversationsMainAndWorkerSessions(t *testing.T) {
 	if topo.Workers[1].State != TaskWaitingDeps || len(topo.Workers[1].DependsOn) != 1 || topo.Workers[1].DependsOn[0] != "task-codex" {
 		t.Fatalf("worker[1]=%+v", topo.Workers[1])
 	}
+
+	// Safe-point Main Harness switch succeeds when idle, bumps epoch, and deactivates prior binding.
+	switched, err := db.SwitchWorkMainHarness(ctx, "work-topo", "pi", "tokenflux/gemini-4-neon")
+	if err != nil {
+		t.Fatalf("SwitchWorkMainHarness failed at safe point: %v", err)
+	}
+	if switched.MainHarness != "pi" || switched.MainModel != "tokenflux/gemini-4-neon" || switched.ControllerEpoch != 2 {
+		t.Fatalf("switched Work=%+v", switched)
+	}
+	if _, err := db.ActiveBinding(ctx, "main-topo"); err == nil {
+		t.Fatal("previous Main binding remained active after Harness switch")
+	}
+
+	// Switching while a Main Run is processing must be rejected.
+	item2, err := db.AcceptUserMessage(ctx, "m2", "conv-dev", "Continue on Pi.", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if item2.Harness != "pi" {
+		t.Fatalf("new message harness=%q, want pi", item2.Harness)
+	}
+	if _, found, err := db.ClaimNextMailbox(ctx, "work-topo"); err != nil || !found {
+		t.Fatalf("claim m2 found=%t err=%v", found, err)
+	}
+	if _, err := db.SwitchWorkMainHarness(ctx, "work-topo", "codex", ""); err == nil {
+		t.Fatal("Main Harness switch succeeded while Mailbox was processing")
+	}
 }

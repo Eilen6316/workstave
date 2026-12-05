@@ -224,6 +224,37 @@ func TestSSEEventStreamAndCursorReconnect(t *testing.T) {
 	if secondID == firstID || secondType != "work.paused" {
 		t.Fatalf("reconnected SSE event id=%q type=%q, want work.paused after %q", secondID, secondType, firstID)
 	}
+
+	// Ephemeral live streaming event arrives on the same SSE stream with NO id cursor.
+	streamCtx3, cancel3 := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel3()
+	req3, err := http.NewRequestWithContext(streamCtx3, http.MethodGet, ts.URL+"/v1/works/work-sse/events/stream", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req3.Header.Set("Authorization", "Bearer "+srv.Token())
+	req3.Header.Set("Last-Event-ID", secondID)
+	resp3, err := http.DefaultClient.Do(req3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp3.Body.Close()
+
+	go func() {
+		time.Sleep(40 * time.Millisecond)
+		srv.PublishLive(LiveEvent{
+			EventType:      "live.delta",
+			WorkID:         "work-sse",
+			ConversationID: "conv-a",
+			MessageID:      "msg-1",
+			RunID:          "r-live",
+			Delta:          "Hello live",
+		})
+	}()
+	liveID, liveType := readOneSSEEvent(t, bufio.NewScanner(resp3.Body))
+	if liveID != "" || liveType != "live.delta" {
+		t.Fatalf("ephemeral SSE event id=%q type=%q, want empty id and live.delta", liveID, liveType)
+	}
 }
 
 func readOneSSEEvent(t *testing.T, scanner *bufio.Scanner) (string, string) {

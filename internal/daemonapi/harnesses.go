@@ -55,6 +55,24 @@ func (s *Server) handleUpdateWorkModel(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, work)
 }
 
+func (s *Server) handleSwitchWorkHarness(w http.ResponseWriter, r *http.Request) {
+	workID := r.PathValue("workID")
+	var req struct {
+		Harness string `json:"harness"`
+		Model   string `json:"model"`
+	}
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	updated, err := s.db.SwitchWorkMainHarness(r.Context(), workID, req.Harness, req.Model)
+	if err != nil {
+		writeError(w, http.StatusConflict, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, updated)
+}
+
 func inspectClaudeHarness(home string) HarnessInfo {
 	_, err := exec.LookPath("claude")
 	info := HarnessInfo{ID: "claude-code", Installed: err == nil, Models: []string{}}

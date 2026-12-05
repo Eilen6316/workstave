@@ -27,10 +27,13 @@ type Request struct {
 	// it through the corresponding Harness CLI option when available.
 	OutputSchema string
 	// AppendSystemPrompt, when non-empty, is appended to the active system prompt. Only Claude
-	// Code supports this; other adapters ignore it.
+	// Code and Pi support this; other adapters ignore it.
 	AppendSystemPrompt string
 	// OnProcess records the launched OS process before its first acknowledgement is read.
 	OnProcess func(int)
+	// OnTextDelta, when set, receives ephemeral incremental assistant text chunks as they arrive.
+	// Callers must treat streamed chunks as partial until a terminal outcome is persisted (C4.4).
+	OnTextDelta func(string)
 }
 
 // Execution contains the terminal outcome, final assistant text, and optional Harness usage.
@@ -82,6 +85,7 @@ type MainParams struct {
 	// AppendSystemPrompt, when non-empty, is forwarded to the Request so the Claude adapter can
 	// pass it to --append-system-prompt. Other adapters ignore it.
 	AppendSystemPrompt     string
+	OnTextDelta            func(string)
 	DecodeReply            func(string) (store.MainCompletion, error)
 	CrossHarnessExperiment bool
 }
@@ -178,7 +182,7 @@ func ProcessMainMessage(ctx context.Context, db *store.DB, h Harness, p MainPara
 		AllowBindingReplacement: p.CrossHarnessExperiment,
 		InputSnapshot:           p.InputSnapshot, ContextRevision: p.ContextRevision,
 	}
-	req := Request{Dir: p.WorkingDir, NativeID: start.NativeID, Model: p.Model, Prompt: p.Prompt, OutputSchema: p.OutputSchema, AppendSystemPrompt: p.AppendSystemPrompt}
+	req := Request{Dir: p.WorkingDir, NativeID: start.NativeID, Model: p.Model, Prompt: p.Prompt, OutputSchema: p.OutputSchema, AppendSystemPrompt: p.AppendSystemPrompt, OnTextDelta: p.OnTextDelta}
 	if err == nil {
 		if binding.Harness == h.Name() {
 			if binding.NativeID == "" {
@@ -186,7 +190,7 @@ func ProcessMainMessage(ctx context.Context, db *store.DB, h Harness, p MainPara
 			}
 			start.BindingID = binding.ID
 			start.NativeID = binding.NativeID
-			req = Request{Dir: binding.WorkingDir, NativeID: binding.NativeID, Model: p.Model, Prompt: p.Prompt, Resume: true, OutputSchema: p.OutputSchema, AppendSystemPrompt: p.AppendSystemPrompt}
+			req = Request{Dir: binding.WorkingDir, NativeID: binding.NativeID, Model: p.Model, Prompt: p.Prompt, Resume: true, OutputSchema: p.OutputSchema, AppendSystemPrompt: p.AppendSystemPrompt, OnTextDelta: p.OnTextDelta}
 		} else if !p.CrossHarnessExperiment {
 			return Execution{}, fmt.Errorf("runner: Main session %q is bound to %q; cross-Harness rebuild requires an explicit experiment", work.MainSessionID, binding.Harness)
 		}

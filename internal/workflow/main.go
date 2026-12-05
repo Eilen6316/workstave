@@ -73,9 +73,27 @@ func AcceptCrossHarnessExperiment(ctx context.Context, db *store.DB, messageID, 
 	return db.AcceptHarnessExperiment(ctx, messageID, conversationID, harness, body)
 }
 
+// StreamReplyEvent is an ephemeral incremental reply chunk for one in-flight Main Run (C4.4).
+// It is never persisted; callers must replace or mark partial content once a terminal outcome commits.
+type StreamReplyEvent struct {
+	WorkID         string
+	ConversationID string
+	MessageID      string
+	RunID          string
+	Delta          string
+	Done           bool
+	Outcome        string // populated when Done==true: completed, failed, unknown
+}
+
 // ProcessPending handles queued inputs in Work sequence order. It stops on an unknown Run so
 // the next input cannot be blindly applied to an unresolved Main execution.
 func ProcessPending(ctx context.Context, db *store.DB, workID, workingDir string, harness func(name string) (runner.Harness, error)) error {
+	return ProcessPendingWithStream(ctx, db, workID, workingDir, harness, nil)
+}
+
+// ProcessPendingWithStream is ProcessPending with an optional ephemeral streaming callback
+// for incremental Main reply text (C4.4).
+func ProcessPendingWithStream(ctx context.Context, db *store.DB, workID, workingDir string, harness func(name string) (runner.Harness, error), onStream func(StreamReplyEvent)) error {
 	work, err := db.Work(ctx, workID)
 	if err != nil {
 		return err
@@ -116,15 +134,45 @@ func ProcessPending(ctx context.Context, db *store.DB, workID, workingDir string
 			// Supply the Main output constraints through appended system prompt.
 			appendSystemPrompt = mainAppendPrompt
 		}
-		_, err = runner.ProcessMainMessage(ctx, db, h, runner.MainParams{
+		var deltaFn func(string)
+		if onStream != nil {
+			var extractor ReplyStreamExtractor
+			deltaFn = func(chunk string) {
+				if text := extractor.Feed(chunk); text != "" {
+					onStream(StreamReplyEvent{
+						WorkID:         workID,
+						ConversationID: item.ConversationID,
+						MessageID:      item.MessageID,
+						RunID:          runID,
+						Delta:          text,
+					})
+				}
+			}
+		}
+		execRes, err := runner.ProcessMainMessage(ctx, db, h, runner.MainParams{
 			WorkID: workID, ConversationID: item.ConversationID, MailboxSequence: item.Sequence,
 			MessageID: item.MessageID, ReplyID: "reply-" + item.MessageID,
 			RunID: runID, OpID: item.OpID, WorkingDir: workingDir, Model: work.MainModel, OutputSchema: outputSchema,
 			AppendSystemPrompt: appendSystemPrompt,
+			OnTextDelta:        deltaFn,
 			InputSnapshot:      string(encoded), ContextRevision: state.Revision, Prompt: prompt,
 			DecodeReply:            decodeMainReply,
 			CrossHarnessExperiment: item.CrossHarnessExperiment,
 		})
+		if onStream != nil {
+			endOutcome := string(execRes.Outcome)
+			if endOutcome == "" {
+				endOutcome = "unknown"
+			}
+			onStream(StreamReplyEvent{
+				WorkID:         workID,
+				ConversationID: item.ConversationID,
+				MessageID:      item.MessageID,
+				RunID:          runID,
+				Done:           true,
+				Outcome:        endOutcome,
+			})
+		}
 		if err != nil {
 			mainRun, found, lookupErr := db.MainRunForMessage(ctx, item.MessageID)
 			if lookupErr != nil {

@@ -184,3 +184,110 @@ func TestRealP0CCrossHarnessDelegationLoop(t *testing.T) {
 	}
 	t.Logf("Step 4 Accepted task-export, Join task-join-verify=%s, events=%d", joinReady.State, len(events))
 }
+
+// TestRealUsageStreamingAndSafePointSwitch verifies three real-Harness paths in one low-budget
+// run: (1) Claude Haiku Main streaming + token usage persistence, (2) safe-point Main switch to
+// Codex using the expanded mainOutputSchema (with delegations/task_actions) + Codex token usage,
+// and (3) Pi Worker Run token usage + streaming. Opt-in and billable: WORKSTAVE_REAL_HARNESS=1.
+func TestRealUsageStreamingAndSafePointSwitch(t *testing.T) {
+	if os.Getenv("WORKSTAVE_REAL_HARNESS") != "1" {
+		t.Skip("set WORKSTAVE_REAL_HARNESS=1 to run billable usage/streaming/switch smoke test")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+	db := openWorkflowStore(t)
+	dir := t.TempDir()
+	if err := db.CreateWorkWithHarness(ctx, "work-live", "main-live", "claude-code", dir); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.CreateConversation(ctx, "conv-a", "work-live"); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.CreateConversation(ctx, "conv-b", "work-live"); err != nil {
+		t.Fatal(err)
+	}
+
+	// 1. Claude Code Main with real streaming + token usage.
+	if _, err := Accept(ctx, db, "msg-1", "conv-a", "The authentication service must use JWT. Record requirement/auth_method as JWT."); err != nil {
+		t.Fatal(err)
+	}
+	var claudeDeltas strings.Builder
+	var claudeDeltaEvents int
+	harnesses := map[string]runner.Harness{
+		"claude-code": runner.Claude{MaxBudget: "0.05", Model: "claude-haiku-4-5-20251001"},
+		"codex":       runner.Codex{ConfigOverrides: []string{"features.web_search=false", "features.mcp=false"}},
+		"pi":          runner.Pi{},
+	}
+	factory := func(name string) (runner.Harness, error) { return harnesses[name], nil }
+	if err := ProcessPendingWithStream(ctx, db, "work-live", dir, factory, func(ev StreamReplyEvent) {
+		if ev.Delta != "" {
+			claudeDeltaEvents++
+			claudeDeltas.WriteString(ev.Delta)
+		}
+	}); err != nil {
+		t.Fatalf("Claude Main run failed: %v", err)
+	}
+	t.Logf("Claude streaming: delta_events=%d text=%q", claudeDeltaEvents, claudeDeltas.String())
+
+	// 2. Safe-point switch Main from claude-code -> codex and run Conversation B recall using expanded mainOutputSchema.
+	switched, err := db.SwitchWorkMainHarness(ctx, "work-live", "codex", "")
+	if err != nil {
+		t.Fatalf("SwitchWorkMainHarness failed: %v", err)
+	}
+	if switched.MainHarness != "codex" || switched.ControllerEpoch != 2 {
+		t.Fatalf("switched work=%+v", switched)
+	}
+	if _, err := Accept(ctx, db, "msg-2", "conv-b", "What authentication method was confirmed? Reply concisely."); err != nil {
+		t.Fatal(err)
+	}
+	if err := ProcessPendingWithStream(ctx, db, "work-live", dir, factory, nil); err != nil {
+		t.Fatalf("Codex Main run (with expanded schema) failed: %v", err)
+	}
+	mrB, found, err := db.MainRunForMessage(ctx, "msg-2")
+	if err != nil || !found || mrB.OutputMessageID == "" {
+		t.Fatalf("Codex MainRun found=%t err=%v", found, err)
+	}
+	replyB, err := db.MessageByID(ctx, mrB.OutputMessageID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("Codex Main recall reply=%q", replyB.Body)
+	if !strings.Contains(strings.ToUpper(replyB.Body), "JWT") {
+		t.Fatalf("Codex Main did not recall JWT after safe-point switch: %q", replyB.Body)
+	}
+
+	// 3. Delegate 1 short Worker task to Pi and verify real usage + topology.
+	if _, _, err := DelegateTask(ctx, db, DelegateRequest{
+		WorkID: "work-live", TaskID: "task-pi-note", OpID: "op-pi-note",
+		Title:   "Summarize auth constraint",
+		Goal:    "In one short sentence without running any tools, restate the confirmed authentication requirement.",
+		Harness: "pi", WorkingDir: dir, ControllerEpoch: switched.ControllerEpoch,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	piExec, err := RunTask(ctx, db, "task-pi-note", factory)
+	if err != nil {
+		t.Fatalf("Pi Worker RunTask failed: %v", err)
+	}
+	t.Logf("Pi Worker outcome=%s usage=%+v text=%q", piExec.Outcome, piExec.Usage, piExec.Text)
+	if piExec.Outcome != outcome.Completed {
+		t.Fatalf("Pi Worker outcome=%q, want completed", piExec.Outcome)
+	}
+
+	usage, err := db.WorkUsage(ctx, "work-live")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("Aggregated WorkUsage: total_runs=%d reported=%d unreported=%d total_tokens=%d cost_usd=%.5f by_harness=%+v",
+		usage.TotalRuns, usage.ReportedRuns, usage.UnreportedRuns, usage.TotalTokens, usage.CostUSD, usage.ByHarness)
+	if usage.TotalRuns != 3 || usage.ReportedRuns < 2 || usage.TotalTokens == 0 {
+		t.Fatalf("unexpected WorkUsage=%+v", usage)
+	}
+	topo, err := db.WorkTopology(ctx, "work-live")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if topo.MainSession.BindingCount != 2 || len(topo.Workers) != 1 || topo.MainSession.Harness != "codex" {
+		t.Fatalf("unexpected WorkTopology=%+v", topo)
+	}
+}

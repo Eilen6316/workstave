@@ -80,15 +80,20 @@ func (m AssistantMessage) Text() string {
 
 // Event is one LF-delimited JSONL record from `pi --mode json`. Raw holds redacted bytes.
 type Event struct {
-	Type       string           `json:"type"`
-	ID         string           `json:"id"`         // populated on type=="session"
-	Cwd        string           `json:"cwd"`        // populated on type=="session"
-	Aborted    bool             `json:"aborted"`    // populated on type=="agent_settled"
-	Success    bool             `json:"success"`    // populated on type=="auto_retry_end"
-	FinalError string           `json:"finalError"` // populated on type=="auto_retry_end"
-	Usage      *WireUsage       `json:"usage"`      // populated on type=="message_update"
-	Message    AssistantMessage `json:"message"`    // populated on type=="message_end"
-	Raw        json.RawMessage  `json:"-"`
+	Type                  string     `json:"type"`
+	ID                    string     `json:"id"`         // populated on type=="session"
+	Cwd                   string     `json:"cwd"`        // populated on type=="session"
+	Aborted               bool       `json:"aborted"`    // populated on type=="agent_settled"
+	Success               bool       `json:"success"`    // populated on type=="auto_retry_end"
+	FinalError            string     `json:"finalError"` // populated on type=="auto_retry_end"
+	Usage                 *WireUsage `json:"usage"`      // populated on type=="message_update"
+	AssistantMessageEvent *struct {
+		Type  string `json:"type"`
+		Delta string `json:"delta"`
+	} `json:"assistantMessageEvent"` // populated on type=="message_update"
+	Message   AssistantMessage `json:"message"` // populated on type=="message_end"
+	TextDelta string           `json:"-"`
+	Raw       json.RawMessage  `json:"-"`
 }
 
 // Options describes one `pi --mode json` invocation. User provider, credentials, extensions,
@@ -194,6 +199,10 @@ func Run(ctx context.Context, o Options) (Result, error) {
 					parseErrs = append(parseErrs, fmt.Errorf("pi: line %d: %w", lineNo, err))
 				} else {
 					ev.Raw = redacted
+					if ev.Type == "message_update" && ev.AssistantMessageEvent != nil &&
+						ev.AssistantMessageEvent.Type == "text_delta" {
+						ev.TextDelta = ev.AssistantMessageEvent.Delta
+					}
 					res.Events = append(res.Events, ev)
 					if ev.Type == "message_update" && ev.Usage != nil {
 						lastUpdateUsage = ev.Usage
