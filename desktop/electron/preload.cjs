@@ -1,0 +1,49 @@
+const { contextBridge, ipcRenderer } = require('electron');
+
+function request(method, apiPath, body) {
+  return ipcRenderer.invoke('workstave:request', { method, path: apiPath, body });
+}
+
+contextBridge.exposeInMainWorld('workstave', {
+  health: () => request('GET', '/v1/health'),
+  listWorks: () => request('GET', '/v1/works'),
+  createWork: (payload) => request('POST', '/v1/works', payload),
+  getWork: (workID) => request('GET', `/v1/works/${encodeURIComponent(workID)}`),
+  getWorkStatus: (workID) => request('GET', `/v1/works/${encodeURIComponent(workID)}/status`),
+  getWorkNotifications: (workID) => request('GET', `/v1/works/${encodeURIComponent(workID)}/notifications`),
+  setPaused: (workID, paused) =>
+    request('POST', `/v1/works/${encodeURIComponent(workID)}/${paused ? 'pause' : 'unpause'}`),
+  listConversations: (workID) =>
+    request('GET', `/v1/works/${encodeURIComponent(workID)}/conversations`),
+  createConversation: (workID, id) =>
+    request('POST', `/v1/works/${encodeURIComponent(workID)}/conversations`, id ? { id } : {}),
+  listMessages: (conversationID) =>
+    request('GET', `/v1/conversations/${encodeURIComponent(conversationID)}/messages`),
+  sendMessage: (conversationID, messageID, body) =>
+    request('POST', `/v1/conversations/${encodeURIComponent(conversationID)}/messages`, {
+      message_id: messageID,
+      body,
+    }),
+  listTasks: (workID) => request('GET', `/v1/works/${encodeURIComponent(workID)}/tasks`),
+  createTask: (workID, payload) =>
+    request('POST', `/v1/works/${encodeURIComponent(workID)}/tasks`, payload),
+  acceptTask: (taskID) => request('POST', `/v1/tasks/${encodeURIComponent(taskID)}/accept`),
+  cancelTask: (taskID) => request('POST', `/v1/tasks/${encodeURIComponent(taskID)}/cancel`),
+  reconcileTask: (taskID, resolution, note) =>
+    request('POST', `/v1/tasks/${encodeURIComponent(taskID)}/reconcile`, { resolution, note }),
+  listEvents: (workID, after = 0, limit = 100) =>
+    request('GET', `/v1/works/${encodeURIComponent(workID)}/events?after=${after}&limit=${limit}`),
+  subscribeEvents: (workID, afterCursor = 0) =>
+    ipcRenderer.invoke('workstave:stream:start', { workID, afterCursor }),
+  unsubscribeEvents: () => ipcRenderer.invoke('workstave:stream:stop'),
+  onEvent: (handler) => {
+    const wrapped = (_evt, payload) => handler(payload);
+    ipcRenderer.on('workstave:event', wrapped);
+    return () => ipcRenderer.removeListener('workstave:event', wrapped);
+  },
+  onStreamError: (handler) => {
+    const wrapped = (_evt, msg) => handler(msg);
+    ipcRenderer.on('workstave:stream-error', wrapped);
+    return () => ipcRenderer.removeListener('workstave:stream-error', wrapped);
+  },
+});
