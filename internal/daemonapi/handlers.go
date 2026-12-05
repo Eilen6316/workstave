@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -39,6 +40,11 @@ func (s *Server) handleCreateWork(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.Harness == "" {
 		req.Harness = "codex"
+	}
+	if req.WorkingDir == "" {
+		if wd, err := os.Getwd(); err == nil {
+			req.WorkingDir = wd
+		}
 	}
 	mainSessionID, err := randomID("main-")
 	if err != nil {

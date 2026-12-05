@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"os"
 
 	"workstave/internal/outcome"
 	"workstave/internal/store"
@@ -33,6 +34,11 @@ func RunWorkerTask(ctx context.Context, db *store.DB, h Harness, p TaskParams) (
 	dir := p.WorkingDir
 	if dir == "" {
 		dir = task.WorkingDir
+	}
+	if dir == "" {
+		if wd, err := os.Getwd(); err == nil {
+			dir = wd
+		}
 	}
 	binding, err := db.ActiveBinding(ctx, task.WorkerSessionID)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {

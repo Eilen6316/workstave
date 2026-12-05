@@ -84,7 +84,7 @@ func (d *DB) SetNativeID(ctx context.Context, bindingID int64, nativeID, nativeP
 func ensureNoUnresolvedRunTx(ctx context.Context, tx *sql.Tx, sessionID, excludeRunID string) error {
 	var runID string
 	err := tx.QueryRowContext(ctx, `SELECT id FROM runs WHERE session_id = ? AND id != ?
-		AND (outcome IS NULL OR outcome = 'unknown') ORDER BY started_at, id LIMIT 1`, sessionID, excludeRunID).Scan(&runID)
+		AND (outcome IS NULL OR (outcome = 'unknown' AND reconciled_at IS NULL)) ORDER BY started_at, id LIMIT 1`, sessionID, excludeRunID).Scan(&runID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}

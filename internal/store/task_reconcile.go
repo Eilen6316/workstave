@@ -76,6 +76,12 @@ func (d *DB) ReconcileTask(ctx context.Context, taskID, resolution, note string,
 			return Task{}, fmt.Errorf("store: reconcile task %q to pending_acceptance: %w", taskID, err)
 		}
 	}
+	// Mark prior unknown Runs on this Task as reconciled while preserving their 'unknown'
+	// historical outcome, so an explicit "retry" can be dispatched without bypassing C6 guards.
+	if _, err := tx.ExecContext(ctx, `UPDATE runs SET reconciled_at = ?
+		WHERE id IN (SELECT run_id FROM task_runs WHERE task_id = ?) AND outcome = 'unknown' AND reconciled_at IS NULL`, now, taskID); err != nil {
+		return Task{}, fmt.Errorf("store: mark unknown Runs reconciled for task %q: %w", taskID, err)
+	}
 	if err := appendWorkEventTx(ctx, tx, workID, "", taskID, currentRunID, "task.reconciled", map[string]any{
 		"resolution": resolution,
 		"task_state": newState,

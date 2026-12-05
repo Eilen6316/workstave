@@ -106,7 +106,8 @@ CREATE TABLE IF NOT EXISTS runs (
 	cache_read_tokens INTEGER,
 	cache_write_tokens INTEGER,
 	cost_usd REAL,
-	model TEXT
+	model TEXT,
+	reconciled_at INTEGER
 );
 CREATE TABLE IF NOT EXISTS main_runs (
 	run_id            TEXT PRIMARY KEY REFERENCES runs(id),
@@ -219,7 +220,7 @@ type DB struct {
 // schemaVersion is stored in PRAGMA user_version. Open refuses a database whose version is
 // newer than this, so an older binary never writes into a schema it does not understand.
 // Databases created before versioning have user_version 0 and are stamped on first open.
-const schemaVersion = 14
+const schemaVersion = 15
 
 // IsSupportedHarness reports whether name is a recognized Harness identifier accepted at
 // store boundaries. Adding a Harness requires updating only this boundary and the adapter,

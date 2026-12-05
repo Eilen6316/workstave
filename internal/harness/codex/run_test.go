@@ -79,3 +79,12 @@ func TestBuildArgsKeepsPromptOutOfArgv(t *testing.T) {
 		}
 	}
 }
+
+func TestBuildArgsOmitsEmptyDirFlag(t *testing.T) {
+	got := buildArgs(Options{Prompt: "hello"})
+	for _, arg := range got {
+		if arg == "-C" || arg == "" {
+			t.Fatalf("empty Dir produced broken -C flag in %#v", got)
+		}
+	}
+}

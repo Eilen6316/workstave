@@ -61,6 +61,22 @@ func TestTaskReconcileRevalidateAndNotifications(t *testing.T) {
 		}
 	}
 
+	// Verify that an explicitly reconciled "retry" Task can actually dispatch Attempt 2 while
+	// preserving Attempt 1's historical outcome='unknown' record!
+	if _, err := db.BeginTaskRun(ctx, TaskRunStart{
+		TaskID: "t-retry", RunID: "r-retry-2", OpID: "op-r-retry-2", Harness: "codex",
+		WorkingDir: "/repo", NativeID: "th-retry-2", IntentHash: "h-retry-2",
+	}); err != nil {
+		t.Fatalf("BeginTaskRun after explicit ReconcileTask(retry) was still blocked: %v", err)
+	}
+	if err := db.CompleteTaskRun(ctx, "t-retry", "r-retry-2", outcome.Completed, "succeeded on attempt 2"); err != nil {
+		t.Fatal(err)
+	}
+	retryRuns, err := db.TaskRuns(ctx, "t-retry")
+	if err != nil || len(retryRuns) != 2 || retryRuns[0].Outcome != string(outcome.Unknown) || retryRuns[1].Outcome != string(outcome.Completed) {
+		t.Fatalf("retry runs=%+v err=%v, want [unknown, completed]", retryRuns, err)
+	}
+
 	// Revalidate task after input requirement revision changes.
 	if _, _, err := db.CreateTask(ctx, TaskSpec{
 		ID: "t-reval", WorkID: "work-1", OpID: "op-reval", Title: "Reval", Goal: "Use auth",

@@ -240,7 +240,7 @@ func (d *DB) DeleteConversation(ctx context.Context, conversationID string) erro
 func ensureWorkIdleForRemovalTx(ctx context.Context, tx *sql.Tx, workID, action string) error {
 	var unresolvedRuns int
 	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM runs r JOIN sessions s ON s.id = r.session_id
-		WHERE s.work_id = ? AND (r.outcome IS NULL OR r.outcome = 'unknown')`, workID).Scan(&unresolvedRuns); err != nil {
+		WHERE s.work_id = ? AND (r.outcome IS NULL OR (r.outcome = 'unknown' AND r.reconciled_at IS NULL))`, workID).Scan(&unresolvedRuns); err != nil {
 		return fmt.Errorf("store: inspect Runs for Work %q: %w", workID, err)
 	}
 	if unresolvedRuns > 0 {

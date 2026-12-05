@@ -103,8 +103,11 @@ func buildArgs(o Options) []string {
 	if o.OutputSchemaPath != "" {
 		a = append(a, "--output-schema", o.OutputSchemaPath)
 	}
-	a = append(a, "-s", sandbox, "-C", o.Dir, "-")
-	return a
+	a = append(a, "-s", sandbox)
+	if o.Dir != "" {
+		a = append(a, "-C", o.Dir)
+	}
+	return append(a, "-")
 }
 
 // Run starts codex, reads every event until stdout closes, and waits for the process.
