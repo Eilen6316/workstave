@@ -22,6 +22,7 @@ interface ChatListPaneProps {
   conversations: Conversation[];
   archivedConversations: Conversation[];
   selectedConvID: string;
+  hasDraft: (id: string) => boolean;
   unreadByConv: Record<string, number>;
   status: WorkQueueStatus | null;
   topology: WorkTopology | null;
@@ -74,6 +75,7 @@ export function ChatListPane({
   conversations,
   archivedConversations,
   selectedConvID,
+  hasDraft,
   unreadByConv,
   status,
   topology,
@@ -512,7 +514,7 @@ export function ChatListPane({
                               }}
                             />
                           ) : (
-                            <span className="chat-row-title">{label}</span>
+                            <span className="chat-row-title">{hasDraft(c.ID) && <span className="draft-badge">{t.draft} · </span>}{label}</span>
                           )}
                           <span className="chat-row-meta mono">
                             {isProcessing

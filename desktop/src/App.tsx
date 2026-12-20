@@ -1,3 +1,4 @@
+import { useDrafts } from './useDrafts';
 import { SetupCheck } from './SetupCheck';
 import { useProjectActions } from './useProjectActions';
 import { useEffect, useRef, useState } from 'react';
@@ -62,7 +63,8 @@ export function App() {
   const newWorkHarness = chosenAssistant || harnesses.find((h) => h.installed)?.id || 'claude-code';
   const [sending, setSending] = useState(false);
   const [newWorkModel, setNewWorkModel] = useState('');
-  const [prompt, setPrompt] = useState('');
+  const { prompt, setPrompt, submission, hasDraft, discard, storageError } =
+    useDrafts(runtimeMeta?.stateDir || '', selectedWorkID, selectedConvID);
   const composerRef = useRef<HTMLTextAreaElement | null>(null);
   const {
     reconnecting,
@@ -164,6 +166,7 @@ export function App() {
       return;
     }
     clearError();
+    const draft = submission();
     setSending(true);
     try {
       let workID = selectedWorkID;
@@ -174,16 +177,18 @@ export function App() {
           model: newWorkModel || undefined,
         });
         workID = created.ID;
+        draft.move(workID, '');
         setSelectedWorkID(workID);
         await refreshWorks();
       }
       if (!convID) {
         const conv = await api!.createConversation(workID);
         convID = conv.ID;
+        draft.move(workID, convID);
         setSelectedConvID(convID);
       }
       await api!.sendMessage(convID, makeID('msg'), text);
-      setPrompt((current) => (current === prompt ? '' : current));
+      draft.accepted();
       await refreshWorks();
       await refreshMessages(convID);
       await refreshWorkDetail(workID);
@@ -245,6 +250,7 @@ export function App() {
         conversations={conversations}
         archivedConversations={archivedConversations}
         selectedConvID={selectedConvID}
+        hasDraft={hasDraft}
         unreadByConv={unreadByConv}
         status={status}
         topology={topology}
@@ -281,7 +287,7 @@ export function App() {
               daemonCommand={daemonCommand}
               copiedCmd={copiedCmd}
               runtimeMeta={runtimeMeta}
-              error={error}
+              error={error || (storageError ? t.draftWarning : '')}
               works={works}
               selectedWork={selectedWork}
               selectedConvID={selectedConvID}
@@ -466,7 +472,9 @@ export function App() {
               ? undefined
               : () => handleArchiveWork(pendingDeleteWork.ID, true)
           }
-          onConfirm={() => handleDeleteWork(pendingDeleteWork.ID)}
+          onConfirm={async () => {
+            if (await handleDeleteWork(pendingDeleteWork.ID)) discard(pendingDeleteWork.ID);
+          }}
           onClose={() => setPendingDeleteWork(null)}
         />
       )}
@@ -490,7 +498,9 @@ export function App() {
               ? undefined
               : () => handleArchiveConversation(pendingDeleteConv.ID, true)
           }
-          onConfirm={() => handleDeleteConversation(pendingDeleteConv.ID)}
+          onConfirm={async () => {
+            if (await handleDeleteConversation(pendingDeleteConv.ID)) discard(selectedWorkID, pendingDeleteConv.ID);
+          }}
           onClose={() => setPendingDeleteConv(null)}
         />
       )}

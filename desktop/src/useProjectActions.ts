@@ -77,8 +77,10 @@ export function useProjectActions(
         setSelectedConvID('');
       }
       await refreshWorks();
+      return true;
     } catch (err) {
       handleError(err);
+      return false;
     }
   }
 

@@ -55,8 +55,10 @@ export function useConversationActions(
         setSelectedConvID('');
       }
       if (selectedWorkID) await refreshWorkDetail(selectedWorkID);
+      return true;
     } catch (err) {
       handleError(err);
+      return false;
     }
   }
 

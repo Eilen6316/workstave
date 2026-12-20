@@ -81,6 +81,9 @@ export function displayConversationName(
 
 export interface Messages {
   teamActivity: string;
+  draft: string;
+  clearDraft: string;
+  draftWarning: string;
   setup: string;
   advanced: string;
   installHint: string;
@@ -286,6 +289,9 @@ export interface Messages {
 
 const zh: Messages = {
   teamActivity: '实时协作',
+  draft: '草稿',
+  clearDraft: '清空草稿',
+  draftWarning: '本地存储不可用，草稿只能保留在当前窗口。',
   setup: '环境检查',
   advanced: '更多设置',
   installHint: '请先安装并配置 Claude Code、Codex 或 Pi，然后点击刷新。',
@@ -529,6 +535,9 @@ const zh: Messages = {
 
 const en: Messages = {
   teamActivity: 'Team activity',
+  draft: 'Draft',
+  clearDraft: 'Clear draft',
+  draftWarning: 'Storage unavailable. Drafts are only kept in this window.',
   setup: 'Setup check',
   advanced: 'More settings',
   installHint: 'Set up Claude Code, Codex or Pi, then click Refresh.',

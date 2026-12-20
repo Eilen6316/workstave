@@ -222,3 +222,4 @@
   gap: 2px;
   flex-shrink: 0;
 }
+.draft-badge { color: var(--primary-ink); font-weight: 500; }

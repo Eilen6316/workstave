@@ -299,3 +299,25 @@ test('return to a reading position and explicitly follow the latest message', {t
   await page.locator('.nx-jump').click();
   await page.waitForFunction(()=>{const el=document.querySelector('.nx-transcript');return el.scrollHeight-el.scrollTop-el.clientHeight<3});
 });
+
+test('drafts survive switching, reload and failed sends without crossing chats', {timeout:30000}, async t => {
+  const page = await twoChats(t, (path,body)=>body ? {error:'Send failed'} : {messages:[]});
+  const select = name => page.locator('.chat-row').filter({hasText:name}).click();
+  const input = page.locator('.nx-composer-input');
+  await select('Alpha');
+  await input.fill('alpha notes');
+  await select('Beta');
+  assert.equal(await input.inputValue(),'');
+  await input.fill('beta notes');
+  await input.press('Enter');
+  await page.getByRole('alert').filter({hasText:'Send failed'}).waitFor();
+  assert.equal(await input.inputValue(),'beta notes');
+  await page.reload();
+  await select('Alpha');
+  assert.equal(await input.inputValue(),'alpha notes');
+  await page.getByRole('button',{name:/^(Clear draft|清空草稿)$/}).click();
+  await select('Beta');
+  assert.equal(await input.inputValue(),'beta notes');
+  await select('Alpha');
+  assert.equal(await input.inputValue(),'');
+});

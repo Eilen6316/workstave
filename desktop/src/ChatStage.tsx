@@ -21,6 +21,7 @@ import {
   RefreshIcon,
   TasksIcon,
   TerminalIcon,
+  XIcon,
 } from './icons';
 import { Markdown } from './Markdown';
 import type {
@@ -795,6 +796,8 @@ export function ChatStage({
               />
 
               <div className="nx-composer-right">
+                {prompt && <button className="nx-composer-icon-btn" type="button" title={t.clearDraft}
+                  aria-label={t.clearDraft} onClick={() => onPromptChange('')}><XIcon size={14} /></button>}
                 {selectedWork ? (
                   <ModelSelect
                     harness={selectedWork.MainHarness}
