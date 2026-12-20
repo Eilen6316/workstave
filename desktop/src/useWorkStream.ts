@@ -35,6 +35,8 @@ export function useWorkStream(
   const selectedConvIDRef = useRef('');
   selectedConvIDRef.current = selectedConvID;
 
+  const history = useRef(new Map<string, WorkEvent[]>());
+  const [reconnecting, setReconnecting] = useState(false);
   const workRequest = useRef(0);
   const messageRequest = useRef(0);
   const currentWork = useRef(selectedWorkID);
@@ -44,7 +46,7 @@ export function useWorkStream(
       if (!api || !workID || workID !== currentWork.current) return;
       const request = ++workRequest.current;
       try {
-        const [workRes, statusRes, topoRes, usageRes, notifRes, convRes, taskRes, evtRes, consoleRes] =
+        const [workRes, statusRes, topoRes, usageRes, notifRes, convRes, taskRes, consoleRes] =
           await Promise.all([
             api.getWork(workID),
             api.getWorkStatus(workID),
@@ -53,7 +55,6 @@ export function useWorkStream(
             api.getWorkNotifications(workID),
             api.listConversations(workID, true),
             api.listTasks(workID),
-            api.listEvents(workID, 0, 50),
             api.getWorkConsole(workID),
           ]);
         if (request !== workRequest.current || currentWork.current !== workID) return;
@@ -65,8 +66,6 @@ export function useWorkStream(
         const convList = convRes.conversations || [];
         setAllConversations(convList);
         setTasks(taskRes.tasks || []);
-        const evts = evtRes.events || [];
-        setEvents(evts);
         if (consoleRes?.entries) {
           setConsoleEntries(consoleRes.entries);
         }
@@ -108,18 +107,48 @@ export function useWorkStream(
     setUsage(null);
     setNotifications([]);
     setFacts([]);
-    setEvents([]);
+    setReconnecting(false);
+    setEvents(history.current.get(selectedWorkID) || []);
     if (!api || !connected || !selectedWorkID) return;
-    void refreshWorkDetail(selectedWorkID);
-    void api.subscribeEvents(selectedWorkID, 0).catch(handleError);
-    const offEvent = api.onEvent((evt) => {
-      setEvents((prev) =>
-        prev.some((e) => e.cursor === evt.cursor) ? prev : [...prev.slice(-99), evt]
-      );
+    let closed = false;
+    let delay = 500;
+    let retry: number | undefined;
+    let refresh: number | undefined;
+    function sync() {
+      refresh = undefined;
       void refreshWorkDetail(selectedWorkID);
-      if (selectedConvIDRef.current) {
-        void refreshMessages(selectedConvIDRef.current);
-      }
+      if (selectedConvIDRef.current) void refreshMessages(selectedConvIDRef.current);
+    }
+    function reconnect() {
+      if (closed || retry !== undefined) return;
+      setReconnecting(true);
+      setLiveDraft(null);
+      retry = window.setTimeout(async () => {
+        retry = undefined;
+        try {
+          await api!.health();
+          if (closed) return;
+          sync();
+          subscribe();
+        } catch (err) {
+          if (closed) return;
+          handleError(err);
+          reconnect();
+        }
+      }, delay);
+      delay = Math.min(delay * 2, 15000);
+    }
+    function subscribe() {
+      void api!.subscribeEvents(selectedWorkID, history.current.get(selectedWorkID)?.at(-1)?.cursor || 0).catch(reconnect);
+    }
+    const offEvent = api.onEvent((evt) => {
+      if (evt.work_id !== selectedWorkID || evt.cursor <= (history.current.get(selectedWorkID)?.at(-1)?.cursor || 0)) return;
+      const recent = [...(history.current.get(selectedWorkID) || []).slice(-99), evt];
+      history.current.set(selectedWorkID, recent);
+      delay = 500;
+      setReconnecting(false);
+      setEvents(recent);
+      if (refresh === undefined) refresh = window.setTimeout(sync, 100);
     });
     const offLive = api.onLive((liveEvt: LiveEvent) => {
       if (liveEvt.work_id !== selectedWorkID) return;
@@ -155,8 +184,19 @@ export function useWorkStream(
         }
       }
     });
-    const offErr = api.onStreamError((msg) => handleError(msg));
+    const offErr = api.onStreamError(({workID}) => {
+      if (workID === selectedWorkID) reconnect();
+    });
+    const offReady = api.onStreamReady(id => {
+      if (id === selectedWorkID) setReconnecting(false);
+    });
+    void refreshWorkDetail(selectedWorkID);
+    subscribe();
     return () => {
+      closed = true;
+      window.clearTimeout(refresh);
+      window.clearTimeout(retry);
+      offReady();
       offEvent();
       offLive();
       offErr();
@@ -172,6 +212,7 @@ export function useWorkStream(
   }, [connected, selectedConvID, refreshMessages]);
 
   return {
+    reconnecting,
     facts,
     status,
     topology,

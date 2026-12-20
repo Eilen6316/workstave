@@ -139,3 +139,14 @@
   background: var(--live);
   animation: nx-breathe 1.6s ease-in-out infinite;
 }
+
+.stream-status {
+  position: fixed;
+  z-index: 80;
+  bottom: 76px;
+  right: 16px;
+  padding: 8px 12px;
+  background: var(--popover);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-float);
+}

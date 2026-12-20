@@ -392,7 +392,8 @@ export interface WorkstaveAPI {
   unsubscribeEvents(): Promise<{ subscribed: boolean }>;
   onEvent(handler: (evt: WorkEvent) => void): () => void;
   onLive(handler: (evt: LiveEvent) => void): () => void;
-  onStreamError(handler: (msg: string) => void): () => void;
+  onStreamReady(handler: (id: string) => void): () => void;
+  onStreamError(handler: (msg: { workID: string; message: string }) => void): () => void;
 }
 
 declare global {

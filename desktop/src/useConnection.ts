@@ -104,19 +104,23 @@ export function useConnection(t: Messages) {
 
   useEffect(() => {
     if (!api || connected || startingDaemon || autoStartAttemptedRef.current) return;
-    if (connProblem === 'missing' && runtimeMeta?.hasLocalBin) {
+    if ((connProblem === 'missing' || connProblem === 'unreachable') && runtimeMeta?.hasLocalBin) {
       autoStartAttemptedRef.current = true;
       void handleStartDaemon();
     }
   }, [api, connected, startingDaemon, connProblem, runtimeMeta, handleStartDaemon]);
 
   useEffect(() => {
-    if (!api || connected) return;
+    if (!api) return;
+    if (connected) {
+      const timer = window.setInterval(() => void api.health().catch(handleError), 15000);
+      return () => window.clearInterval(timer);
+    }
     const timer = window.setInterval(() => {
       void refreshWorks();
     }, 3000);
     return () => window.clearInterval(timer);
-  }, [api, connected, refreshWorks]);
+  }, [api, connected, refreshWorks, handleError]);
 
   const daemonCommand = runtimeMeta?.repoRoot
     ? `cd "${runtimeMeta.repoRoot}" && go run ./cmd/workstave daemon`

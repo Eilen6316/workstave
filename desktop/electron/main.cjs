@@ -8,6 +8,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
+const { readStream } = require('./stream.cjs');
 let mainWindow = null;
 let sseController = null;
 
@@ -64,7 +65,7 @@ async function daemonFetch(method, apiPath, body) {
   }
   let resp;
   try {
-    resp = await fetch(info.url + apiPath, { method, headers, body: payload });
+    resp = await fetch(info.url + apiPath, { method, headers, body: payload, signal: apiPath === '/v1/health' ? AbortSignal.timeout(2500) : undefined });
   } catch {
     throw new Error(`DAEMON_UNREACHABLE:${info.url}`);
   }
@@ -91,65 +92,17 @@ function stopSSE() {
 
 async function startSSE(workID, afterCursor) {
   stopSSE();
-  let info;
-  try {
-    info = readRuntimeInfo();
-  } catch (err) {
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.webContents.send('workstave:stream-error', String(err.message || err));
-    }
-    return;
-  }
   const controller = new AbortController();
   sseController = controller;
-  const headers = {
-    Authorization: `Bearer ${info.token}`,
-    Accept: 'text/event-stream',
-  };
-  if (afterCursor && Number(afterCursor) > 0) {
-    headers['Last-Event-ID'] = String(afterCursor);
-  }
-  const url = `${info.url}/v1/works/${encodeURIComponent(workID)}/events/stream`;
-  try {
-    const resp = await fetch(url, { headers, signal: controller.signal });
-    if (!resp.ok || !resp.body) {
-      throw new Error(`SSE stream failed with HTTP ${resp.status}`);
-    }
-    const decoder = new TextDecoder();
-    let buffer = '';
-    for await (const chunk of resp.body) {
-      buffer += decoder.decode(chunk, { stream: true });
-      let idx;
-      while ((idx = buffer.indexOf('\n\n')) !== -1) {
-        const frame = buffer.slice(0, idx);
-        buffer = buffer.slice(idx + 2);
-        const dataLines = [];
-        let eventName = '';
-        for (const line of frame.split(/\r?\n/)) {
-          if (line.startsWith('event:')) {
-            eventName = line.slice(6).trim();
-          } else if (line.startsWith('data:')) {
-            dataLines.push(line.slice(5).trimStart());
-          }
-        }
-        if (dataLines.length > 0 && mainWindow && !mainWindow.isDestroyed()) {
-          try {
-            const evt = JSON.parse(dataLines.join('\n'));
-            if (eventName === 'live.delta' || eventName === 'live.clear' || eventName === 'live.console') {
-              mainWindow.webContents.send('workstave:live', evt);
-            } else {
-              mainWindow.webContents.send('workstave:event', evt);
-            }
-          } catch {
-            // Ignore malformed SSE payload
-          }
-        }
-      }
-    }
-  } catch (err) {
+  const emit = (kind, payload) => {
     if (!controller.signal.aborted && mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.webContents.send('workstave:stream-error', String(err.message || err));
+      mainWindow.webContents.send('workstave:' + kind, payload);
     }
+  };
+  try {
+    await readStream({ info: readRuntimeInfo(), workID, afterCursor, signal: controller.signal, emit });
+  } catch (err) {
+    emit('stream-error', { workID, message: String(err.message || err) });
   }
 }
 
@@ -201,14 +154,16 @@ function resolveDaemonCommand(repoRoot) {
   if (fs.existsSync(localBin)) {
     return { cmd: localBin, args: ['daemon'] };
   }
-  const preferredGo =
-    process.platform === 'win32' && fs.existsSync('D:\\env\\go1.26.11-amd64\\bin\\go.exe')
-      ? 'D:\\env\\go1.26.11-amd64\\bin\\go.exe'
-      : 'go';
-  return { cmd: preferredGo, args: ['run', './cmd/workstave', 'daemon'] };
+  return { cmd: 'go', args: ['run', './cmd/workstave', 'daemon'] };
 }
 
-ipcMain.handle('workstave:start-daemon', async () => {
+let starting;
+ipcMain.handle('workstave:start-daemon', () => {
+  if (!starting) starting = startDaemon().finally(() => { starting = null; });
+  return starting;
+});
+
+async function startDaemon() {
   try {
     // If already healthy, return immediately.
     try {
@@ -225,11 +180,14 @@ ipcMain.handle('workstave:start-daemon', async () => {
       stdio: 'ignore',
       windowsHide: true,
     });
+    let startError;
+    child.once('error', err => { startError = err; });
     child.unref();
 
     const deadline = Date.now() + 12000;
     while (Date.now() < deadline) {
       await new Promise((r) => setTimeout(r, 250));
+      if (startError) throw startError;
       try {
         await daemonFetch('GET', '/v1/health');
         return { ok: true, alreadyRunning: false };
@@ -241,7 +199,7 @@ ipcMain.handle('workstave:start-daemon', async () => {
   } catch (err) {
     return { ok: false, error: String(err instanceof Error ? err.message : err) };
   }
-});
+}
 
 ipcMain.handle('workstave:pick-directory', async () => {
   const res = await dialog.showOpenDialog(mainWindow || undefined, {

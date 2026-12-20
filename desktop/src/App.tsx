@@ -64,6 +64,7 @@ export function App() {
   const composerRef = useRef<HTMLTextAreaElement | null>(null);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const {
+    reconnecting,
     facts,
     status,
     topology,
@@ -211,6 +212,7 @@ export function App() {
 
   return (
     <div className="im-shell">
+      {reconnecting && <div className="stream-status" role="status">{locale === 'zh-CN' ? '正在恢复实时连接…' : 'Reconnecting to live updates…'}</div>}
       <AppRail
         t={t}
         connected={connected}

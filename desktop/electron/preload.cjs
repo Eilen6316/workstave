@@ -105,6 +105,11 @@ contextBridge.exposeInMainWorld('workstave', {
     ipcRenderer.on('workstave:live', wrapped);
     return () => ipcRenderer.removeListener('workstave:live', wrapped);
   },
+  onStreamReady: (handler) => {
+    const wrapped = (_evt, id) => handler(id);
+    ipcRenderer.on('workstave:stream-ready', wrapped);
+    return () => ipcRenderer.removeListener('workstave:stream-ready', wrapped);
+  },
   onStreamError: (handler) => {
     const wrapped = (_evt, msg) => handler(msg);
     ipcRenderer.on('workstave:stream-error', wrapped);
