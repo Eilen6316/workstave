@@ -55,6 +55,16 @@ Search highlights matches in visible titles. It does not search message bodies o
 - A skeleton appears while an uncached chat loads. Cached history stays visible during refresh. System reduced-motion settings disable decorative transitions and animations.
 - The desktop uses system fonts and a shared scale for text, spacing and focus indicators. Switch light and dark modes from the rail or command palette. In a narrow chat pane the editor sits above the controls, leaving room for multiline drafts.
 
+### Following multi-agent work
+
+Open **Tasks** (Ctrl+2) to track the current project. The progress bar counts accepted tasks out of all listed tasks, including cancelled tasks in the total. Running, waiting, failed, cancelled and review states have separate counts. A cancellation request leaves a running task in progress until the service observes the stop.
+
+- **Task flow** draws recorded dependencies from left to right. Tasks in the same column may run independently, subject to approval and concurrency limits. Select a node to jump to its card. Missing or circular dependencies are listed separately.
+- **Team activity** in the top-right chat menu shows the main assistant and workers. Select **Running only** to narrow the worker list. Live previews use the current run ID. Without a matching event, a preview can be empty even while a task runs.
+- **Recent activity** lists up to 100 persisted project events received by the desktop, newest first. Filter to task events to trace dispatch, cancellation and acceptance. A run ending alone does not imply success.
+- **Delivery summary** groups results awaiting review and accepted results. Expand it to load recorded artifacts, verification flags and available Git branch statistics and uncommitted paths. Refresh after external edits. Missing evidence is flagged. Review the task diff before merging.
+- **Issues and reviews** links failures, uncertain outcomes, blocked dependencies, changed inputs, pending approvals and results awaiting acceptance to their task cards. Follow a blocking dependency to inspect the prerequisite. For failures, expand the task history to inspect recorded output. For uncertain results, check the latest attempt and record your findings before choosing a resolution.
+
 ### Reliability and recovery
 
 | Situation | What happens |
@@ -185,6 +195,16 @@ npm start
 - 助手回复支持 Markdown 表格、标题、引用、列表和围栏代码块。宽表格和代码可在气泡内横向滚动。长代码可展开，复制按钮会复制完整代码。
 - 首次读取未缓存的对话时显示骨架屏。刷新已有缓存的对话时保留原内容。开启系统“减少动态效果”后，界面会关闭装饰性过渡和动画。
 - 桌面端使用系统字体和统一的字号、间距与焦点样式。可从左侧导航栏或命令面板切换深浅主题。聊天区域较窄时，输入框移到操作按钮上方，方便编辑多行草稿。
+
+### 跟踪多助手协作
+
+按 **Ctrl+2** 打开当前项目的**任务**页。进度条显示已验收任务数占全部任务的比例，分母包含已取消任务。执行中、等待中、失败、取消和待核对等状态分别计数。请求取消后，在服务确认进程停止前，运行中的任务仍计入执行中。
+
+- **任务流程**按已记录的依赖关系从左向右排列。同列任务可以独立执行，实际派发仍受审批和并发限制。点击节点跳到任务卡片。缺失或循环依赖单独列出。
+- 从聊天页右上角打开**实时协作**，查看主助手和执行任务的助手。勾选**仅看执行中**可筛选任务列表。实时预览按本次执行编号匹配，暂时没有对应输出时，任务仍可能在运行。
+- **最近执行记录**按从新到旧的顺序展示桌面端收到的最近 100 条项目持久事件。可筛选任务事件，追踪派发、取消和验收。本次执行结束并不代表任务成功。
+- **成果汇总**收集待验收和已验收的结果。展开后读取交付产物、校验状态，以及可用的 Git 分支改动统计和未提交文件路径。外部修改后可手动刷新。部分记录不可用时会显示提示，合并前请在任务卡片查看具体差异。
+- **异常与待办**集中列出执行失败、结果不明、依赖受阻、共识变更待重验、待批准和待验收的任务。点击任务标题可跳到对应卡片，也可直接定位阻塞它的前置任务。执行失败时可展开执行记录查看已有输出。结果不明时，先核对最新一次执行并记录检查结论，再选择处理方式。
 
 ### 稳定性与恢复
 
