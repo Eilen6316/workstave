@@ -14,6 +14,7 @@ import {
 export type NavSection = 'chats' | 'tasks' | 'facts' | 'members';
 
 interface AppRailProps {
+  commands: React.ReactNode;
   t: Messages;
   connected: boolean;
   startingDaemon: boolean;
@@ -33,6 +34,7 @@ interface AppRailProps {
 }
 
 export function AppRail({
+  commands,
   t,
   connected,
   startingDaemon,
@@ -123,6 +125,7 @@ export function AppRail({
       </div>
 
       <div className="rail-bottom">
+        {commands}
         <button
           type="button"
           className={`rail-btn ${consoleOpen ? 'active' : ''}`}

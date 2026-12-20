@@ -489,3 +489,27 @@ test('compact dark chat keeps the editor, title and drawer controls accessible',
   await page.reload();
   await page.locator('html.dark .nx-composer-input').waitFor();
 });
+
+test('palette and window shortcuts preserve drafts and respect open dialogs', async t => {
+  const page = await twoChats(t, () => ({messages:[]}));
+  const draft = page.locator('.nx-composer-input');
+  await page.locator('.chat-row.active').filter({hasText:'Alpha'}).waitFor();
+  await draft.fill('keep my draft');
+  await draft.press('Control+k');
+  const commands = page.locator('.command-palette input');
+  assert.ok(await page.locator('.command-content small').first().evaluate(el => el.offsetWidth > 0));
+  await commands.fill('tasks');
+  await commands.press('Enter');
+  await page.locator('.rail-nav-list button').nth(1).and(page.locator('[aria-current=page]')).waitFor();
+  await page.keyboard.press('Control+1');
+  assert.equal(await draft.inputValue(),'keep my draft');
+  await page.keyboard.press('Control+f');
+  await page.locator('.im-list-pane input:focus').waitFor();
+  await page.keyboard.press('Escape');
+  await page.locator('.command-launcher').click();
+  await commands.fill('setup');
+  await commands.press('Enter');
+  await page.locator('dialog.setup-check[open]').waitFor();
+  await page.keyboard.press('Control+k');
+  assert.equal(await page.locator('.command-palette').count(),0);
+});

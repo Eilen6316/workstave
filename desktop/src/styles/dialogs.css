@@ -162,3 +162,26 @@
 .setup-check dl div { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; }
 .setup-check dd { text-align: right; overflow-wrap: anywhere; margin: 0; }
 .setup-check p { margin: 0; color: var(--muted-foreground); }
+
+.command-launcher span { font-size: 20px; }
+.command-palette {
+  margin: 12vh auto auto;
+  width: min(500px, 90vw);
+  border: 0;
+  border-radius: var(--radius-lg);
+  background: var(--popover);
+  color: var(--foreground);
+  box-shadow: var(--shadow-float);
+  padding: 0;
+  animation: nx-pop var(--duration-quick) var(--ease-smooth-out);
+}
+.command-palette::backdrop { background: var(--scrim); }
+.command-content {
+  display: flex;
+  flex-direction: column;
+  max-height: 70vh;
+}
+.command-content .sidebar-search-row { padding: var(--space-3); }
+.command-content .list-search-box { height: 40px; }
+.command-content .quick-results { flex: auto; }
+.command-content small { font-family: var(--font-mono); }

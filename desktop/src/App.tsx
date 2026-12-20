@@ -1,3 +1,4 @@
+import { CommandPalette } from './CommandPalette';
 import { useDrafts } from './useDrafts';
 import { SetupCheck } from './SetupCheck';
 import { useProjectActions } from './useProjectActions';
@@ -123,16 +124,11 @@ export function App() {
       composerRef
     );
   const [nowMS, setNowMS] = useState(() => Date.now());
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.ctrlKey && e.key === '`') {
-        e.preventDefault();
-        setConsoleOpen((v) => !v);
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  const [searchRequest, requestSearch] = useState(0);
+  function navigate(nav: NavSection) {
+    setActiveNav(nav);
+    if (nav !== 'chats') setInfoDrawerOpen(false);
+  }
 
   const hasRunningTask = tasks.some((tk) => tk.state === 'running');
   useEffect(() => {
@@ -224,10 +220,18 @@ export function App() {
         confirmedFactCount={confirmedFactCount}
         hasRunningTask={hasRunningTask}
         consoleOpen={consoleOpen}
-        onSelectNav={(nav) => {
-          setActiveNav(nav);
-          if (nav !== 'chats') setInfoDrawerOpen(false);
-        }}
+        onSelectNav={navigate}
+        commands={
+          <CommandPalette
+            t={t}
+            navigate={navigate}
+            setup={() => setSetupOpen(true)}
+            search={connected ? () => requestSearch(n => n + 1) : undefined}
+            create={connected && selectedWork ? createNewConversation : undefined}
+            toggleConsole={() => setConsoleOpen(v => !v)}
+            toggleTheme={toggleTheme}
+          />
+        }
         onToggleConsole={() => setConsoleOpen((v) => !v)}
         onToggleTheme={toggleTheme}
         onRefresh={() => {
@@ -239,6 +243,7 @@ export function App() {
       />
 
       <ChatListPane
+        searchRequest={searchRequest}
         t={t}
         connected={connected}
         works={works}

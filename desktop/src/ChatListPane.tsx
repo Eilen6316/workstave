@@ -15,6 +15,7 @@ import {
 import type { Conversation, WorkQueueStatus, WorkTopology } from './types';
 
 interface ChatListPaneProps extends Omit<WorkMenuProps, 'onClose'> {
+  searchRequest: number;
   connected: boolean;
   conversations: Conversation[];
   archivedConversations: Conversation[];
@@ -55,6 +56,7 @@ function avatarChar(label: string): string {
 }
 
 export function ChatListPane({
+  searchRequest,
   t,
   connected,
   works,
@@ -88,6 +90,15 @@ export function ChatListPane({
   const [showArchivedConvs, setShowArchivedConvs] = useState(false);
 
   const paneRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!searchRequest) return;
+    setPlusMenuOpen(false);
+    setWorkMenuOpen(false);
+    setConvMenuID('');
+    setSearchOpen(true);
+    paneRef.current?.querySelector<HTMLInputElement>('.list-search-input')?.select();
+  }, [searchRequest]);
+
   const searchButton = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
