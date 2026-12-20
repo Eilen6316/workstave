@@ -96,6 +96,11 @@ export interface Messages {
   partialData: string;
   readingResults: string;
   branchChanges: string;
+  attentionCenter: string;
+  blockedTasks: string;
+  decisions: string;
+  issues: string;
+  failedHint: string;
   teamActivity: string;
   draft: string;
   clearDraft: string;
@@ -322,6 +327,11 @@ const zh: Messages = {
   partialData: '部分记录不可用，请刷新后核对',
   readingResults: '正在读取成果',
   branchChanges: '分支改动',
+  attentionCenter: '异常与待办',
+  blockedTasks: '依赖受阻',
+  decisions: '待处理',
+  issues: '异常',
+  failedHint: '查看执行记录和文件改动，确认是否已有部分写入。',
   teamActivity: '实时协作',
   draft: '草稿',
   clearDraft: '清空草稿',
@@ -586,6 +596,11 @@ const en: Messages = {
   partialData: 'Some records unavailable. Refresh to check again.',
   readingResults: 'Loading results',
   branchChanges: 'Branch changes',
+  attentionCenter: 'Issues and reviews',
+  blockedTasks: 'Blocked by dependencies',
+  decisions: 'Review required',
+  issues: 'Issues',
+  failedHint: 'Check the run log and file changes for partial writes.',
   teamActivity: 'Team activity',
   draft: 'Draft',
   clearDraft: 'Clear draft',

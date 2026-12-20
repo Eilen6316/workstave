@@ -1,3 +1,5 @@
+import { AttentionCenter } from './AttentionCenter';
+import type { AttentionItem } from './attention';
 import { DeliverySummary } from './DeliverySummary';
 import { TaskProgress } from './TaskProgress';
 import { ActivityTimeline } from './ActivityTimeline';
@@ -23,6 +25,7 @@ import type {
 } from './types';
 
 interface TasksWorkspaceProps {
+  attention: AttentionItem[];
   locale: Locale;
   events: WorkEvent[];
   t: Messages;
@@ -67,7 +70,7 @@ function toneForTask(state: string, needsRevalidation: boolean): string {
 }
 
 export function TasksWorkspace({
-  locale, events,
+  attention, locale, events,
   t,
   error,
   selectedWork,
@@ -108,8 +111,8 @@ export function TasksWorkspace({
 
   const pendingReview = tasks.filter(task => task.state === 'needs_reconciliation');
   const confirmedFacts = facts.filter((f) => f.Status === 'confirmed');
-  async function toggleDetail(taskID: string) {
-    if (details[taskID]) {
+  async function toggleDetail(taskID: string, expanded: boolean) {
+    if (expanded) {
       setDetails((prev) => {
         const next = { ...prev };
         delete next[taskID];
@@ -184,7 +187,7 @@ export function TasksWorkspace({
           {error && <p role="alert">{error}</p>}
           <TaskProgress t={t} tasks={tasks} />
           <DeliverySummary t={t} tasks={tasks} detail={onLoadTaskDetail} diff={onLoadTaskDiff} />
-          {pendingReview.length > 0 && <strong role="status">{t.reviewResult} · {pendingReview.length}</strong>}
+          <AttentionCenter items={attention} tasks={tasks} t={t} />
           {/* Delegate Task Form */}
           {showCreate && (
             <TaskForm
@@ -210,7 +213,9 @@ export function TasksWorkspace({
           ) : (
             <div className="card-stack">
               {[...pendingReview, ...tasks.filter(task => task.state !== 'needs_reconciliation')].map((task) => {
-                const detail = details[task.id];
+                const cached = details[task.id];
+                const detail = cached?.task?.state === task.state && cached.task.current_run_id === task.current_run_id &&
+                  cached.task.updated_at === task.updated_at ? cached : undefined;
                 const diff = diffs[task.id];
                 const merged = mergedInfo[task.id];
                 const tok = usageTotal(task.usage);
@@ -270,7 +275,7 @@ export function TasksWorkspace({
                       <button
                         type="button"
                         className="drawer-link-btn"
-                        onClick={() => void toggleDetail(task.id)}
+                        onClick={() => void toggleDetail(task.id, !!detail)}
                       >
                         {detail ? t.hideDetails : t.traceability}
                       </button>
@@ -380,9 +385,12 @@ export function TasksWorkspace({
                         {(detail.runs || []).map((r) => (
                           <div key={r.run_id} className="meta-text mono">
                             #{r.attempt} · {r.outcome || r.dispatch}
-                            {r.usage.reported
+                            {r.usage?.reported
                               ? ` · ${formatTokens(usageTotal(r.usage))} tok`
                               : ` · ${t.usageUnreported}`}
+                            {task.state === 'failed' && r.output_text && (
+                              <pre className="failed-run">{r.output_text}</pre>
+                            )}
                           </div>
                         ))}
                         {(detail.artifacts || []).length > 0 && (
@@ -443,7 +451,7 @@ export function TasksWorkspace({
                       )}
                       {task.state !== 'completed' &&
                         task.state !== 'cancelled' &&
-                        task.state !== 'needs_reconciliation' && (
+                        task.state !== 'needs_reconciliation' && !(task.state === 'running' && task.cancel_requested) && (
                           <button
                             type="button"
                             className="btn btn-danger btn-sm"

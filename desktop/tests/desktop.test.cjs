@@ -611,3 +611,27 @@ test('collaboration delivery summary loads on demand and distinguishes missing e
  await list.getByRole('status').waitFor();
  assert.equal(reads,1);
 });
+
+test('collaboration attention center connects a blocked task to the failure without retrying',async t=>{
+ const failed={id:'broken',title:'Compile',state:'failed',harness:'codex'};
+ const writes=[];
+ const page=await projectTasks(t,[failed,
+   {id:'next',title:'Ship',state:'waiting_deps',depends_on:['broken']},
+   {id:'later',title:'Later',state:'waiting_deps',depends_on:['next']},
+   {id:'check',title:'Check',state:'pending_acceptance',needs_revalidation:true}
+ ],(path,body)=>{
+    if(body) writes.push(path);
+    if(path.endsWith('/tasks/broken'))return {task:failed,runs:[{attempt:1,run_id:'r',output_text:'Build stopped',outcome:'failed'}]};
+ });
+ const center=page.locator('.attention-center');
+ assert.equal(await center.locator('article').count(),3);
+ await center.locator('.seg-btn').nth(1).click();
+ assert.equal(await center.locator('article').count(),2);
+ await center.locator('[data-reason=blocked] .drawer-link-btn').click();
+ assert.equal(await page.locator('.task-item-card:focus').getAttribute('id'),'task-broken');
+ await page.locator('#task-broken .task-meta-line button').last().click();
+ assert.equal(await page.locator('.failed-run').textContent(),'Build stopped');
+ await center.locator('.seg-btn').last().click();
+ assert.equal(await center.locator('[data-reason=revalidate]').count(),1);
+ assert.deepEqual(writes,[]);
+});

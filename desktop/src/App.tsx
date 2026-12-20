@@ -1,8 +1,9 @@
+import { attentionItems } from './attention';
 import { CommandPalette } from './CommandPalette';
 import { useDrafts } from './useDrafts';
 import { SetupCheck } from './SetupCheck';
 import { useProjectActions } from './useProjectActions';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useMemo } from 'react';
 import type { Conversation, Work } from './types';
 import { displayConversationName } from './i18n';
 import { taskActions } from './taskActions';
@@ -188,12 +189,7 @@ export function App() {
     }
   }
 
-  const attentionTaskCount = tasks.filter(
-    (tk) =>
-      tk.state === 'pending_acceptance' ||
-      tk.state === 'needs_reconciliation' ||
-      (!!tk.approval_pending && (tk.state === 'pending' || tk.state === 'waiting_deps'))
-  ).length;
+  const attention = useMemo(() => attentionItems(tasks), [tasks]);
 
   const currentConvLabel = selectedConvID
     ? displayConversationName(
@@ -216,7 +212,7 @@ export function App() {
         theme={theme}
         activeNav={activeNav}
         totalUnreadCount={totalUnreadCount}
-        attentionTaskCount={attentionTaskCount}
+        attentionTaskCount={attention.length}
         confirmedFactCount={confirmedFactCount}
         hasRunningTask={hasRunningTask}
         consoleOpen={consoleOpen}
@@ -342,6 +338,7 @@ export function App() {
 
           {activeNav === 'tasks' && (
             <TasksWorkspace
+              attention={attention}
               events={events}
               locale={locale}
               key={selectedWorkID}

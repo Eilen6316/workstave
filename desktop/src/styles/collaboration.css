@@ -121,3 +121,24 @@
 .delivery-list :is(p, ul, pre) { margin: 0; white-space: pre-wrap; }
 .delivery-list pre { font-family: var(--font-mono); padding: 8px; background: var(--muted); border-radius: var(--radius); }
 .delivery-list ul { padding-left: 16px; }
+.attention-list { max-height: 248px; overflow: auto; }
+.attention-list article { padding: 8px 4px; border-top: 1px solid var(--border); }
+.attention-list article > button {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  text-align: left;
+  overflow-wrap: anywhere;
+  border: 0;
+  border-radius: var(--radius-sm);
+  padding: 6px;
+  background: transparent;
+}
+.attention-list article > button:hover { background: var(--accent); }
+.attention-list article > button span { color: var(--warn); font-size: var(--text-caption); }
+.attention-list [data-reason=failed] > button span { color: var(--destructive); }
+.attention-list .meta-text { padding-inline: 6px; }
+.attention-list .drawer-link-btn { margin-right: 8px; }
+.failed-run { max-height: 180px; overflow: auto; white-space: pre-wrap; font: inherit; }
