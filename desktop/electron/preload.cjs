@@ -26,10 +26,13 @@ contextBridge.exposeInMainWorld('workstave', {
     request('POST', `/v1/works/${encodeURIComponent(workID)}/harness`, { harness, model }),
   updateWorkModel: (workID, model) =>
     request('POST', `/v1/works/${encodeURIComponent(workID)}/model`, { model }),
-  updateDelegationPolicy: (workID, workerHarnesses, delegationMode) =>
+  updateDelegationPolicy: (workID, workerHarnesses, delegationMode, maxConcurrentWorkers) =>
     request('POST', `/v1/works/${encodeURIComponent(workID)}/delegation-policy`, {
       worker_harnesses: workerHarnesses,
       delegation_mode: delegationMode,
+      ...(typeof maxConcurrentWorkers === 'number'
+        ? { max_concurrent_workers: maxConcurrentWorkers }
+        : {}),
     }),
   getWorkConsole: (workID) => request('GET', `/v1/works/${encodeURIComponent(workID)}/console`),
   getWorkStatus: (workID) => request('GET', `/v1/works/${encodeURIComponent(workID)}/status`),

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { ComposerBar } from './ComposerBar';
 import { ConfirmDialog } from './ConfirmDialog';
-import { HARNESS_OPTIONS, HarnessIcon, HarnessSelect, ModelSelect } from './HarnessSelect';
+import { HARNESS_OPTIONS, HarnessIcon } from './HarnessSelect';
 import {
   dictionaries,
   displayConversationName,
@@ -19,11 +20,10 @@ import {
   PlayIcon,
   PlusIcon,
   RefreshIcon,
-  SendIcon,
 } from './icons';
 import { Inspector, type InspectorTab } from './Inspector';
 import { LiveConsole } from './LiveConsole';
-import { Markdown } from './Markdown';
+import { MessageThread } from './MessageThread';
 import { Sidebar } from './Sidebar';
 import { TopologyView } from './TopologyView';
 import { NewWorkModal } from './WorkModal';
@@ -489,11 +489,17 @@ export function App() {
 
   async function handleUpdateDelegationPolicy(
     workerHarnesses: string[],
-    delegationMode: 'auto' | 'manual'
+    delegationMode: 'auto' | 'manual',
+    maxConcurrentWorkers?: number
   ) {
     if (!selectedWorkID) return;
     try {
-      await api!.updateDelegationPolicy(selectedWorkID, workerHarnesses, delegationMode);
+      await api!.updateDelegationPolicy(
+        selectedWorkID,
+        workerHarnesses,
+        delegationMode,
+        maxConcurrentWorkers
+      );
       await refreshWorks();
       await refreshWorkDetail(selectedWorkID);
     } catch (err) {
@@ -937,303 +943,60 @@ export function App() {
                 </div>
               </div>
             ) : (
-              <div className="thread-column">
-                {messages.map((m) =>
-                  m.Role === 'user' ? (
-                    <div key={m.ID} className="msg-user-row">
-                      <div className="msg-user-bubble">{m.Body}</div>
-                      {(m.MailboxState !== 'completed' ||
-                        m.MailboxResult === 'failed' ||
-                        m.MailboxResult === 'unknown') && (
-                        <div className="msg-user-status">
-                          {m.MailboxState !== 'completed' && (
-                            <span>{t.mailboxState(m.MailboxState)}</span>
-                          )}
-                          {m.MailboxResult === 'failed' && (
-                            <span style={{ color: 'var(--err)' }}>
-                              {t.mailboxResultDetail(m.MailboxResultDetail || 'failed')}
-                            </span>
-                          )}
-                          {m.MailboxResult === 'unknown' && (
-                            <span style={{ color: 'var(--err)' }}>{t.mailboxState('unknown')}</span>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  ) : (
-                    <article key={m.ID} className="msg-assistant">
-                      <div className="msg-assistant-head">
-                        <HarnessIcon harness={activeHarness} size={14} />
-                        <span className="msg-assistant-name">
-                          {formatHarnessName(activeHarness)}
-                        </span>
-                        {m.MailboxResult === 'failed' && (
-                          <span className="status-pill err" style={{ padding: '1px 7px' }}>
-                            {t.mailboxResultDetail(m.MailboxResultDetail || 'failed')}
-                          </span>
-                        )}
-                        {m.MailboxResult === 'completed' &&
-                          m.MailboxResultDetail &&
-                          m.MailboxResultDetail !== 'no_change_extracted' && (
-                            <span className="meta-text">
-                              · {t.mailboxResultDetail(m.MailboxResultDetail)}
-                            </span>
-                          )}
-                      </div>
-                      <Markdown
-                        content={m.Body}
-                        copyLabel={t.copyCode}
-                        copiedLabel={t.copied}
-                        onCopy={(txt) => void handleCopyText(txt)}
-                      />
-                      {m.ReplyTo &&
-                        tasks
-                          .filter((task) => task.source_message_id === m.ReplyTo)
-                          .map((task) => {
-                            const awaiting =
-                              !!task.approval_pending &&
-                              (task.state === 'pending' || task.state === 'waiting_deps');
-                            const tone = awaiting
-                              ? 'warn'
-                              : task.state === 'completed'
-                              ? 'ok'
-                              : task.state === 'failed' || task.state === 'needs_reconciliation'
-                              ? 'err'
-                              : task.state === 'running' || task.state === 'pending_acceptance'
-                              ? 'warn'
-                              : '';
-                            return (
-                              <div key={task.id} className="inline-task-card">
-                                <div className="row-head">
-                                  <span className="row-title harness-inline" style={{ fontSize: 13.5 }}>
-                                    <HarnessIcon harness={task.harness} size={15} />
-                                    <span>{task.title}</span>
-                                    <span className="meta-text">
-                                      · {formatHarnessName(task.harness)}
-                                    </span>
-                                  </span>
-                                  <span className={`status-pill ${tone}`}>
-                                    {task.state === 'running' && <span className="dot warn pulse" />}
-                                    {awaiting
-                                      ? t.awaitingApproval
-                                      : task.state === 'running' && task.updated_at
-                                      ? t.workerRunningHint(
-                                          Math.max(0, Math.floor((nowMS - task.updated_at) / 1000))
-                                        )
-                                      : t.taskState(task.state)}
-                                  </span>
-                                </div>
-                                {task.result_summary && (
-                                  <div className="inline-task-result">
-                                    <Markdown
-                                      content={task.result_summary}
-                                      copyLabel={t.copyCode}
-                                      copiedLabel={t.copied}
-                                      onCopy={(txt) => void handleCopyText(txt)}
-                                    />
-                                  </div>
-                                )}
-                                <div className="actions-row" style={{ marginTop: 4 }}>
-                                  {awaiting && (
-                                    <button
-                                      type="button"
-                                      className="btn btn-primary"
-                                      style={{ minHeight: 28, fontSize: 12.5 }}
-                                      onClick={() => void handleApproveTask(task.id, task.harness)}
-                                    >
-                                      {t.approveAndRun}
-                                    </button>
-                                  )}
-                                  {task.state === 'running' && (
-                                    <button
-                                      type="button"
-                                      className="btn"
-                                      style={{ minHeight: 28, fontSize: 12 }}
-                                      onClick={() => setConsoleOpen(true)}
-                                    >
-                                      {t.consoleTitle}
-                                    </button>
-                                  )}
-                                  {task.state === 'pending_acceptance' && !task.needs_revalidation && (
-                                    <button
-                                      type="button"
-                                      className="btn btn-primary"
-                                      style={{ minHeight: 28, fontSize: 12.5 }}
-                                      onClick={() =>
-                                        void api.acceptTask(task.id).then(() => {
-                                          if (selectedWorkID) void refreshWorkDetail(selectedWorkID);
-                                        })
-                                      }
-                                    >
-                                      {t.accept}
-                                    </button>
-                                  )}
-                                  {task.state === 'needs_reconciliation' && (
-                                    <button
-                                      type="button"
-                                      className="btn btn-primary"
-                                      style={{ minHeight: 28, fontSize: 12.5 }}
-                                      onClick={() =>
-                                        void api
-                                          .reconcileTask(task.id, 'retry', 'Retried from chat')
-                                          .then(() => {
-                                            if (selectedWorkID) void refreshWorkDetail(selectedWorkID);
-                                          })
-                                      }
-                                    >
-                                      {t.reconcileRetry}
-                                    </button>
-                                  )}
-                                  <button
-                                    type="button"
-                                    className="btn btn-ghost"
-                                    style={{ minHeight: 28, fontSize: 12, padding: '2px 8px' }}
-                                    onClick={() => {
-                                      setInspectorTab('tasks');
-                                      setInspectorOpen(true);
-                                    }}
-                                  >
-                                    {t.tabTasks}
-                                  </button>
-                                </div>
-                              </div>
-                            );
-                          })}
-                    </article>
-                  )
-                )}
-
-                {liveDraft && liveDraft.conversationId === selectedConvID && liveDraft.text && (
-                  <article className="msg-assistant">
-                    <div className="msg-assistant-head">
-                      <HarnessIcon harness={activeHarness} size={14} />
-                      <span className="msg-assistant-name">{formatHarnessName(activeHarness)}</span>
-                      <span
-                        className={`status-pill ${liveDraft.interrupted ? 'err' : 'warn'}`}
-                        style={{ padding: '1px 8px' }}
-                      >
-                        {!liveDraft.interrupted && <span className="dot warn pulse" />}
-                        {liveDraft.interrupted ? t.partialInterruptedBadge : t.streamingBadge}
-                      </span>
-                    </div>
-                    <Markdown
-                      content={liveDraft.text}
-                      copyLabel={t.copyCode}
-                      copiedLabel={t.copied}
-                      onCopy={(txt) => void handleCopyText(txt)}
-                    />
-                  </article>
-                )}
-
-                {(activeHere || queuedHere) &&
-                  (!liveDraft || liveDraft.conversationId !== selectedConvID) && (
-                    <div className="live-progress">
-                      <span className="dot warn pulse" />
-                      <span>{activeHere ? t.thinkingHint : t.queuedHint}</span>
-                    </div>
-                  )}
-                <div ref={messagesEndRef} />
-              </div>
+              <MessageThread
+                t={t}
+                messages={messages}
+                tasks={tasks}
+                activeHarness={activeHarness}
+                selectedConvID={selectedConvID}
+                liveDraft={liveDraft}
+                activeHere={activeHere}
+                queuedHere={queuedHere}
+                nowMS={nowMS}
+                messagesEndRef={messagesEndRef}
+                onCopyText={(txt) => void handleCopyText(txt)}
+                onApproveTask={(taskID, harness) => void handleApproveTask(taskID, harness)}
+                onAcceptTask={(taskID) =>
+                  void api.acceptTask(taskID).then(() => {
+                    if (selectedWorkID) void refreshWorkDetail(selectedWorkID);
+                  })
+                }
+                onReconcileRetry={(taskID) =>
+                  void api.reconcileTask(taskID, 'retry', 'Retried from chat').then(() => {
+                    if (selectedWorkID) void refreshWorkDetail(selectedWorkID);
+                  })
+                }
+                onOpenConsole={() => setConsoleOpen(true)}
+                onOpenTasksTab={() => {
+                  setInspectorTab('tasks');
+                  setInspectorOpen(true);
+                }}
+              />
             )}
           </div>
         )}
 
         {/* ChatGPT / Claude-inspired floating pill composer */}
         {connected && mainView === 'chat' && (
-          <form
-            className="composer-wrap"
-            onSubmit={(e) => {
-              e.preventDefault();
-              void submitMessage();
+          <ComposerBar
+            t={t}
+            composerRef={composerRef}
+            prompt={prompt}
+            onPromptChange={setPrompt}
+            onSubmit={() => void submitMessage()}
+            selectedWork={selectedWork}
+            status={status}
+            harnesses={harnesses}
+            newWorkHarness={newWorkHarness}
+            newWorkModel={newWorkModel}
+            onChangeNewWorkHarness={(h) => {
+              setNewWorkHarness(h);
+              setNewWorkModel('');
             }}
-          >
-            <div className="composer-box">
-              <textarea
-                ref={composerRef}
-                className="composer-input"
-                rows={1}
-                placeholder={t.composerPlaceholder}
-                value={prompt}
-                onChange={(e) => setPrompt(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-                    e.preventDefault();
-                    void submitMessage();
-                  }
-                }}
-              />
-              <div className="composer-footer">
-                <div className="composer-model-bar">
-                  {selectedWork ? (
-                    <>
-                      <HarnessSelect
-                        value={selectedWork.MainHarness}
-                        onChange={(h) => void handleSwitchWorkHarness(h)}
-                        harnesses={harnesses}
-                        notInstalledLabel={t.notInstalled}
-                        ariaLabel={t.assistantLabel}
-                        title={t.switchHarnessSafeOnly}
-                        disabled={status?.main_state !== 'idle'}
-                        direction="up"
-                        variant="ghost"
-                      />
-                      <span className="composer-sep" aria-hidden="true">
-                        /
-                      </span>
-                      <ModelSelect
-                        harness={selectedWork.MainHarness}
-                        value={selectedWork.MainModel || ''}
-                        onChange={(m) => void handleUpdateWorkModel(m)}
-                        harnesses={harnesses}
-                        defaultLabel={t.modelDefault}
-                        direction="up"
-                        variant="ghost"
-                        ariaLabel={t.modelLabel}
-                      />
-                    </>
-                  ) : (
-                    <>
-                      <HarnessSelect
-                        value={newWorkHarness}
-                        onChange={(h) => {
-                          setNewWorkHarness(h);
-                          setNewWorkModel('');
-                        }}
-                        harnesses={harnesses}
-                        notInstalledLabel={t.notInstalled}
-                        ariaLabel={t.assistantLabel}
-                        direction="up"
-                        variant="ghost"
-                      />
-                      <span className="composer-sep" aria-hidden="true">
-                        /
-                      </span>
-                      <ModelSelect
-                        harness={newWorkHarness}
-                        value={newWorkModel}
-                        onChange={setNewWorkModel}
-                        harnesses={harnesses}
-                        defaultLabel={t.modelDefault}
-                        direction="up"
-                        variant="ghost"
-                        ariaLabel={t.modelLabel}
-                      />
-                    </>
-                  )}
-                </div>
-
-                <button
-                  type="submit"
-                  className="send-circle-btn"
-                  disabled={!prompt.trim()}
-                  title={t.sendShortcut}
-                  aria-label={t.send}
-                >
-                  <SendIcon />
-                </button>
-              </div>
-            </div>
-          </form>
+            onChangeNewWorkModel={setNewWorkModel}
+            onSwitchWorkHarness={(h) => void handleSwitchWorkHarness(h)}
+            onUpdateWorkModel={(m) => void handleUpdateWorkModel(m)}
+          />
         )}
 
         {connected && consoleOpen && (

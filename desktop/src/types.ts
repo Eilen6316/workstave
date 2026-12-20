@@ -12,6 +12,7 @@ export interface Work {
   MainModel?: string;
   WorkerHarnesses?: string[];
   DelegationMode?: 'auto' | 'manual';
+  MaxConcurrentWorkers?: number;
   WorkingDir: string;
   Revision: number;
   ControllerEpoch: number;
@@ -42,6 +43,7 @@ export interface Message {
   WorkID: string;
   ConversationID: string;
   Role: 'user' | 'assistant';
+  SourceKind?: 'user' | 'worker_event' | string;
   Body: string;
   ReplyTo: string;
   CreatedAt: number;
@@ -69,6 +71,7 @@ export interface WorkQueueStatus {
   controller_epoch: number;
   main_harness: string;
   paused: boolean;
+  max_concurrent_workers?: number;
   main_state: 'idle' | 'processing' | 'blocked_unknown';
   pending_count: number;
   unresolved_run_count: number;
@@ -133,6 +136,8 @@ export interface Task {
   harness: string;
   model?: string;
   working_dir: string;
+  worktree_path?: string;
+  worktree_branch?: string;
   worker_session_id: string;
   current_run_id?: string;
   state: string;
@@ -300,7 +305,8 @@ export interface WorkstaveAPI {
   updateDelegationPolicy(
     workID: string,
     workerHarnesses: string[],
-    delegationMode: 'auto' | 'manual'
+    delegationMode: 'auto' | 'manual',
+    maxConcurrentWorkers?: number
   ): Promise<Work>;
   getWorkConsole(workID: string): Promise<{ work_id: string; entries: LiveEvent[] }>;
   getWorkStatus(workID: string): Promise<WorkQueueStatus>;

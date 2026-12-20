@@ -2153,6 +2153,20 @@ textarea:focus-visible {
   gap: 10px;
 }
 
+.worker-event-pill {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+  font-size: 12px;
+  margin: 4px 0;
+}
+
 @media (max-width: 1080px) {
   .workspace {
     grid-template-columns: 224px minmax(0, 1fr) 304px;

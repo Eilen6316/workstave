@@ -194,6 +194,9 @@ export interface Messages {
   workerPoolAuto: string;
   delegationModeAuto: string;
   delegationModeManual: string;
+  maxConcurrentWorkersLabel: string;
+  worktreeBranchLabel: string;
+  workerEventLabel: string;
   consoleTitle: string;
   consoleAll: string;
   consoleEmpty: string;
@@ -377,6 +380,9 @@ const zh: Messages = {
   workerPoolAuto: '自动选择',
   delegationModeAuto: '自动派发',
   delegationModeManual: '确认后再派发',
+  maxConcurrentWorkersLabel: 'Worker 并发上限',
+  worktreeBranchLabel: '隔离分支',
+  workerEventLabel: 'Worker 完成通知 · 唤醒主控复核',
   consoleTitle: '执行终端',
   consoleAll: '全部',
   consoleEmpty: '暂无实时执行输出。当主助手或 Worker 运行工具、Shell 命令或跨 Agent 委派时，这里会实时打印完整过程。',
@@ -596,6 +602,9 @@ const en: Messages = {
   workerPoolAuto: 'Auto',
   delegationModeAuto: 'Auto dispatch',
   delegationModeManual: 'Confirm before running',
+  maxConcurrentWorkersLabel: 'Max concurrent workers',
+  worktreeBranchLabel: 'Worktree',
+  workerEventLabel: 'Worker finished · Waking Main to review',
   consoleTitle: 'Console',
   consoleAll: 'All',
   consoleEmpty: 'No live execution output yet. Commands, tool calls, and agent handoffs stream here in real time.',
