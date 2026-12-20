@@ -308,9 +308,17 @@ export interface RuntimeMeta {
 }
 
 export interface MessageHit { ID:string; Work:string; Chat:string; Title:string; Role:string; Time:number; Text:string; Offset:number }
+export type UpdateAction = "read" | "check" | "open" | "install";
+export interface UpdateInfo {
+  status: "idle" | "checking" | "downloading" | "current" | "available" | "ready" | "error" | "none";
+  native: boolean;
+  version: string;
+}
+
 export interface WorkstaveAPI {
   searchMessages(query:string,before?:string):Promise<{hits:MessageHit[];more:boolean}>;
   inspectProject(workID:string, parts:string[]): Promise<{entries:{name:string;folder:boolean}[]}|{text:string}|null>;
+  updates(action: UpdateAction): Promise<UpdateInfo>;
   notifyTask(state: string, zh: boolean): Promise<boolean>;
   getRuntimeMeta(): Promise<RuntimeMeta>;
   startDaemon(): Promise<{ ok: boolean; alreadyRunning?: boolean; error?: string }>;

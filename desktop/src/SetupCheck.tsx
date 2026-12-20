@@ -1,3 +1,4 @@
+import { UpdateControls, type useUpdates } from './Updates';
 import type { useOptIn } from './usePreferences';
 import { useEffect, useRef, useState } from 'react';
 import type { HarnessInfo, RuntimeMeta } from './types';
@@ -20,6 +21,7 @@ export function SetupCheck({
   defaultAssistant,
   choose,
   alerts,
+  updates,
 }: {
   t: Messages;
   locale: Locale;
@@ -35,6 +37,7 @@ export function SetupCheck({
   defaultAssistant: string;
   choose: (id: string) => void;
   alerts: ReturnType<typeof useOptIn>;
+  updates: ReturnType<typeof useUpdates>;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [checking, setChecking] = useState(false);
@@ -87,6 +90,7 @@ export function SetupCheck({
           {zh ? '窗口在后台时发送任务系统通知' : 'Notify me about tasks in the background'}
         </label>
         {alerts.temporary && <span role="status">{t.marksError}</span>}
+        <UpdateControls updates={updates} zh={zh} />
         <dl>
           {rows.map(([key, value]) => (
             <div key={key}>

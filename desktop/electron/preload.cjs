@@ -11,6 +11,7 @@ async function request(method, apiPath, body) {
 contextBridge.exposeInMainWorld('workstave', {
   searchMessages: (query, before) => request("POST", "/v1/messages/search", {query,before}),
   inspectProject: (workID, parts) => ipcRenderer.invoke("workstave:files", {workID, parts}),
+  updates: action => ipcRenderer.invoke("workstave:updates", action),
   notifyTask: (state, zh) => ipcRenderer.invoke("workstave:notify", state, zh),
   getRuntimeMeta: () => ipcRenderer.invoke('workstave:runtime-meta'),
   startDaemon: () => ipcRenderer.invoke('workstave:start-daemon'),

@@ -185,3 +185,6 @@
 .command-content .list-search-box { height: 40px; }
 .command-content .quick-results { flex: auto; }
 .command-content small { font-family: var(--font-mono); }
+.setup-check .modal-body { max-height: 65vh; overflow-y: auto; }
+.update-controls { display:grid; gap:8px; font-size:var(--text-caption); }
+.update-controls .actions-row { flex-wrap:wrap; }

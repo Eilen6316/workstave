@@ -1,3 +1,4 @@
+import {useUpdates} from "./Updates";
 import {TaskAlerts} from "./TaskAlerts";
 import {useOptIn} from "./usePreferences";
 import {useResume} from './useResume';
@@ -38,6 +39,7 @@ export function App() {
   const api = window.workstave;
   const alerts = useOptIn("workstave.taskAlerts");
   const { locale, theme, t, toggleTheme, toggleLocale } = usePreferences();
+  const updates = useUpdates(locale === "zh-CN");
   const {
     runtimeMeta,
     connected,
@@ -318,6 +320,11 @@ export function App() {
       />
 
       <div className="im-stage-column">
+        {["available", "ready"].includes(updates.info.status) && (
+          <div className="resume-row" role="status">
+            <button className="drawer-link-btn" onClick={() => setSetupOpen(true)}>{updates.description} →</button>
+          </div>
+        )}
         {connected && session.previous && !session.dismissed && (
           <div className="resume-row">
             <button className="drawer-link-btn" disabled={restoring} onClick={()=>void resume()}>
@@ -520,7 +527,7 @@ export function App() {
         setActiveNav('chats');
         setMatch(hit);
       }} />}
-      {setupOpen && <SetupCheck alerts={alerts} t={t} locale={locale} connected={connected} starting={startingDaemon}
+      {setupOpen && <SetupCheck updates={updates} alerts={alerts} t={t} locale={locale} connected={connected} starting={startingDaemon}
         defaultAssistant={newWorkHarness} choose={(id) => {
           setNewWorkHarness(id);
           setNewWorkModel('');

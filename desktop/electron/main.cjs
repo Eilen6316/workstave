@@ -302,3 +302,20 @@ ipcMain.handle('workstave:notify', (event, state, zh) => {
   notice.show();
   return true;
 });
+
+let updates;
+ipcMain.handle('workstave:updates', (event, action) => {
+  if (!mainWindow || event.senderFrame !== mainWindow.webContents.mainFrame) return;
+  if (!updates) {
+    const { autoUpdater, shell } = require('electron');
+    const supported = app.isPackaged && !process.mas && !process.windowsStore &&
+      (process.platform === 'darwin' || (process.platform === 'win32' &&
+       fs.existsSync(path.join(path.dirname(process.execPath), '..', 'Update.exe'))));
+    updates = require('./updates.cjs').createUpdates({
+      native: supported ? autoUpdater : null,
+      version: app.getVersion(), platform: process.platform, arch: process.arch,
+      request: fetch, open: url => shell.openExternal(url),
+    });
+  }
+  return updates(action);
+});
