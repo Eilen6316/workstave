@@ -1,3 +1,4 @@
+import { SetupCheck } from './SetupCheck';
 import { useProjectActions } from './useProjectActions';
 import { useEffect, useRef, useState } from 'react';
 import type { Conversation, Work } from './types';
@@ -52,6 +53,7 @@ export function App() {
   const [consoleOpen, setConsoleOpen] = useState(false);
   const [activeNav, setActiveNav] = useState<NavSection>('chats');
   const [infoDrawerOpen, setInfoDrawerOpen] = useState(false);
+  const [setupOpen, setSetupOpen] = useState(false);
   const [showNewWorkModal, setShowNewWorkModal] = useState(false);
   const [pendingDeleteWork, setPendingDeleteWork] = useState<Work | null>(null);
   const [pendingDeleteConv, setPendingDeleteConv] = useState<Conversation | null>(null);
@@ -162,6 +164,10 @@ export function App() {
   async function submitMessage() {
     const text = prompt.trim();
     if (!connected || !text || sending) return;
+    if (!selectedWorkID && harnesses.some(h => h.id === newWorkHarness && !h.installed)) {
+      setSetupOpen(true);
+      return;
+    }
     clearError();
     setSending(true);
     try {
@@ -214,6 +220,7 @@ export function App() {
     <div className="im-shell">
       {reconnecting && <div className="stream-status" role="status">{locale === 'zh-CN' ? '正在恢复实时连接…' : 'Reconnecting to live updates…'}</div>}
       <AppRail
+        onSetup={() => setSetupOpen(true)}
         t={t}
         connected={connected}
         startingDaemon={startingDaemon}
@@ -269,6 +276,7 @@ export function App() {
         <div className="im-stage-main">
           {activeNav === 'chats' && (
             <ChatStage
+              onSetup={() => setSetupOpen(true)}
               locale={locale}
               t={t}
               connected={connected}
@@ -431,6 +439,10 @@ export function App() {
         )}
       </div>
 
+      {setupOpen && <SetupCheck t={t} locale={locale} connected={connected} starting={startingDaemon}
+        harnesses={harnesses} meta={runtimeMeta} folder={selectedWork?.WorkingDir}
+        refresh={refreshWorks} start={handleStartDaemon} close={() => setSetupOpen(false)}
+        configure={() => { setSetupOpen(false); setShowNewWorkModal(true); }} />}
       {showNewWorkModal && (
         <NewWorkModal
           initialAssistant={newWorkHarness}

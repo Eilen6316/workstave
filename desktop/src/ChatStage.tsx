@@ -74,6 +74,7 @@ interface ChatStageProps {
   infoDrawerOpen: boolean;
   composerRef: React.RefObject<HTMLTextAreaElement | null>;
   messagesEndRef: React.RefObject<HTMLDivElement | null>;
+  onSetup: () => void;
   onStartDaemon: () => void;
   onRefresh: () => void;
   onToggleManualCmd: () => void;
@@ -174,6 +175,7 @@ export function ChatStage({
   infoDrawerOpen,
   composerRef,
   messagesEndRef,
+  onSetup,
   onStartDaemon,
   onRefresh,
   onToggleManualCmd,
@@ -347,6 +349,7 @@ export function ChatStage({
               <h2>{t.daemonMissingTitle}</h2>
               <p>{connProblem === 'unreachable' ? t.daemonUnreachableDesc : t.daemonMissingDesc}</p>
               <div className="im-center-actions">
+                <button type="button" className="btn" onClick={onSetup}>{t.setup}</button>
                 <button
                   type="button"
                   className="btn btn-primary"
@@ -416,6 +419,7 @@ export function ChatStage({
                 ))}
               </div>}
               <div className="im-center-actions">
+                <button type="button" className="btn" onClick={onSetup}>{t.setup}</button>
                 <button type="button" className="btn" onClick={onOpenNewWorkModal}>
                   <PlusIcon size={15} />
                   {t.createWorkButton}
@@ -427,6 +431,7 @@ export function ChatStage({
               <h2>{selectedWork?.ID}</h2>
               <p>{t.emptyChatGuide}</p>
               <div className="im-center-actions">
+                <button type="button" className="btn" onClick={onSetup}>{t.setup}</button>
                 <button type="button" className="btn btn-primary" onClick={onCreateConversation}>
                   <PlusIcon size={15} />
                   {t.newConversation}

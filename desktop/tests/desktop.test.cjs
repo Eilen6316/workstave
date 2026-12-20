@@ -187,3 +187,18 @@ test('uncertain tasks require a note and recheck the attempt before retry', {tim
   await card.waitFor({state:'detached'});
   assert.deepEqual(decisions,[{resolution:'retry',note:'No writes or live process'}]);
 });
+
+test('setup shows detected assistants and leads to project configuration', {timeout:30000}, async t => {
+  const page = await launch(t, path => {
+    if (path === '/v1/harnesses') return {harnesses:[
+      {id:'codex',installed:true,models:[]},{id:'pi',installed:false,models:[]}
+    ]};
+  });
+  await page.locator('.harness-pill.active').filter({hasText:'Codex'}).waitFor();
+  await page.locator('.rail-brand-avatar').click();
+  const setup = page.locator('.setup-check');
+  await setup.locator('dl div').filter({hasText:'Codex'}).filter({hasText:/Detected|已检测到/}).waitFor();
+  await setup.locator('dl div').filter({hasText:/Not installed|未安装/}).waitFor();
+  await setup.locator('.btn-primary').click();
+  await page.locator('.modal-sheet .harness-card.active').filter({hasText:'Codex'}).waitFor();
+});

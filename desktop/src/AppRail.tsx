@@ -25,6 +25,7 @@ interface AppRailProps {
   hasRunningTask: boolean;
   consoleOpen: boolean;
   onSelectNav: (nav: NavSection) => void;
+  onSetup: () => void;
   onToggleConsole: () => void;
   onToggleTheme: () => void;
   onRefresh: () => void;
@@ -43,6 +44,7 @@ export function AppRail({
   hasRunningTask,
   consoleOpen,
   onSelectNav,
+  onSetup,
   onToggleConsole,
   onToggleTheme,
   onRefresh,
@@ -51,23 +53,14 @@ export function AppRail({
   return (
     <nav className="im-rail" aria-label={t.appName}>
       <div className="rail-top">
-        <div
-          className="rail-brand-avatar"
-          title={
-            connected
-              ? `${t.appName} · ${t.daemonConnected}`
-              : startingDaemon
-              ? t.daemonStarting
-              : `${t.appName} · ${t.daemonDisconnected}`
-          }
-        >
+        <button type="button" className="rail-brand-avatar" title={t.setup} aria-label={t.setup} onClick={onSetup}>
           <span>W</span>
           <span
             className={`rail-status-dot ${
               connected ? 'online' : startingDaemon ? 'busy' : 'offline'
             }`}
           />
-        </div>
+        </button>
 
         <div className="rail-nav-list">
           <button

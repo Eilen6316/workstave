@@ -302,6 +302,8 @@ export interface RuntimeMeta {
   runtimeFile: string;
   repoRoot: string;
   hasLocalBin: boolean;
+  gitVersion?: string | null;
+  goVersion?: string | null;
   found: boolean;
 }
 

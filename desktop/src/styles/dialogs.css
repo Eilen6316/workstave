@@ -146,3 +146,18 @@
     width: 276px;
   }
 }
+
+.setup-check {
+  margin: auto;
+  color: var(--foreground);
+  width: min(440px, 94vw);
+  border: 1px solid var(--border);
+  background: var(--popover);
+  border-radius: var(--radius-lg);
+  padding: 0;
+}
+.setup-check::backdrop { background: var(--scrim); }
+.setup-check dl { margin: 0; }
+.setup-check dl div { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; }
+.setup-check dd { text-align: right; overflow-wrap: anywhere; margin: 0; }
+.setup-check p { margin: 0; color: var(--muted-foreground); }

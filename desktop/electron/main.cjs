@@ -3,7 +3,7 @@
 // renderer process, and closing this window only detaches SSE streams without stopping the
 // Daemon or any background Work/Task (Engineering Contracts C5.1).
 const { app, BrowserWindow, clipboard, dialog, ipcMain } = require('electron');
-const { spawn } = require('node:child_process');
+const { spawn, execFile } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -134,16 +134,35 @@ function createWindow() {
   });
 }
 
+function versionOf(command, args, prefix) {
+  return new Promise(resolve => {
+    execFile(command, args, {
+      timeout: 2000, windowsHide: true, maxBuffer: 4096,
+      env: { ...process.env, GOTOOLCHAIN: 'local' },
+    }, (err, stdout) => {
+      const line = stdout?.trim().split('\n')[0];
+      resolve(!err && line?.startsWith(prefix) ? line.slice(0, 80) : null);
+    });
+  });
+}
+
 ipcMain.handle('workstave:runtime-meta', async () => {
   const file = runtimeFilePath();
   const repoRoot = path.resolve(__dirname, '..', '..');
   const binName = process.platform === 'win32' ? 'workstave.exe' : 'workstave';
   const localBin = path.join(repoRoot, 'bin', binName);
+  const hasLocalBin = fs.existsSync(localBin);
+  const [gitVersion, goVersion] = await Promise.all([
+    versionOf('git', ['--version'], 'git version '),
+    hasLocalBin ? null : versionOf('go', ['version'], 'go version '),
+  ]);
   return {
+    gitVersion,
+    goVersion,
     stateDir: defaultStateDir(),
     runtimeFile: file,
     repoRoot,
-    hasLocalBin: fs.existsSync(localBin),
+    hasLocalBin,
     found: fs.existsSync(file),
   };
 });
