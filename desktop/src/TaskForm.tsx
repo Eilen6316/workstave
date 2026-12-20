@@ -1,3 +1,5 @@
+import { recommend } from './recommend';
+import type { Task } from './types';
 import { taskTemplates } from './taskTemplates';
 import type { Locale } from './i18n';
 import React, { useState } from 'react';
@@ -9,6 +11,7 @@ export interface TaskFormProps {
   locale: Locale;
   t: Messages;
   selectedWork: Work;
+  history: Task[];
   harnesses: HarnessInfo[];
   onClose: () => void;
   onCreateTask: (payload: {
@@ -20,24 +23,29 @@ export interface TaskFormProps {
   }) => Promise<boolean>;
 }
 
-export function TaskForm({ locale, t, selectedWork, harnesses, onCreateTask, onClose }: TaskFormProps) {
+export function TaskForm({
+  history,
+  locale,
+  t,
+  selectedWork,
+  harnesses,
+  onCreateTask,
+  onClose,
+}: TaskFormProps) {
   const [title, setTitle] = useState('');
   const [goal, setGoal] = useState('');
   const [criteria, setCriteria] = useState('');
   const [chosen, setHarness] = useState('');
   const [submitting, setSubmitting] = useState(false);
-  const harness =
-    chosen ||
-    selectedWork.WorkerHarnesses?.find((id) => harnesses.some((h) => h.id === id && h.installed)) ||
-    selectedWork.MainHarness ||
-    harnesses.find((h) => h.installed)?.id ||
-    'codex';
+  const suggestion = recommend(goal, selectedWork, harnesses, history);
+  const harness = chosen || recommend('', selectedWork, harnesses, [])?.id || selectedWork.MainHarness;
+  const unavailable = harnesses.length > 0 && !harnesses.some((h) => h.installed && h.id === harness);
   const [model, setModel] = useState('');
 
   async function submitTask(e: React.FormEvent) {
     e.preventDefault();
     const description = goal.trim();
-    if (!description || submitting) return;
+    if (!description || submitting || unavailable) return;
     setSubmitting(true);
     try {
       const created = await onCreateTask({
@@ -87,6 +95,30 @@ export function TaskForm({ locale, t, selectedWork, harnesses, onCreateTask, onC
         autoFocus
         required
       />
+      {goal.trim() && suggestion && (
+        <div className="recommend-row">
+          <div>
+            <strong>
+              {t.recommend} · {formatHarnessName(suggestion.id)}
+            </strong>
+            <div className="meta-text">{t[suggestion.reason]}</div>
+          </div>
+          {harness !== suggestion.id && (
+            <button
+              type="button"
+              disabled={submitting}
+              className="btn btn-sm"
+              onClick={() => {
+                setHarness(suggestion.id);
+                setModel('');
+              }}
+            >
+              {t.adopt}
+            </button>
+          )}
+        </div>
+      )}
+      {unavailable && <span className="warn-note">{t.notInstalled}</span>}
       <details className="advanced-options">
         <summary>
           {t.advanced} · {formatHarnessName(harness)}
@@ -133,7 +165,11 @@ export function TaskForm({ locale, t, selectedWork, harnesses, onCreateTask, onC
         </div>
       </details>
       <div className="actions-row">
-        <button disabled={submitting || !goal.trim()} type="submit" className="btn btn-primary btn-sm">
+        <button
+          disabled={submitting || unavailable || !goal.trim()}
+          type="submit"
+          className="btn btn-primary btn-sm"
+        >
           {t.create}
         </button>
         <button type="button" className="btn btn-sm" onClick={onClose}>

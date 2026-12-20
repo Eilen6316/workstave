@@ -12,3 +12,5 @@
 .task-templates { display:flex; gap:8px; flex-wrap:wrap; border:0; margin:0; padding:0; }
 .task-templates legend { font-size:var(--text-caption); color:var(--muted-foreground); margin-bottom:8px; }
 .project-goal.input { height:auto; min-height:74px; padding:10px; resize:vertical; }
+.recommend-row { display:flex; align-items:center; justify-content:space-between; gap:8px; background:var(--selected); padding:12px; border-radius:var(--radius); }
+.recommend-row button { flex:none; }

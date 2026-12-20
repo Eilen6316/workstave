@@ -819,3 +819,25 @@ test('ease a project description suggests a name and creates only an unsent draf
  assert.equal(await page.locator('.nx-composer-input').inputValue(),'帮我开发一个天气看板，包含预报');
  assert.deepEqual(sent,[]);
 });
+
+test('ease suggests installed assistants from accepted work and waits for explicit selection',async t=>{
+ const submissions=[];
+ const page=await launch(t,(path,body)=>{
+  if(path==='/v1/works')return {works:[{ID:'w',MainHarness:'codex'}]};
+  if(path==='/v1/harnesses')return {harnesses:['codex','pi','claude-code'].map(id=>({id,installed:id!=='claude-code',models:[]}))};
+  if(path.endsWith('/tasks')){
+   if(body){submissions.push(body);return {created:true}}
+   return {tasks:['pi','claude-code','claude-code'].map((harness,i)=>({work_id:'w',id:'job'+i,title:'Write tests',harness,state:'completed'}))};
+  }
+ });
+ await page.locator('.sidebar-self-label').filter({hasText:'w'}).waitFor();
+ await page.keyboard.press('Control+2');
+ await page.locator('.task-item-card').first().waitFor();
+ await page.locator('.chat-header-actions button').click();
+ await page.locator('.task-goal').fill('test coverage');
+ await page.locator('.recommend-row button').click();
+ assert.equal(submissions.length,0);
+ await page.locator('.form-card button[type=submit]').click();
+ await page.locator('.task-goal').waitFor({state:'detached'});
+ assert.equal(submissions[0].harness,'pi');
+});

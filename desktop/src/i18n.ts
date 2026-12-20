@@ -125,6 +125,11 @@ export interface Messages {
   appendTemplate: string;
   goalLabel: string;
   goalDraft: string;
+  recommend: string;
+  adopt: string;
+  recentMatch: string;
+  poolMatch: string;
+  localMatch: string;
   teamActivity: string;
   draft: string;
   clearDraft: string;
@@ -380,6 +385,11 @@ const zh: Messages = {
   appendTemplate: '在现有内容后追加模板',
   goalLabel: '描述一下你想完成的事',
   goalDraft: '根据目标建议项目名。创建后目标会填入草稿，发送前可修改。',
+  recommend: '推荐助手',
+  adopt: '采用建议',
+  recentMatch: '本项目有已验收的同类任务',
+  poolMatch: '来自本项目已安装的协作助手',
+  localMatch: '本机可用的项目助手',
   teamActivity: '实时协作',
   draft: '草稿',
   clearDraft: '清空草稿',
@@ -673,6 +683,11 @@ const en: Messages = {
   appendTemplate: 'Append template to current draft',
   goalLabel: 'What would you like to accomplish?',
   goalDraft: 'Review the suggested name. Your goal opens as an editable draft and waits for you to send it.',
+  recommend: 'Suggested assistant',
+  adopt: 'Use suggestion',
+  recentMatch: 'Accepted similar work in this project',
+  poolMatch: 'Installed project worker',
+  localMatch: 'Available local assistant',
   teamActivity: 'Team activity',
   draft: 'Draft',
   clearDraft: 'Clear draft',
