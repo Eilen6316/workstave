@@ -1,3 +1,4 @@
+import { Transcript } from './Transcript';
 import React, { useState } from 'react';
 import { HARNESS_OPTIONS, HarnessIcon, HarnessSelect, ModelSelect } from './HarnessSelect';
 import {
@@ -73,7 +74,6 @@ interface ChatStageProps {
   consoleOpen: boolean;
   infoDrawerOpen: boolean;
   composerRef: React.RefObject<HTMLTextAreaElement | null>;
-  messagesEndRef: React.RefObject<HTMLDivElement | null>;
   onSetup: () => void;
   onStartDaemon: () => void;
   onRefresh: () => void;
@@ -174,7 +174,6 @@ export function ChatStage({
   consoleOpen,
   infoDrawerOpen,
   composerRef,
-  messagesEndRef,
   onSetup,
   onStartDaemon,
   onRefresh,
@@ -301,8 +300,9 @@ export function ChatStage({
       </header>
 
       {/* Scrollable Pure-White Transcript */}
-      <div className="nx-transcript">
-        <div className="nx-transcript-inner">
+      <Transcript key={JSON.stringify([selectedWork?.ID, selectedConvID])}
+        room={JSON.stringify([selectedWork?.ID, selectedConvID])} count={messages.length}
+        label={locale === 'zh-CN' ? '回到最新消息' : 'Jump to latest'}>
           {/* Quiet floating status pills tucked cleanly below the floating header */}
           {connected && (status?.paused || error || confirmedFacts.length > 0 || notifications.length > 0) && (
             <div className="nx-float-pills">
@@ -736,11 +736,9 @@ export function ChatStage({
                   </div>
                 )}
 
-              <div ref={messagesEndRef} />
             </div>
           )}
-        </div>
-      </div>
+      </Transcript>
 
       {/* Cumora-style Single Floating 24px Pill Composer over soft bottom fade */}
       {connected && (

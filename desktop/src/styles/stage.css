@@ -276,3 +276,13 @@
   color: var(--muted-foreground);
   font-size: var(--text-caption);
 }
+
+.nx-jump.btn {
+  position: absolute;
+  bottom: 88px;
+  align-self: center;
+  z-index: 7;
+  border-radius: 999px;
+  background: var(--popover);
+  box-shadow: var(--shadow-float);
+}

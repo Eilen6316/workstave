@@ -27,7 +27,8 @@ export function useWorkStream(
   const [usage, setUsage] = useState<WorkUsageSummary | null>(null);
   const [notifications, setNotifications] = useState<WorkNotification[]>([]);
   const [allConversations, setAllConversations] = useState<Conversation[]>([]);
-  const [messages, setMessages] = useState<Message[]>([]);
+  const [thread, setThread] = useState<{id: string; messages: Message[]}>();
+  const messages = thread?.id === selectedConvID ? thread.messages : [];
   const [liveDraft, setLiveDraft] = useState<LiveDraft | null>(null);
   const [consoleEntries, setConsoleEntries] = useState<LiveEvent[]>([]);
   const [tasks, setTasks] = useState<Task[]>([]);
@@ -89,7 +90,7 @@ export function useWorkStream(
       try {
         const res = await api.listMessages(convID);
         if (request !== messageRequest.current || selectedConvIDRef.current !== convID) return;
-        setMessages(res.messages || []);
+        setThread({ id: convID, messages: res.messages || [] });
       } catch (err) {
         if (request === messageRequest.current && convID === selectedConvIDRef.current) handleError(err);
       }
@@ -205,7 +206,7 @@ export function useWorkStream(
   }, [api, connected, selectedWorkID, refreshWorkDetail, refreshMessages, handleError]);
 
   useEffect(() => {
-    setMessages([]);
+    setThread(undefined);
     if (connected && selectedConvID) {
       void refreshMessages(selectedConvID);
     }

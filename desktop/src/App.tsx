@@ -64,7 +64,6 @@ export function App() {
   const [newWorkModel, setNewWorkModel] = useState('');
   const [prompt, setPrompt] = useState('');
   const composerRef = useRef<HTMLTextAreaElement | null>(null);
-  const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const {
     reconnecting,
     facts,
@@ -120,10 +119,6 @@ export function App() {
       composerRef
     );
   const [nowMS, setNowMS] = useState(() => Date.now());
-  useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages.length, liveDraft?.text, activeNav]);
-
   useEffect(() => {
     const el = composerRef.current;
     if (!el) return;
@@ -308,7 +303,6 @@ export function App() {
               consoleOpen={consoleOpen}
               infoDrawerOpen={infoDrawerOpen}
               composerRef={composerRef}
-              messagesEndRef={messagesEndRef}
               onStartDaemon={() => void handleStartDaemon()}
               onRefresh={() => void refreshWorks()}
               onToggleManualCmd={() => setShowManualCmd((v) => !v)}

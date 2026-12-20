@@ -1,0 +1,68 @@
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+
+interface ReadingPosition {
+  top: number;
+  seen: number;
+}
+
+const positions = new Map<string, ReadingPosition>();
+
+export function Transcript({room, count, label, children}: {
+  room: string;
+  count: number;
+  label: string;
+  children: ReactNode;
+}) {
+  const viewport = useRef<HTMLDivElement>(null);
+  const content = useRef<HTMLDivElement>(null);
+  const [reading, setReading] = useState(() => positions.get(room));
+  const following = useRef(!reading);
+  const initialized = useRef(false);
+
+  function latest() {
+    following.current = true;
+    positions.delete(room);
+    setReading(undefined);
+    const node = viewport.current;
+    if (node) node.scrollTop = node.scrollHeight;
+  }
+
+  useLayoutEffect(() => {
+    if (!count || initialized.current) return;
+    initialized.current = true;
+    const node = viewport.current!;
+    if (reading) node.scrollTop = reading.top;
+    else latest();
+  }, [count, reading]);
+
+  useLayoutEffect(() => {
+    const node = viewport.current!;
+    const observer = new ResizeObserver(() => {
+      if (following.current && initialized.current) node.scrollTop = node.scrollHeight;
+    });
+    observer.observe(content.current!);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+
+  return <>
+    <div className="nx-transcript" ref={viewport} onScroll={event => {
+      if (!initialized.current) return;
+      const node = event.currentTarget;
+      if (node.scrollHeight - node.clientHeight - node.scrollTop < 36) {
+        if (!following.current) latest();
+        return;
+      }
+      following.current = false;
+      const previous = positions.get(room);
+      const next = { top: node.scrollTop, seen: previous?.seen ?? count };
+      positions.set(room, next);
+      if (!previous) setReading(next);
+    }}>
+      <div className="nx-transcript-inner" ref={content}>{children}</div>
+    </div>
+    {reading && count > 0 && <button type="button" className="nx-jump btn" onClick={latest}>
+      ↓ {label}{count > reading.seen && ' · +' + (count - reading.seen)}
+    </button>}
+  </>;
+}

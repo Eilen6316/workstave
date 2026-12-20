@@ -269,3 +269,33 @@ test(
     assert.ok(job.cancel_requested);
   }
 );
+
+async function twoChats(t, respond) {
+  return launch(t, (path, body) => {
+    if (path === '/v1/works') return { works: [{ ID: 'w', MainHarness: 'codex', WorkingDir: '' }] };
+    if (path.endsWith('/conversations')) return { conversations: [
+      { ID:'a', WorkID:'w', Title:'Alpha' }, { ID:'b', WorkID:'w', Title:'Beta' }
+    ] };
+    return respond(path,body);
+  });
+}
+
+test('return to a reading position and explicitly follow the latest message', {timeout:30000}, async t => {
+  const page = await twoChats(t, path => {
+    if (path.endsWith('/a/messages')) return {messages:Array.from({length:100},(_,i)=>({
+      ID:String(i), Role:'user', Body:'Line '+i, CreatedAt:1
+    }))};
+    if (path.endsWith('/b/messages')) return {messages:[{ID:'b', Role:'user', Body:'Other room',CreatedAt:1}]};
+  });
+  await page.getByText('Line 99',{exact:true}).waitFor();
+  const viewport = page.locator('.nx-transcript');
+  await viewport.evaluate(el=>el.scrollTop=180);
+  await page.locator('.nx-jump').waitFor();
+  await page.locator('.chat-row').filter({hasText:'Beta'}).click();
+  await page.getByText('Other room').waitFor();
+  await page.locator('.chat-row').filter({hasText:'Alpha'}).click();
+  await page.locator('.nx-jump').waitFor();
+  assert.ok(Math.abs(await viewport.evaluate(el=>el.scrollTop)-180)<3);
+  await page.locator('.nx-jump').click();
+  await page.waitForFunction(()=>{const el=document.querySelector('.nx-transcript');return el.scrollHeight-el.scrollTop-el.clientHeight<3});
+});
