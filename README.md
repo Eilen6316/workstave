@@ -32,6 +32,29 @@ npm start
 3. In **Tasks**, enter a goal. The title defaults to the first 48 characters of the first line. Expand **More settings** for a title, acceptance criteria, assistant or model.
 4. In chat, open **Team activity** using the top-right menu. Inspect dependencies, the latest output, elapsed time when available, reported usage and Git changes. Approve work, request cancellation or accept a reviewed result. Cancellation remains pending until the actual stop is observed.
 
+### Desktop navigation and shortcuts
+
+Use the **⌘** button on the left rail or **Ctrl+K** to open the command palette. Type a command name such as `theme` or `setup`. Shortcuts apply while the Workstave window has focus. On macOS use **⌘** in place of **Ctrl**. Other open dialogs and active input method composition take priority.
+
+| Shortcut | Action |
+| --- | --- |
+| Ctrl+K | Open or close the command palette |
+| Ctrl+F | Search current project chats by title or ID, and active projects by ID or folder path |
+| Ctrl+N | Create a chat in the current project while connected |
+| Ctrl+1 / 2 / 3 / 4 | Switch to Chats, Tasks, Shared or Members |
+| Ctrl + backtick | Toggle the console |
+| ↑ / ↓ and Enter | Select and open a search result or run a command |
+| Esc in search | Clear the query, then press again to close |
+
+Search highlights matches in visible titles. It does not search message bodies or archived items. Drafts are stored locally without encryption, separately for each state directory, project and chat. Use × in the composer to discard one.
+
+### Reading long chats
+
+- Scroll up to read without following incoming replies. Use **Jump to latest** to resume. Older messages load on demand when the local service supports paging.
+- Assistant replies support Markdown tables, headings, quotes, lists and fenced code. Wide tables and code scroll inside the bubble. Long code previews expand on demand and the copy button uses the full block.
+- A skeleton appears while an uncached chat loads. Cached history stays visible during refresh. System reduced-motion settings disable decorative transitions and animations.
+- The desktop uses system fonts and a shared scale for text, spacing and focus indicators. Switch light and dark modes from the rail or command palette. In a narrow chat pane the editor sits above the controls, leaving room for multiline drafts.
+
 ### Reliability and recovery
 
 | Situation | What happens |
@@ -45,7 +68,7 @@ npm start
 
 ### Desktop tests
 
-From `desktop/`, run `npm run typecheck`, `npm run build`, then `npm test` with a graphical display. Headless Linux CI uses `xvfb-run -a npm test`. The Electron tests use isolated state and a simulated loopback service. The stream test covers replay, cursor handling and live frames. These checks do not exercise paid assistants.
+From `desktop/`, run `npm run typecheck`, `npm run build`, then `npm test` with a graphical display. Headless Linux CI uses `xvfb-run -a npm test`. The Electron tests use isolated state and a simulated loopback service. Desktop cases cover large chat histories, search, keyboard navigation, compact dark layout and reduced motion. The stream test covers replay, cursor handling and live frames. These checks do not exercise paid assistants.
 
 ### Important notes
 
@@ -140,6 +163,29 @@ npm start
 3. 在**任务**页输入目标即可创建任务。默认标题取目标首行的前 48 个字符。展开**更多设置**可指定标题、验收标准、助手和模型。
 4. 点击聊天窗口右上角的**实时协作**，查看任务依赖、最近输出、可用的运行时长、助手上报的用量和 Git 改动。可以批准任务、申请取消或验收结果。发出取消请求后仍需等待进程实际停止。
 
+### 桌面端导航与快捷键
+
+点击左侧导航栏的 **⌘** 按钮，或按 **Ctrl+K** 打开命令面板。输入“主题”“环境检查”等关键词即可找到操作。快捷键仅在 Workstave 窗口获得焦点时生效，macOS 可用 **⌘** 代替 **Ctrl**。其他对话框打开或输入法正在组字时，快捷键会让出按键。
+
+| 快捷键 | 操作 |
+| --- | --- |
+| Ctrl+K | 打开或关闭命令面板 |
+| Ctrl+F | 按标题或 ID 搜索当前项目的对话，按 ID 或目录路径搜索未归档项目 |
+| Ctrl+N | 连接正常时在当前项目新建对话 |
+| Ctrl+1 / 2 / 3 / 4 | 依次切换到消息、任务、共识、成员 |
+| Ctrl + 反引号 | 显示或隐藏执行终端 |
+| ↑ / ↓ 和 Enter | 选择并打开搜索结果，或执行命令 |
+| 搜索时按 Esc | 清空关键词，再按一次关闭 |
+
+搜索会高亮标题中匹配的文字，范围不含消息正文和已归档内容。草稿按状态目录、项目和对话分别保存在本机，未加密。点击输入框中的 × 可清除当前草稿。
+
+### 阅读长对话
+
+- 向上翻阅时，新回复不会把阅读位置拉回底部。点击**回到最新消息**恢复跟随。本地服务支持分页时，可按需加载更早的消息。
+- 助手回复支持 Markdown 表格、标题、引用、列表和围栏代码块。宽表格和代码可在气泡内横向滚动。长代码可展开，复制按钮会复制完整代码。
+- 首次读取未缓存的对话时显示骨架屏。刷新已有缓存的对话时保留原内容。开启系统“减少动态效果”后，界面会关闭装饰性过渡和动画。
+- 桌面端使用系统字体和统一的字号、间距与焦点样式。可从左侧导航栏或命令面板切换深浅主题。聊天区域较窄时，输入框移到操作按钮上方，方便编辑多行草稿。
+
 ### 稳定性与恢复
 
 | 场景 | 处理方式 |
@@ -153,7 +199,7 @@ npm start
 
 ### 桌面端测试
 
-进入 `desktop/`，依次运行 `npm run typecheck`、`npm run build` 和 `npm test`。Electron 测试需要图形环境，无显示器的 Linux CI 使用 `xvfb-run -a npm test`。测试使用独立目录和模拟本地服务，覆盖桌面交互、断流回放、游标和临时事件，不调用付费助手。
+进入 `desktop/`，依次运行 `npm run typecheck`、`npm run build` 和 `npm test`。Electron 测试需要图形环境，无显示器的 Linux CI 使用 `xvfb-run -a npm test`。测试使用独立目录和模拟本地服务，覆盖长对话、搜索、键盘导航、窄窗口深色布局、减少动态效果、断流回放、游标和临时事件，不调用付费助手。
 
 ### 重要说明
 
