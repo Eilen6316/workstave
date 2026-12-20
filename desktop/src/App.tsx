@@ -1,31 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ComposerBar } from './ComposerBar';
+import { AppRail, type NavSection } from './AppRail';
+import { ChatInfoDrawer } from './ChatInfoDrawer';
+import { ChatListPane } from './ChatListPane';
+import { ChatStage, type LiveDraft } from './ChatStage';
 import { ConfirmDialog } from './ConfirmDialog';
-import { HARNESS_OPTIONS, HarnessIcon } from './HarnessSelect';
+import { FactsWorkspace } from './FactsWorkspace';
 import {
   dictionaries,
   displayConversationName,
-  formatHarnessName,
-  formatTokens,
   initialLocale,
   saveLocale,
   type Locale,
 } from './i18n';
-import {
-  AlertIcon,
-  CheckIcon,
-  CopyIcon,
-  LayersIcon,
-  PauseIcon,
-  PlayIcon,
-  PlusIcon,
-  RefreshIcon,
-} from './icons';
-import { Inspector, type InspectorTab } from './Inspector';
 import { LiveConsole } from './LiveConsole';
-import { MessageThread } from './MessageThread';
-import { Sidebar } from './Sidebar';
-import { TopologyView } from './TopologyView';
+import { MembersView } from './MembersView';
+import { TasksWorkspace } from './TasksWorkspace';
 import { NewWorkModal } from './WorkModal';
 import type {
   Conversation,
@@ -49,14 +38,6 @@ function makeID(prefix: string): string {
 
 type ConnectionProblem = '' | 'missing' | 'unreachable';
 
-interface LiveDraft {
-  conversationId: string;
-  messageId: string;
-  runId: string;
-  text: string;
-  interrupted: boolean;
-}
-
 function classifyError(raw: string): { problem: ConnectionProblem; message: string } {
   if (raw.includes('DAEMON_NOT_RUNNING:')) {
     return { problem: 'missing', message: '' };
@@ -71,6 +52,11 @@ function classifyError(raw: string): { problem: ConnectionProblem; message: stri
 export function App() {
   const api = window.workstave;
   const [locale, setLocale] = useState<Locale>(initialLocale);
+  const [theme, setTheme] = useState<'light' | 'dark'>(() =>
+    typeof document !== 'undefined' && document.documentElement.classList.contains('dark')
+      ? 'dark'
+      : 'light'
+  );
   const t = dictionaries[locale];
 
   const [connected, setConnected] = useState(false);
@@ -97,9 +83,9 @@ export function App() {
   const [consoleOpen, setConsoleOpen] = useState(false);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [events, setEvents] = useState<WorkEvent[]>([]);
-  const [mainView, setMainView] = useState<'chat' | 'topology'>('chat');
-  const [inspectorOpen, setInspectorOpen] = useState(false);
-  const [inspectorTab, setInspectorTab] = useState<InspectorTab>('state');
+
+  const [activeNav, setActiveNav] = useState<NavSection>('chats');
+  const [infoDrawerOpen, setInfoDrawerOpen] = useState(false);
   const [showNewWorkModal, setShowNewWorkModal] = useState(false);
   const [pendingDeleteWork, setPendingDeleteWork] = useState<Work | null>(null);
   const [pendingDeleteConv, setPendingDeleteConv] = useState<Conversation | null>(null);
@@ -121,6 +107,19 @@ export function App() {
     const next: Locale = locale === 'zh-CN' ? 'en' : 'zh-CN';
     setLocale(next);
     saveLocale(next);
+  };
+
+  const toggleTheme = () => {
+    setTheme((prev) => {
+      const next = prev === 'dark' ? 'light' : 'dark';
+      document.documentElement.classList.toggle('dark', next === 'dark');
+      try {
+        window.localStorage.setItem('workstave.theme', next);
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
   };
 
   const handleError = useCallback(
@@ -334,13 +333,13 @@ export function App() {
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages.length, liveDraft?.text]);
+  }, [messages.length, liveDraft?.text, activeNav]);
 
   useEffect(() => {
     const el = composerRef.current;
     if (!el) return;
     el.style.height = 'auto';
-    el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
+    el.style.height = `${Math.min(el.scrollHeight, 150)}px`;
   }, [prompt]);
 
   useEffect(() => {
@@ -358,20 +357,16 @@ export function App() {
   useEffect(() => {
     if (!hasRunningTask) return;
     setNowMS(Date.now());
-    const timer = window.setInterval(() => {
-      setNowMS(Date.now());
-    }, 1000);
+    const timer = window.setInterval(() => setNowMS(Date.now()), 1000);
     return () => window.clearInterval(timer);
   }, [hasRunningTask]);
 
   if (!api) {
     return (
-      <div className="empty-state" style={{ padding: 24 }}>
+      <div className="im-center-card" style={{ margin: '80px auto' }}>
         <h2>{t.preloadMissingTitle}</h2>
         <p>{t.preloadMissingDesc}</p>
-        <div className="code-row">
-          <span className="code-inline">cd desktop &amp;&amp; npm start</span>
-        </div>
+        <code>cd desktop &amp;&amp; npm start</code>
       </div>
     );
   }
@@ -403,7 +398,7 @@ export function App() {
       const conv = await api!.createConversation(created.ID);
       setSelectedWorkID(created.ID);
       setSelectedConvID(conv.ID);
-      setMainView('chat');
+      setActiveNav('chats');
       await refreshWorks();
       await refreshWorkDetail(created.ID);
       window.setTimeout(() => composerRef.current?.focus(), 60);
@@ -417,7 +412,7 @@ export function App() {
     try {
       const created = await api!.createConversation(selectedWorkID);
       setSelectedConvID(created.ID);
-      setMainView('chat');
+      setActiveNav('chats');
       await refreshWorkDetail(selectedWorkID);
       window.setTimeout(() => composerRef.current?.focus(), 60);
     } catch (err) {
@@ -425,10 +420,10 @@ export function App() {
     }
   }
 
-  async function submitMessage(overrideText?: string) {
-    const text = (overrideText ?? prompt).trim();
+  async function submitMessage() {
+    const text = prompt.trim();
     if (!connected || !text) return;
-    if (overrideText === undefined) setPrompt('');
+    setPrompt('');
     try {
       let workID = selectedWorkID;
       let convID = selectedConvID;
@@ -516,15 +511,6 @@ export function App() {
     }
   }
 
-  function toggleInspectorTab(tab: InspectorTab) {
-    if (inspectorOpen && inspectorTab === tab) {
-      setInspectorOpen(false);
-    } else {
-      setInspectorTab(tab);
-      setInspectorOpen(true);
-    }
-  }
-
   async function handleArchiveWork(workID: string, archived: boolean) {
     try {
       await api!.archiveWork(workID, archived);
@@ -571,7 +557,7 @@ export function App() {
         setSelectedConvID('');
       } else if (!archived) {
         setSelectedConvID(convID);
-        setMainView('chat');
+        setActiveNav('chats');
       }
       if (selectedWorkID) await refreshWorkDetail(selectedWorkID);
     } catch (err) {
@@ -597,7 +583,14 @@ export function App() {
   const archivedConversations = allConversations.filter((c) => !!c.ArchivedAt);
   const selectedWork = works.find((w) => w.ID === selectedWorkID) || null;
   const selectedConv = conversations.find((c) => c.ID === selectedConvID) || null;
-  const confirmedFacts = facts.filter((f) => f.Status === 'confirmed');
+  const confirmedFactCount = facts.filter((f) => f.Status === 'confirmed').length;
+  const attentionTaskCount = tasks.filter(
+    (tk) =>
+      tk.state === 'pending_acceptance' ||
+      tk.state === 'needs_reconciliation' ||
+      (!!tk.approval_pending && (tk.state === 'pending' || tk.state === 'waiting_deps'))
+  ).length;
+
   const currentConvLabel = selectedConvID
     ? displayConversationName(
         selectedWorkID,
@@ -606,35 +599,46 @@ export function App() {
         t.defaultConversationName
       )
     : '';
-  const activeHere =
-    status?.main_state === 'processing' && status.active_item?.conversation_id === selectedConvID;
-  const queuedHere =
-    status?.pending_items?.some((item) => item.conversation_id === selectedConvID) ?? false;
-
   const activeHarness = selectedWork ? selectedWork.MainHarness : newWorkHarness;
-  const showBusyPill =
-    status && (status.main_state !== 'idle' || status.pending_count > 0 || status.paused);
 
   return (
-    <div className={`workspace ${inspectorOpen ? '' : 'inspector-closed'}`}>
-      <Sidebar
+    <div className="im-shell">
+      <AppRail
         t={t}
         connected={connected}
         startingDaemon={startingDaemon}
+        theme={theme}
+        activeNav={activeNav}
+        attentionTaskCount={attentionTaskCount}
+        confirmedFactCount={confirmedFactCount}
+        hasRunningTask={hasRunningTask}
+        consoleOpen={consoleOpen}
+        onSelectNav={(nav) => {
+          setActiveNav(nav);
+          if (nav !== 'chats') setInfoDrawerOpen(false);
+        }}
+        onToggleConsole={() => setConsoleOpen((v) => !v)}
+        onToggleTheme={toggleTheme}
+        onRefresh={() => void refreshWorks()}
+        onToggleLocale={toggleLocale}
+      />
+
+      <ChatListPane
+        t={t}
+        connected={connected}
         works={works}
         archivedWorks={archivedWorks}
         selectedWork={selectedWork}
-        harnesses={harnesses}
         conversations={conversations}
         archivedConversations={archivedConversations}
         selectedConvID={selectedConvID}
-        mainView={mainView}
+        status={status}
         topology={topology}
         onSelectWork={(id) => {
           setSelectedWorkID(id);
           setSelectedConvID('');
           setLiveDraft(null);
-          setMainView('chat');
+          setActiveNav('chats');
         }}
         onOpenNewWorkModal={() => setShowNewWorkModal(true)}
         onArchiveWork={handleArchiveWork}
@@ -642,362 +646,252 @@ export function App() {
         onCreateConversation={createNewConversation}
         onSelectConversation={(cid) => {
           setSelectedConvID(cid);
-          setMainView('chat');
+          setActiveNav('chats');
         }}
         onRenameConversation={handleRenameConversation}
         onArchiveConversation={handleArchiveConversation}
         onRequestDeleteConversation={(c) => setPendingDeleteConv(c)}
-        onOpenTopology={() => {
-          setMainView('topology');
-          setInspectorOpen(false);
-        }}
-        onRefresh={() => void refreshWorks()}
-        onToggleLocale={toggleLocale}
       />
 
-      <main className="main-pane">
-        {/* Ultra-clean Apple / Claude-style topbar */}
-        <header className="topbar">
-          <div className="topbar-title">
-            {!(connected && mainView === 'chat' && messages.length === 0) && (
-              <h1>
-                {connected
-                  ? mainView === 'topology'
-                    ? t.topoTitle
-                    : currentConvLabel || selectedWorkID || t.appName
-                  : t.appName}
-              </h1>
-            )}
-            {connected && showBusyPill && status && (
-              <span
-                className={`status-pill ${
-                  status.main_state === 'blocked_unknown'
-                    ? 'err'
-                    : status.main_state === 'processing' || status.paused
-                    ? 'warn'
-                    : ''
-                }`}
-              >
-                {status.main_state === 'processing' && <span className="dot warn pulse" />}
-                {status.main_state === 'blocked_unknown'
-                  ? t.mainBlockedUnknown
-                  : status.main_state === 'processing'
-                  ? t.mainProcessing
-                  : status.pending_count > 0
-                  ? t.queuedCount(status.pending_count)
-                  : t.pauseDispatch}
-              </span>
-            )}
-          </div>
-
-          {connected && selectedWorkID && (
-            <div className="topbar-controls">
-              <button
-                type="button"
-                className={`pill-btn ${consoleOpen ? 'pill-btn-active' : ''}`}
-                title={t.consoleShortcut}
-                onClick={() => setConsoleOpen((v) => !v)}
-              >
-                {hasRunningTask && <span className="dot warn pulse" />}
-                <span>{t.consoleTitle}</span>
-              </button>
-              {status && (
-                <button
-                  type="button"
-                  className={`pill-btn ${status.paused ? 'pill-btn-warn' : ''}`}
-                  title={status.paused ? t.unpauseTooltip : t.pauseTooltip}
-                  onClick={() => void handleTogglePause()}
-                >
-                  {status.paused ? <PlayIcon /> : <PauseIcon />}
-                  <span>{status.paused ? t.unpauseDispatch : t.pauseDispatch}</span>
-                </button>
-              )}
-
-              {!inspectorOpen && (
-                <div className="pill-cluster" role="group" aria-label={t.toggleInspector}>
-                  <button
-                    type="button"
-                    className="cluster-btn"
-                    onClick={() => toggleInspectorTab('state')}
-                  >
-                    <span>{t.tabState}</span>
-                    {confirmedFacts.length > 0 && (
-                      <span className="cluster-badge">{confirmedFacts.length}</span>
-                    )}
-                  </button>
-                  <button
-                    type="button"
-                    className="cluster-btn"
-                    onClick={() => toggleInspectorTab('tasks')}
-                  >
-                    <span>{t.tabTasks}</span>
-                    {notifications.length > 0 ? (
-                      <span className="cluster-badge warn">{notifications.length}</span>
-                    ) : tasks.length > 0 ? (
-                      <span className="cluster-badge">{tasks.length}</span>
-                    ) : null}
-                  </button>
-                  <button
-                    type="button"
-                    className="cluster-btn"
-                    onClick={() => toggleInspectorTab('usage')}
-                  >
-                    <span className={usage && usage.total_tokens > 0 ? 'mono' : ''}>
-                      {usage && usage.total_tokens > 0
-                        ? formatTokens(usage.total_tokens)
-                        : t.tabUsage}
-                    </span>
-                  </button>
-                </div>
-              )}
-            </div>
-          )}
-        </header>
-
-        {connected && status?.paused && (
-          <div className="paused-strip">
-            <span>{t.pausedBanner}</span>
-            <button
-              type="button"
-              className="btn"
-              onClick={() => void handleTogglePause()}
-              style={{ minHeight: 26, fontSize: 12 }}
-            >
-              {t.unpauseDispatch}
-            </button>
-          </div>
-        )}
-
-        {error && (
-          <div className="alert-strip" role="alert">
-            <AlertIcon />
-            <span>{error}</span>
-          </div>
-        )}
-
-        {connected && mainView === 'topology' && topology ? (
-          <TopologyView
-            t={t}
-            topology={topology}
-            harnesses={harnesses}
-            selectedConvID={selectedConvID}
-            onSelectConversation={(cid) => {
-              setSelectedConvID(cid);
-              setMainView('chat');
-            }}
-            onOpenStateTab={() => {
-              setInspectorOpen(true);
-              setInspectorTab('state');
-            }}
-            onOpenTasksTab={() => {
-              setInspectorOpen(true);
-              setInspectorTab('tasks');
-            }}
-            onAcceptTask={async (taskID) => {
-              try {
-                await api.acceptTask(taskID);
-                if (selectedWorkID) await refreshWorkDetail(selectedWorkID);
-              } catch (err) {
-                handleError(err);
+      <div className="im-stage-column">
+        <div className="im-stage-main">
+          {activeNav === 'chats' && (
+            <ChatStage
+              locale={locale}
+              t={t}
+              connected={connected}
+              connProblem={connProblem}
+              startingDaemon={startingDaemon}
+              showManualCmd={showManualCmd}
+              daemonCommand={daemonCommand}
+              copiedCmd={copiedCmd}
+              runtimeMeta={runtimeMeta}
+              error={error}
+              works={works}
+              selectedWork={selectedWork}
+              selectedConvID={selectedConvID}
+              currentConvLabel={currentConvLabel}
+              status={status}
+              facts={facts}
+              notifications={notifications}
+              tasks={tasks}
+              messages={messages}
+              liveDraft={liveDraft}
+              harnesses={harnesses}
+              activeHarness={activeHarness}
+              newWorkHarness={newWorkHarness}
+              newWorkModel={newWorkModel}
+              prompt={prompt}
+              nowMS={nowMS}
+              hasRunningTask={hasRunningTask}
+              consoleOpen={consoleOpen}
+              infoDrawerOpen={infoDrawerOpen}
+              composerRef={composerRef}
+              messagesEndRef={messagesEndRef}
+              onStartDaemon={() => void handleStartDaemon()}
+              onRefresh={() => void refreshWorks()}
+              onToggleManualCmd={() => setShowManualCmd((v) => !v)}
+              onCopyDaemonCommand={() => void handleCopyDaemonCommand()}
+              onCopyText={(txt) => void handleCopyText(txt)}
+              onTogglePause={() => void handleTogglePause()}
+              onToggleConsole={() => setConsoleOpen((v) => !v)}
+              onToggleInfoDrawer={() => setInfoDrawerOpen((v) => !v)}
+              onCreateConversation={() => void createNewConversation()}
+              onOpenNewWorkModal={() => setShowNewWorkModal(true)}
+              onOpenFactsView={() => setActiveNav('facts')}
+              onOpenTasksView={() => setActiveNav('tasks')}
+              onPromptChange={setPrompt}
+              onSubmitMessage={() => void submitMessage()}
+              onSwitchWorkHarness={(h) => void handleSwitchWorkHarness(h)}
+              onUpdateWorkModel={(m) => void handleUpdateWorkModel(m)}
+              onChangeNewWorkHarness={(h) => {
+                setNewWorkHarness(h);
+                setNewWorkModel('');
+              }}
+              onChangeNewWorkModel={setNewWorkModel}
+              onApproveTask={(tid, h) => void handleApproveTask(tid, h)}
+              onAcceptTask={(tid) =>
+                void api
+                  .acceptTask(tid)
+                  .then(() => {
+                    if (selectedWorkID) return refreshWorkDetail(selectedWorkID);
+                  })
+                  .catch(handleError)
               }
-            }}
-          />
-        ) : (
-          <div className="thread-scroll">
-            {!connected ? (
-              <div className="welcome-center">
-                <h2 className="welcome-title">{t.daemonMissingTitle}</h2>
-                <p className="welcome-sub">
-                  {connProblem === 'unreachable' ? t.daemonUnreachableDesc : t.daemonMissingDesc}
-                </p>
-                <div className="actions-row" style={{ justifyContent: 'center', marginTop: 8 }}>
-                  <button
-                    type="button"
-                    className="btn btn-primary"
-                    disabled={startingDaemon}
-                    onClick={() => void handleStartDaemon()}
-                  >
-                    <PlayIcon />
-                    {startingDaemon ? t.daemonStarting : t.daemonStartButton}
-                  </button>
-                  <button
-                    type="button"
-                    className="btn"
-                    disabled={startingDaemon}
-                    onClick={() => void refreshWorks()}
-                  >
-                    <RefreshIcon />
-                    {t.retryConnect}
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-ghost"
-                    onClick={() => setShowManualCmd((v) => !v)}
-                  >
-                    {t.showTerminalCommand}
-                  </button>
-                </div>
-                {showManualCmd && (
-                  <div style={{ width: '100%', textAlign: 'left', marginTop: 12 }}>
-                    <div className="code-row">
-                      <span className="code-inline">{daemonCommand}</span>
-                      <button
-                        type="button"
-                        className="btn"
-                        onClick={() => void handleCopyDaemonCommand()}
-                      >
-                        {copiedCmd ? <CheckIcon /> : <CopyIcon />}
-                        {copiedCmd ? t.copied : t.copy}
-                      </button>
-                    </div>
-                    {runtimeMeta && (
-                      <div className="meta-text" style={{ marginTop: 6 }}>
-                        {t.daemonDiscoveryPath}: <span className="mono">{runtimeMeta.runtimeFile}</span>
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            ) : works.length === 0 ? (
-              <div className="welcome-center">
-                <h2 className="welcome-title">{t.welcomeGreeting}</h2>
-                <p className="welcome-sub">{t.noWorksDesc}</p>
-                <div className="harness-picker" style={{ justifyContent: 'center' }}>
-                  {HARNESS_OPTIONS.map((h) => (
-                    <button
-                      key={h}
-                      type="button"
-                      className={`harness-opt ${newWorkHarness === h ? 'active' : ''}`}
-                      onClick={() => {
-                        setNewWorkHarness(h);
-                        setNewWorkModel('');
-                      }}
-                    >
-                      <HarnessIcon harness={h} size={15} />
-                      <span>{formatHarnessName(h)}</span>
-                    </button>
-                  ))}
-                </div>
-                <div className="starter-grid">
-                  {t.starterPrompts.map((sample) => (
-                    <button
-                      key={sample}
-                      type="button"
-                      className="starter-card"
-                      onClick={() => {
-                        setPrompt(sample);
-                        composerRef.current?.focus();
-                      }}
-                    >
-                      {sample}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            ) : !selectedConvID ? (
-              <div className="welcome-center">
-                <h2 className="welcome-title">{t.welcomeGreeting}</h2>
-                <p className="welcome-sub">{t.emptyConversationDesc}</p>
-                <div className="actions-row" style={{ justifyContent: 'center' }}>
-                  <button
-                    type="button"
-                    className="btn btn-primary"
-                    onClick={() => void createNewConversation()}
-                  >
-                    <PlusIcon />
-                    {t.newConversation}
-                  </button>
-                </div>
-              </div>
-            ) : messages.length === 0 ? (
-              <div className="welcome-center">
-                <h2 className="welcome-title">{currentConvLabel || t.welcomeGreeting}</h2>
-                <p className="welcome-sub">{t.emptyConversationDesc}</p>
-                {confirmedFacts.length > 0 && (
-                  <button
-                    type="button"
-                    className="shared-whisper"
-                    onClick={() => {
-                      setInspectorTab('state');
-                      setInspectorOpen(true);
-                    }}
-                  >
-                    <LayersIcon />
-                    <span>{t.sharedContextActive(confirmedFacts.length)}</span>
-                  </button>
-                )}
-                <div className="starter-grid">
-                  {t.starterPrompts.map((sample) => (
-                    <button
-                      key={sample}
-                      type="button"
-                      className="starter-card"
-                      onClick={() => {
-                        setPrompt(sample);
-                        composerRef.current?.focus();
-                      }}
-                    >
-                      {sample}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            ) : (
-              <MessageThread
-                t={t}
-                messages={messages}
-                tasks={tasks}
-                activeHarness={activeHarness}
-                selectedConvID={selectedConvID}
-                liveDraft={liveDraft}
-                activeHere={activeHere}
-                queuedHere={queuedHere}
-                nowMS={nowMS}
-                messagesEndRef={messagesEndRef}
-                onCopyText={(txt) => void handleCopyText(txt)}
-                onApproveTask={(taskID, harness) => void handleApproveTask(taskID, harness)}
-                onAcceptTask={(taskID) =>
-                  void api.acceptTask(taskID).then(() => {
-                    if (selectedWorkID) void refreshWorkDetail(selectedWorkID);
+              onReconcileRetry={(tid) =>
+                void api
+                  .reconcileTask(tid, 'retry', 'Retried from chat')
+                  .then(() => {
+                    if (selectedWorkID) return refreshWorkDetail(selectedWorkID);
                   })
-                }
-                onReconcileRetry={(taskID) =>
-                  void api.reconcileTask(taskID, 'retry', 'Retried from chat').then(() => {
-                    if (selectedWorkID) void refreshWorkDetail(selectedWorkID);
-                  })
-                }
-                onOpenConsole={() => setConsoleOpen(true)}
-                onOpenTasksTab={() => {
-                  setInspectorTab('tasks');
-                  setInspectorOpen(true);
-                }}
-              />
-            )}
-          </div>
-        )}
+                  .catch(handleError)
+              }
+            />
+          )}
 
-        {/* ChatGPT / Claude-inspired floating pill composer */}
-        {connected && mainView === 'chat' && (
-          <ComposerBar
-            t={t}
-            composerRef={composerRef}
-            prompt={prompt}
-            onPromptChange={setPrompt}
-            onSubmit={() => void submitMessage()}
-            selectedWork={selectedWork}
-            status={status}
-            harnesses={harnesses}
-            newWorkHarness={newWorkHarness}
-            newWorkModel={newWorkModel}
-            onChangeNewWorkHarness={(h) => {
-              setNewWorkHarness(h);
-              setNewWorkModel('');
-            }}
-            onChangeNewWorkModel={setNewWorkModel}
-            onSwitchWorkHarness={(h) => void handleSwitchWorkHarness(h)}
-            onUpdateWorkModel={(m) => void handleUpdateWorkModel(m)}
-          />
-        )}
+          {activeNav === 'tasks' && (
+            <TasksWorkspace
+              t={t}
+              selectedWork={selectedWork}
+              harnesses={harnesses}
+              facts={facts}
+              tasks={tasks}
+              onUpdateDelegationPolicy={handleUpdateDelegationPolicy}
+              onCreateTask={async (payload) => {
+                if (!selectedWorkID) return;
+                try {
+                  await api.createTask(selectedWorkID, payload);
+                  await refreshWorkDetail(selectedWorkID);
+                } catch (err) {
+                  handleError(err);
+                }
+              }}
+              onLoadTaskDetail={async (taskID) => {
+                try {
+                  return await api.getTaskDetail(taskID);
+                } catch (err) {
+                  handleError(err);
+                  return null;
+                }
+              }}
+              onApproveTask={handleApproveTask}
+              onAcceptTask={async (taskID) => {
+                try {
+                  await api.acceptTask(taskID);
+                  if (selectedWorkID) await refreshWorkDetail(selectedWorkID);
+                } catch (err) {
+                  handleError(err);
+                }
+              }}
+              onCancelTask={async (taskID) => {
+                try {
+                  await api.cancelTask(taskID);
+                  if (selectedWorkID) await refreshWorkDetail(selectedWorkID);
+                } catch (err) {
+                  handleError(err);
+                }
+              }}
+              onDeleteTask={async (taskID) => {
+                try {
+                  await api.deleteTask(taskID);
+                  if (selectedWorkID) await refreshWorkDetail(selectedWorkID);
+                } catch (err) {
+                  handleError(err);
+                }
+              }}
+              onReconcileTask={async (taskID, resolution, note) => {
+                try {
+                  await api.reconcileTask(taskID, resolution, note);
+                  if (selectedWorkID) await refreshWorkDetail(selectedWorkID);
+                } catch (err) {
+                  handleError(err);
+                }
+              }}
+              onRevalidateTask={async (taskID, inputRefs) => {
+                try {
+                  await api.revalidateTask(taskID, {
+                    input_refs: inputRefs,
+                    reset_to_pending: true,
+                  });
+                  if (selectedWorkID) await refreshWorkDetail(selectedWorkID);
+                } catch (err) {
+                  handleError(err);
+                }
+              }}
+            />
+          )}
+
+          {activeNav === 'facts' && (
+            <FactsWorkspace
+              locale={locale}
+              t={t}
+              selectedWork={selectedWork}
+              facts={facts}
+              onUpsertFact={async (payload) => {
+                if (!selectedWorkID) return;
+                try {
+                  await api.upsertWorkFact(selectedWorkID, {
+                    ...payload,
+                    conversation_id: selectedConvID || undefined,
+                    status: 'confirmed',
+                  });
+                  await refreshWorkDetail(selectedWorkID);
+                } catch (err) {
+                  handleError(err);
+                }
+              }}
+              onLoadFactHistory={async (kind, key) => {
+                if (!selectedWorkID) return [];
+                try {
+                  const res = await api.getWorkFactHistory(selectedWorkID, kind, key);
+                  return res.history || [];
+                } catch (err) {
+                  handleError(err);
+                  return [];
+                }
+              }}
+            />
+          )}
+
+          {activeNav === 'members' && (
+            <MembersView
+              t={t}
+              selectedWork={selectedWork}
+              topology={topology}
+              usage={usage}
+              selectedConvID={selectedConvID}
+              onSelectConversation={(cid) => {
+                setSelectedConvID(cid);
+                setActiveNav('chats');
+              }}
+              onOpenTasks={() => setActiveNav('tasks')}
+              onAcceptTask={async (taskID) => {
+                try {
+                  await api.acceptTask(taskID);
+                  if (selectedWorkID) await refreshWorkDetail(selectedWorkID);
+                } catch (err) {
+                  handleError(err);
+                }
+              }}
+            />
+          )}
+
+          {connected && activeNav === 'chats' && infoDrawerOpen && selectedWork && (
+            <ChatInfoDrawer
+              locale={locale}
+              t={t}
+              selectedWork={selectedWork}
+              facts={facts}
+              tasks={tasks}
+              notifications={notifications}
+              topology={topology}
+              usage={usage}
+              events={events}
+              onClose={() => setInfoDrawerOpen(false)}
+              onOpenFacts={() => {
+                setInfoDrawerOpen(false);
+                setActiveNav('facts');
+              }}
+              onOpenTasks={() => {
+                setInfoDrawerOpen(false);
+                setActiveNav('tasks');
+              }}
+              onOpenMembers={() => {
+                setInfoDrawerOpen(false);
+                setActiveNav('members');
+              }}
+              onAcceptTask={(tid) =>
+                void api
+                  .acceptTask(tid)
+                  .then(() => {
+                    if (selectedWorkID) return refreshWorkDetail(selectedWorkID);
+                  })
+                  .catch(handleError)
+              }
+              onApproveTask={(tid, h) => void handleApproveTask(tid, h)}
+            />
+          )}
+        </div>
 
         {connected && consoleOpen && (
           <LiveConsole
@@ -1016,109 +910,7 @@ export function App() {
             onClose={() => setConsoleOpen(false)}
           />
         )}
-      </main>
-
-      {inspectorOpen && (
-        <Inspector
-          locale={locale}
-          t={t}
-          connected={connected}
-          tab={inspectorTab}
-          onTabChange={setInspectorTab}
-          onClose={() => setInspectorOpen(false)}
-          selectedWork={selectedWork}
-          selectedWorkID={connected ? selectedWorkID : ''}
-          harnesses={harnesses}
-          facts={connected ? facts : []}
-          notifications={connected ? notifications : []}
-          tasks={connected ? tasks : []}
-          events={connected ? events : []}
-          usage={connected ? usage : null}
-          onUpdateDelegationPolicy={handleUpdateDelegationPolicy}
-          onUpsertFact={async (payload) => {
-            if (!selectedWorkID) return;
-            try {
-              await api.upsertWorkFact(selectedWorkID, {
-                ...payload,
-                conversation_id: selectedConvID || undefined,
-                status: 'confirmed',
-              });
-              await refreshWorkDetail(selectedWorkID);
-              if (selectedConvID) await refreshMessages(selectedConvID);
-            } catch (err) {
-              handleError(err);
-            }
-          }}
-          onLoadFactHistory={async (kind, key) => {
-            if (!selectedWorkID) return [];
-            try {
-              const res = await api.getWorkFactHistory(selectedWorkID, kind, key);
-              return res.history || [];
-            } catch (err) {
-              handleError(err);
-              return [];
-            }
-          }}
-          onCreateTask={async (payload) => {
-            if (!selectedWorkID) return;
-            try {
-              await api.createTask(selectedWorkID, payload);
-              await refreshWorkDetail(selectedWorkID);
-            } catch (err) {
-              handleError(err);
-            }
-          }}
-          onLoadTaskDetail={async (taskID) => {
-            try {
-              return await api.getTaskDetail(taskID);
-            } catch (err) {
-              handleError(err);
-              return null;
-            }
-          }}
-          onApproveTask={handleApproveTask}
-          onAcceptTask={async (taskID) => {
-            try {
-              await api.acceptTask(taskID);
-              if (selectedWorkID) await refreshWorkDetail(selectedWorkID);
-            } catch (err) {
-              handleError(err);
-            }
-          }}
-          onCancelTask={async (taskID) => {
-            try {
-              await api.cancelTask(taskID);
-              if (selectedWorkID) await refreshWorkDetail(selectedWorkID);
-            } catch (err) {
-              handleError(err);
-            }
-          }}
-          onDeleteTask={async (taskID) => {
-            try {
-              await api.deleteTask(taskID);
-              if (selectedWorkID) await refreshWorkDetail(selectedWorkID);
-            } catch (err) {
-              handleError(err);
-            }
-          }}
-          onReconcileTask={async (taskID, resolution, note) => {
-            try {
-              await api.reconcileTask(taskID, resolution, note);
-              if (selectedWorkID) await refreshWorkDetail(selectedWorkID);
-            } catch (err) {
-              handleError(err);
-            }
-          }}
-          onRevalidateTask={async (taskID, inputRefs) => {
-            try {
-              await api.revalidateTask(taskID, { input_refs: inputRefs, reset_to_pending: true });
-              if (selectedWorkID) await refreshWorkDetail(selectedWorkID);
-            } catch (err) {
-              handleError(err);
-            }
-          }}
-        />
-      )}
+      </div>
 
       {showNewWorkModal && (
         <NewWorkModal
@@ -1136,11 +928,11 @@ export function App() {
           description={t.confirmDeleteWorkDesc}
           confirmLabel={t.deleteItem}
           cancelLabel={t.cancel}
-          secondaryActionLabel={!pendingDeleteWork.ArchivedAt ? t.archive : undefined}
+          secondaryActionLabel={pendingDeleteWork.ArchivedAt ? undefined : t.archive}
           onSecondaryAction={
-            !pendingDeleteWork.ArchivedAt
-              ? () => handleArchiveWork(pendingDeleteWork.ID, true)
-              : undefined
+            pendingDeleteWork.ArchivedAt
+              ? undefined
+              : () => handleArchiveWork(pendingDeleteWork.ID, true)
           }
           onConfirm={() => handleDeleteWork(pendingDeleteWork.ID)}
           onClose={() => setPendingDeleteWork(null)}
@@ -1160,11 +952,11 @@ export function App() {
           description={t.confirmDeleteConvDesc}
           confirmLabel={t.deleteItem}
           cancelLabel={t.cancel}
-          secondaryActionLabel={!pendingDeleteConv.ArchivedAt ? t.archive : undefined}
+          secondaryActionLabel={pendingDeleteConv.ArchivedAt ? undefined : t.archive}
           onSecondaryAction={
-            !pendingDeleteConv.ArchivedAt
-              ? () => handleArchiveConversation(pendingDeleteConv.ID, true)
-              : undefined
+            pendingDeleteConv.ArchivedAt
+              ? undefined
+              : () => handleArchiveConversation(pendingDeleteConv.ID, true)
           }
           onConfirm={() => handleDeleteConversation(pendingDeleteConv.ID)}
           onClose={() => setPendingDeleteConv(null)}

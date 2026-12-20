@@ -155,11 +155,12 @@ async function startSSE(workID, afterCursor) {
 
 function createWindow() {
   mainWindow = new BrowserWindow({
-    width: 1280,
-    height: 820,
-    minWidth: 920,
-    minHeight: 620,
+    width: 1240,
+    height: 800,
+    minWidth: 900,
+    minHeight: 600,
     backgroundColor: '#FAFAFA',
+    autoHideMenuBar: true,
     title: 'Workstave',
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),

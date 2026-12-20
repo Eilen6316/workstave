@@ -197,6 +197,19 @@ export interface Messages {
   maxConcurrentWorkersLabel: string;
   worktreeBranchLabel: string;
   workerEventLabel: string;
+  navChats: string;
+  navTasks: string;
+  navMembers: string;
+  navFacts: string;
+  searchPlaceholder: string;
+  chatInfoTitle: string;
+  sharedNoticeTitle: string;
+  typingIndicator: string;
+  meLabel: string;
+  sendHint: string;
+  noSearchResults: string;
+  activeMembers: string;
+  emptyChatGuide: string;
   consoleTitle: string;
   consoleAll: string;
   consoleEmpty: string;
@@ -383,6 +396,19 @@ const zh: Messages = {
   maxConcurrentWorkersLabel: 'Worker 并发上限',
   worktreeBranchLabel: '隔离分支',
   workerEventLabel: 'Worker 完成通知 · 唤醒主控复核',
+  navChats: '消息',
+  navTasks: '任务',
+  navMembers: '成员',
+  navFacts: '共识',
+  searchPlaceholder: '搜索对话或工作区',
+  chatInfoTitle: '聊天信息',
+  sharedNoticeTitle: '群公告 · 共享共识',
+  typingIndicator: '对方正在输入…',
+  meLabel: '我',
+  sendHint: 'Enter 发送 · Shift+Enter 换行',
+  noSearchResults: '没有找到匹配的对话',
+  activeMembers: '协作会话成员',
+  emptyChatGuide: '在下方输入框直接发消息即可开始。所有对话自动共享当前工作区的共识与任务状态。',
   consoleTitle: '执行终端',
   consoleAll: '全部',
   consoleEmpty: '暂无实时执行输出。当主助手或 Worker 运行工具、Shell 命令或跨 Agent 委派时，这里会实时打印完整过程。',
@@ -605,6 +631,19 @@ const en: Messages = {
   maxConcurrentWorkersLabel: 'Max concurrent workers',
   worktreeBranchLabel: 'Worktree',
   workerEventLabel: 'Worker finished · Waking Main to review',
+  navChats: 'Chats',
+  navTasks: 'Tasks',
+  navMembers: 'Members',
+  navFacts: 'Shared',
+  searchPlaceholder: 'Search chats or works',
+  chatInfoTitle: 'Chat Info',
+  sharedNoticeTitle: 'Shared Consensus',
+  typingIndicator: 'Typing…',
+  meLabel: 'Me',
+  sendHint: 'Enter to send · Shift+Enter for new line',
+  noSearchResults: 'No matching chats',
+  activeMembers: 'Session Members',
+  emptyChatGuide: 'Type a message below to start. All chats in this Work share confirmed facts and delegated tasks automatically.',
   consoleTitle: 'Console',
   consoleAll: 'All',
   consoleEmpty: 'No live execution output yet. Commands, tool calls, and agent handoffs stream here in real time.',
