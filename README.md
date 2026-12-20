@@ -32,6 +32,19 @@ npm start
 3. In **Tasks**, enter a goal. The title defaults to the first 48 characters of the first line. Expand **More settings** for a title, acceptance criteria, assistant or model.
 4. In chat, open **Team activity** using the top-right menu. Inspect dependencies, the latest output, elapsed time when available, reported usage and Git changes. Approve work, request cancellation or accept a reviewed result. Cancellation remains pending until the actual stop is observed.
 
+### From a goal to a task
+
+- **First launch** · Follow the three steps on the empty workspace, or skip them and use **Show guide** later. In **W → Setup check**, choose a detected default assistant for new projects. If it disappears, Workstave falls back to an available assistant. Manage credentials and sign-in in the CLI.
+- **New project** · Describe a goal such as “Build a weather dashboard, include forecasts”. Local rules suggest an editable name. Creating the project puts the original text in a chat draft. Review it before sending.
+- **Tasks** · Choose code review, bug fix, tests or documentation to append a goal and acceptance criteria. Edit both before submitting. Assistant suggestions use installed candidates, the project worker list and keyword matches with accepted tasks in this project. Select **Use suggestion** to apply one.
+
+### Returning to work
+
+- **Resume last workspace** restores the last project's available tabs, chat, view and panels after a normal close or reload. Use the banner or command palette. The snapshot is local to the state directory. Missing chats are skipped and tasks are never replayed.
+- **Task alerts** appear in the open workspace when an observed task becomes ready for review, accepted, failed or needs checking. Click the banner to open Tasks. Enable background notifications in **W → Setup check** to show only the outcome in system notifications. The app must remain open and the OS must allow notifications.
+- **Updates** · In **W → Setup check**, check now or opt into checks on launch and every 24 hours. Automatic checks and system notifications default to off. Source builds, Linux and other unsupported installations check GitHub Releases and offer a link for manual updates. Your checkout stays untouched.
+- **Packaged updates** require a signed macOS build or a Squirrel.Windows installation and compatible public release assets. Checks use the [Electron update service](https://update.electronjs.org/) with platform, architecture and app version. A compatible update downloads during the check and installs on restart. Save work before selecting **Restart and install**.
+
 ### Desktop navigation and shortcuts
 
 Use the **⌘** button on the left rail or **Ctrl+K** to open the command palette. Type a command name such as `theme` or `setup`. Shortcuts apply while the Workstave window has focus. On macOS use **⌘** in place of **Ctrl**. Other open dialogs and active input method composition take priority.
@@ -53,7 +66,7 @@ Ctrl+F highlights matching titles. Use Ctrl+Shift+F for message bodies. Both sea
 
 - **Project files** opens the selected project's folder. Expand folders on demand and select a UTF-8 text file up to 256 KiB for read-only preview. The browser skips symbolic links and common private paths such as `.git`, `.ssh` and `.env`. Other files can still contain sensitive content. Use **Refresh** after external changes.
 - **Git changes** are available on task cards with a worktree branch. Open the diff, expand a file and switch between **Unified** and **Side by side**. Line numbers and change counts apply to the returned patch. A truncated patch can omit changes.
-- **Chat tabs** appear after visiting two chats in one project. Use left and right arrow keys on a tab to switch, or Delete to close it. Closing a tab keeps the chat and draft. Tab sets stay in memory for the current session.
+- **Chat tabs** appear after visiting two chats in one project. Use left and right arrow keys on a tab to switch, or Delete to close it. Closing a tab keeps the chat and draft.
 - **Panel sizes** can be adjusted by dragging the list edge, the team drawer edge or the top of the console. Focus the separator and use arrow keys for 16 px steps. Double-click it or press Enter to reset. Preferred sizes are saved locally and constrained by the window.
 - **Message search** requires the updated local service. Enter up to 128 characters and submit. Search matches literal substrings, ignores ASCII letter case and returns 40 hits per page, newest first. Selecting a hit opens the chat with its matching excerpt above the conversation, including hits outside the currently loaded history.
 - **Favorites and pins** are independent. In the project menu, use ☆ to favorite a project and ↑ to pin it. Pinned projects come first, followed by favorites. **Favorites only** filters the menu. Preferences are local to the state directory.
@@ -183,6 +196,19 @@ npm start
 3. 在**任务**页输入目标即可创建任务。默认标题取目标首行的前 48 个字符。展开**更多设置**可指定标题、验收标准、助手和模型。
 4. 点击聊天窗口右上角的**实时协作**，查看任务依赖、最近输出、可用的运行时长、助手上报的用量和 Git 改动。可以批准任务、申请取消或验收结果。发出取消请求后仍需等待进程实际停止。
 
+### 从目标到任务
+
+- **首次启动**时，跟随空白工作台上的三步引导，也可以跳过，稍后点击**重新查看引导**。在 **W → 环境检查** 中，从自动检测到的助手中选择新项目默认助手。如果默认助手不再可用，应用会回退到可用助手。账号登录和密钥仍由对应的命令行工具管理。
+- **新建项目**时，试着输入“帮我开发一个天气看板，包含预报”。应用按本地规则建议项目名，你可以改名。创建后，原文进入对话草稿，确认发送才会调用助手。
+- **创建任务**时，选择代码审查、修复缺陷、补充测试或编写文档，模板会追加可编辑的目标和验收标准。应用根据已安装的助手、项目协作名单和本项目已验收任务中的关键词给出建议。点击**采用建议**才会切换助手。
+
+### 继续工作与更新
+
+- **恢复上次工作**可从提示条或命令面板打开。正常关闭或刷新窗口时，应用按状态目录在本机保存上次项目的会话、标签、当前视图和面板状态。恢复时跳过失效会话，不会重新执行任务。
+- **任务提醒**会在当前项目中已观察到的任务变为待验收、已完成、执行失败或结果未确认时出现。点击提示条进入任务页。在 **W → 环境检查** 开启后台系统通知后，通知只显示状态。应用需保持打开，系统也需允许通知。
+- **检查更新**可在 **W → 环境检查** 手动触发，也可开启启动时和每隔 24 小时自动检查。自动检查和系统通知默认关闭。源码版、Linux 和其他不支持自动安装的版本会检查 GitHub Releases，并提供发布页入口供手动更新，不会改动本地源码。
+- **安装版更新**需要已签名的 macOS 应用或通过 Squirrel.Windows 安装的应用，以及配套的公开发布文件。检查时会向 [Electron 更新服务](https://update.electronjs.org/) 提供平台、架构和应用版本。有兼容更新时自动下载，下次重启时安装。点击**重启并安装**前请保存工作。
+
 ### 桌面端导航与快捷键
 
 点击左侧导航栏的 **⌘** 按钮，或按 **Ctrl+K** 打开命令面板。输入“主题”“环境检查”等关键词即可找到操作。快捷键仅在 Workstave 窗口获得焦点时生效，macOS 可用 **⌘** 代替 **Ctrl**。其他对话框打开或输入法正在组字时，快捷键会让出按键。
@@ -204,7 +230,7 @@ Ctrl+F 高亮匹配的标题，Ctrl+Shift+F 搜索消息正文。两种搜索均
 
 - **项目文件**打开当前项目的工作目录。逐层展开文件夹，点击不超过 256 KiB 的 UTF-8 文本文件即可只读预览。文件树跳过符号链接及 `.git`、`.ssh`、`.env` 等常见私密路径，其他文件仍可能包含敏感信息。外部修改后可点击**刷新**。
 - **Git 改动**可从有独立工作分支的任务卡片查看。按文件展开，在**统一视图**和**并排对比**之间切换。行号和增删统计仅涵盖已返回的补丁内容，补丁截断时可能有改动未显示。
-- **会话标签**在同一项目打开两个对话后出现。聚焦标签后，用左右方向键切换，按 Delete 关闭。关闭标签保留对话和草稿。各项目的标签只在当前运行期间保留。
+- **会话标签**在同一项目打开两个对话后出现。聚焦标签后，用左右方向键切换，按 Delete 关闭。关闭标签保留对话和草稿。
 - **面板尺寸**可拖动会话列表边缘、协作侧栏边缘和终端上边缘调整。聚焦分隔条后按方向键，每次调整 16 像素。双击或按 Enter 恢复默认值。尺寸偏好保存在本机，并随窗口可用空间调整。
 - **跨项目搜索消息**需要更新本地服务。输入最多 128 个字符后提交，按字面子串匹配，ASCII 英文字母不区分大小写。每页 40 条，最新消息优先。选中结果后打开对应对话，在顶部显示命中片段，包含尚未加载的历史消息。
 - **收藏与置顶**可独立使用。在项目菜单点击 ☆ 收藏，点击 ↑ 置顶。置顶项目优先，其后是收藏项目。勾选**仅看收藏**可筛选菜单。偏好按状态目录保存在本机。
