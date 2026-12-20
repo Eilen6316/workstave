@@ -1,3 +1,4 @@
+import type { LiveReply } from './liveReplies';
 import { useEffect, useState } from 'react';
 import { HarnessIcon } from './HarnessSelect';
 import { formatHarnessName, formatTokens, formatUSD, type Messages } from './i18n';
@@ -8,6 +9,7 @@ interface TeamProps {
   selectedWork: Work;
   topology: WorkTopology | null;
   tasks: Task[];
+  replies: LiveReply[];
   entries: LiveEvent[];
   nowMS: number;
   onOpenMembers: () => void;
@@ -71,6 +73,11 @@ function Worker({ task, activity, team }: { task: Task; activity?: LiveEvent; te
         </div>
       )}
       {running && activity?.summary && <div className="worker-log">{activity.summary}</div>}
+      {team.replies.filter(reply => reply.task === task.id &&
+        (!task.current_run_id || reply.run === task.current_run_id)).map(reply =>
+        <div key={reply.key} className="worker-log">
+          {reply.interrupted ? t.partialInterruptedBadge : t.streamingBadge} · {reply.text.slice(-320)}
+        </div>)}
       {task.result_summary && <div className="worker-log">{task.result_summary}</div>}
       {usage?.reported && (
         <div className="mono meta-text">

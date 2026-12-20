@@ -4,7 +4,7 @@ export function useAgentSettings(
   selectedWork: Work | null,
   refreshWorks: () => Promise<void>,
   refreshWorkDetail: (id: string) => Promise<void>,
-  setLiveDraft: (draft: null) => void,
+  clearReplies: () => void,
   handleError: (err: unknown) => void
 ) {
   const api = window.workstave;
@@ -24,7 +24,7 @@ export function useAgentSettings(
     if (!selectedWorkID || !selectedWork || harness === selectedWork.MainHarness) return;
     try {
       await api!.switchWorkHarness(selectedWorkID, harness, '');
-      setLiveDraft(null);
+      clearReplies();
       await refreshWorks();
       await refreshWorkDetail(selectedWorkID);
     } catch (err) {

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { LiveDraft } from './ChatStage';
+import { applyFrames, type LiveReply } from './liveReplies';
 import type {
   Conversation,
   LiveEvent,
@@ -29,7 +29,7 @@ export function useWorkStream(
   const [allConversations, setAllConversations] = useState<Conversation[]>([]);
   const [thread, setThread] = useState<{id: string; messages: Message[]}>();
   const messages = thread?.id === selectedConvID ? thread.messages : [];
-  const [liveDraft, setLiveDraft] = useState<LiveDraft | null>(null);
+  const [replies, setReplies] = useState<LiveReply[]>([]);
   const [consoleEntries, setConsoleEntries] = useState<LiveEvent[]>([]);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [events, setEvents] = useState<WorkEvent[]>([]);
@@ -100,7 +100,7 @@ export function useWorkStream(
 
   useEffect(() => {
     setConsoleEntries([]);
-    setLiveDraft(null);
+    setReplies([]);
     setAllConversations([]);
     setTasks([]);
     setStatus(null);
@@ -120,10 +120,20 @@ export function useWorkStream(
       void refreshWorkDetail(selectedWorkID);
       if (selectedConvIDRef.current) void refreshMessages(selectedConvIDRef.current);
     }
+    let frame = 0;
+    let queue: LiveEvent[] = [];
+    function flush() {
+      frame = 0;
+      const batch = queue;
+      queue = [];
+      setReplies(previous => applyFrames(previous, batch));
+    }
     function reconnect() {
       if (closed || retry !== undefined) return;
       setReconnecting(true);
-      setLiveDraft(null);
+      window.cancelAnimationFrame(frame);
+      flush();
+      setReplies(previous => previous.map(reply => ({ ...reply, interrupted: true })));
       retry = window.setTimeout(async () => {
         retry = undefined;
         try {
@@ -160,30 +170,8 @@ export function useWorkStream(
         });
         return;
       }
-      if (liveEvt.event_type === 'live.delta' && liveEvt.delta) {
-        setLiveDraft((prev) => {
-          if (prev && prev.runId === (liveEvt.run_id || '')) {
-            return { ...prev, text: prev.text + liveEvt.delta, interrupted: false };
-          }
-          return {
-            conversationId: liveEvt.conversation_id || '',
-            messageId: liveEvt.message_id || '',
-            runId: liveEvt.run_id || '',
-            text: liveEvt.delta || '',
-            interrupted: false,
-          };
-        });
-      } else if (liveEvt.event_type === 'live.clear') {
-        if (liveEvt.outcome === 'completed') {
-          setLiveDraft((prev) => (prev && prev.runId === (liveEvt.run_id || '') ? null : prev));
-        } else {
-          setLiveDraft((prev) =>
-            prev && prev.runId === (liveEvt.run_id || '') && prev.text
-              ? { ...prev, interrupted: true }
-              : null
-          );
-        }
-      }
+      queue.push(liveEvt);
+      if (!frame) frame = window.requestAnimationFrame(flush);
     });
     const offErr = api.onStreamError(({workID}) => {
       if (workID === selectedWorkID) reconnect();
@@ -195,6 +183,7 @@ export function useWorkStream(
     subscribe();
     return () => {
       closed = true;
+      window.cancelAnimationFrame(frame);
       window.clearTimeout(refresh);
       window.clearTimeout(retry);
       offReady();
@@ -221,8 +210,8 @@ export function useWorkStream(
     notifications,
     allConversations,
     messages,
-    liveDraft,
-    setLiveDraft,
+    replies: replies.filter(reply => reply.work === selectedWorkID),
+    clearReplies: () => setReplies([]),
     consoleEntries,
     setConsoleEntries,
     tasks,

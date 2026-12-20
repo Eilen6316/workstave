@@ -22,6 +22,7 @@ interface ChatListPaneProps {
   conversations: Conversation[];
   archivedConversations: Conversation[];
   selectedConvID: string;
+  streaming: Set<string>;
   hasDraft: (id: string) => boolean;
   unreadByConv: Record<string, number>;
   status: WorkQueueStatus | null;
@@ -75,6 +76,7 @@ export function ChatListPane({
   conversations,
   archivedConversations,
   selectedConvID,
+  streaming,
   hasDraft,
   unreadByConv,
   status,
@@ -468,7 +470,7 @@ export function ChatListPane({
                     t.defaultConversationName
                   );
                   const active = c.ID === selectedConvID;
-                  const isProcessing =
+                  const isProcessing = streaming.has(c.ID) ||
                     status?.main_state === 'processing' &&
                     status.active_item?.conversation_id === c.ID;
                   const isQueued =

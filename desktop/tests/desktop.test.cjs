@@ -8,7 +8,7 @@ const { join } = require('node:path');
 const { randomUUID } = require('node:crypto');
 const { _electron } = require('playwright-core');
 
-async function launch(t, respond) {
+async function launch(t, respond, connect) {
   const dir = mkdtempSync(join(tmpdir(), 'workstave-ui-'));
   const token = randomUUID();
   const server = createServer(async (req, res) => {
@@ -17,6 +17,7 @@ async function launch(t, respond) {
     if (path.endsWith('/events/stream')) {
       res.writeHead(200, { 'Content-Type': 'text/event-stream' });
       res.write(': connected\n\n');
+      connect?.(res, req);
       return;
     }
     let raw = '';
@@ -333,4 +334,31 @@ test('ten thousand messages keep a bounded DOM at both ends', {timeout:30000}, a
   await page.locator('.nx-transcript').evaluate(el=>el.scrollTop=0);
   await page.getByText('History 0',{exact:true}).waitFor();
   assert.ok(await page.locator('.nx-bubble').count()<100);
+});
+
+test('interleaved replies stay scoped to their runs and chats', {timeout:30000}, async t => {
+  const ready = Promise.withResolvers();
+  const page = await launch(t, path => {
+    if(path === '/v1/works') return {works:[{ID:'w',MainHarness:'codex'}]};
+    if(path.endsWith('/conversations')) return {conversations:[
+      {ID:'a',WorkID:'w',Title:'Alpha'},{ID:'b',WorkID:'w',Title:'Beta'}
+    ]};
+  }, res=>ready.resolve(res));
+  await page.locator('.chat-row.active').waitFor();
+  const stream = await ready.promise;
+  const send = (chat,run,delta) => {
+    const frame = {work_id:'w',conversation_id:chat,run_id:run,event_type:delta?'live.delta':'live.clear',outcome:'completed',delta};
+    stream.write('event: '+frame.event_type+'\ndata: '+JSON.stringify(frame)+'\n\n');
+  };
+  send('a','one','First');
+  send('b','two','Other room');
+  send('a','three','Parallel');
+  send('a','one',' reply');
+  await page.getByText('First reply').waitFor();
+  assert.equal(await page.getByText('Other room').count(),0);
+  send('a','one');
+  await page.getByText('First reply').waitFor({state:'detached'});
+  await page.getByText('Parallel').waitFor();
+  await page.locator('.chat-row').filter({hasText:'Beta'}).click();
+  await page.getByText('Other room').waitFor();
 });

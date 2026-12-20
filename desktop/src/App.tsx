@@ -75,8 +75,8 @@ export function App() {
     notifications,
     allConversations,
     messages,
-    liveDraft,
-    setLiveDraft,
+    replies,
+    clearReplies,
     consoleEntries,
     setConsoleEntries,
     tasks,
@@ -93,7 +93,7 @@ export function App() {
   const selectedConv = conversations.find((c) => c.ID === selectedConvID) || null;
   const confirmedFactCount = facts.filter((f) => f.Status === 'confirmed').length;
   const { handleUpdateWorkModel, handleSwitchWorkHarness, handleUpdateDelegationPolicy } =
-    useAgentSettings(selectedWork, refreshWorks, refreshWorkDetail, setLiveDraft, handleError);
+    useAgentSettings(selectedWork, refreshWorks, refreshWorkDetail, clearReplies, handleError);
   const {
     createNewConversation,
     handleRenameConversation,
@@ -250,6 +250,7 @@ export function App() {
         conversations={conversations}
         archivedConversations={archivedConversations}
         selectedConvID={selectedConvID}
+        streaming={new Set(replies.filter(reply => !reply.interrupted).map(reply => reply.chat))}
         hasDraft={hasDraft}
         unreadByConv={unreadByConv}
         status={status}
@@ -257,7 +258,7 @@ export function App() {
         onSelectWork={(id) => {
           setSelectedWorkID(id);
           setSelectedConvID('');
-          setLiveDraft(null);
+          clearReplies();
           setActiveNav('chats');
         }}
         onOpenNewWorkModal={() => setShowNewWorkModal(true)}
@@ -297,7 +298,7 @@ export function App() {
               notifications={notifications}
               tasks={tasks}
               messages={messages}
-              liveDraft={liveDraft}
+              replies={replies.filter(reply => reply.chat === selectedConvID)}
               harnesses={harnesses}
               activeHarness={activeHarness}
               newWorkHarness={newWorkHarness}
@@ -408,6 +409,7 @@ export function App() {
               topology={topology}
               usage={usage}
               events={events}
+              replies={replies}
               nowMS={nowMS}
               entries={consoleEntries}
               onCancelTask={actions.onCancelTask}

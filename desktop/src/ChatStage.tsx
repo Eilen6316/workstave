@@ -1,3 +1,4 @@
+import type { LiveReply } from './liveReplies';
 import { Transcript } from './Transcript';
 import React from 'react';
 import { MessageList } from './MessageList';
@@ -35,14 +36,6 @@ import type {
   WorkQueueStatus,
 } from './types';
 
-export interface LiveDraft {
-  conversationId: string;
-  messageId: string;
-  runId: string;
-  text: string;
-  interrupted: boolean;
-}
-
 interface ChatStageProps {
   locale: Locale;
   t: Messages;
@@ -63,7 +56,7 @@ interface ChatStageProps {
   notifications: WorkNotification[];
   tasks: Task[];
   messages: Message[];
-  liveDraft: LiveDraft | null;
+  replies: LiveReply[];
   harnesses: HarnessInfo[];
   activeHarness: string;
   newWorkHarness: string;
@@ -118,7 +111,7 @@ export function ChatStage({
   notifications,
   tasks,
   messages,
-  liveDraft,
+  replies,
   harnesses,
   activeHarness,
   newWorkHarness,
@@ -388,7 +381,7 @@ export function ChatStage({
                 </button>
               </div>
             </div>
-          ) : messages.length === 0 ? (
+          ) : messages.length === 0 && !replies.length ? (
             <div className="nx-empty-thread">
               <span>{t.emptyChatGuide}</span>
             </div>
@@ -398,25 +391,25 @@ export function ChatStage({
                 onCopyText={onCopyText} onOpenTasksView={onOpenTasksView} onToggleConsole={onToggleConsole}
                 onApproveTask={onApproveTask} onAcceptTask={onAcceptTask} />
 
-              {liveDraft && liveDraft.conversationId === selectedConvID && liveDraft.text && (
-                <div className="nx-msg" data-pos="single">
+              {replies.map(reply => (
+                <div key={reply.key} className="nx-msg" data-pos="single">
                   <div className="nx-msg-gutter">
-                    <div className={`nx-msg-avatar ${activeHarness}`} aria-hidden="true">
-                      <HarnessIcon harness={activeHarness} size={15} />
+                    <div className={`nx-msg-avatar ${reply.harness || activeHarness}`} aria-hidden="true">
+                      <HarnessIcon harness={reply.harness || activeHarness} size={15} />
                     </div>
                   </div>
                   <div className="nx-msg-col">
                     <div className="nx-msg-name">
-                      <span>{formatHarnessName(activeHarness)}</span>
+                      <span>{formatHarnessName(reply.harness || activeHarness)}</span>
                       <span
-                        className={`nx-inline-chip ${liveDraft.interrupted ? 'err' : 'live'}`}
+                        className={`nx-inline-chip ${reply.interrupted ? 'err' : 'live'}`}
                       >
-                        {liveDraft.interrupted ? t.partialInterruptedBadge : t.streamingBadge}
+                        {reply.interrupted ? t.partialInterruptedBadge : t.streamingBadge}
                       </span>
                     </div>
                     <div className="nx-bubble">
                       <Markdown
-                        content={liveDraft.text}
+                        content={reply.text}
                         copyLabel={t.copyCode}
                         copiedLabel={t.copied}
                         onCopy={onCopyText}
@@ -424,10 +417,10 @@ export function ChatStage({
                     </div>
                   </div>
                 </div>
-              )}
+              ))}
 
               {(activeHere || queuedHere) &&
-                (!liveDraft || liveDraft.conversationId !== selectedConvID) && (
+                !replies.some(reply => !reply.interrupted) && (
                   <div className="nx-msg" data-pos="single">
                     <div className="nx-msg-gutter">
                       <div className={`nx-msg-avatar ${activeHarness}`} aria-hidden="true">

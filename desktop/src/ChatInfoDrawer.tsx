@@ -1,3 +1,4 @@
+import type { LiveReply } from './liveReplies';
 import { useState } from 'react';
 import { TeamActivity } from './TeamActivity';
 import {
@@ -34,6 +35,7 @@ interface ChatInfoDrawerProps {
   onOpenFacts: () => void;
   onOpenTasks: () => void;
   onOpenMembers: () => void;
+  replies: LiveReply[];
   entries: LiveEvent[];
   nowMS: number;
   onLoadTaskDiff: (id: string) => Promise<TaskDiffSummary | null>;
@@ -56,6 +58,7 @@ export function ChatInfoDrawer({
   onOpenFacts,
   onOpenTasks,
   onOpenMembers,
+  replies,
   entries,
   nowMS,
   onLoadTaskDiff,
@@ -87,6 +90,7 @@ export function ChatInfoDrawer({
           t={t}
           tasks={tasks}
           entries={entries}
+          replies={replies}
           nowMS={nowMS}
           topology={topology}
           selectedWork={selectedWork}
