@@ -51,6 +51,7 @@ export function useConnection(t: Messages) {
     [t.convReferencedByFactsHint]
   );
 
+  const detection = useRef(0);
   const refreshWorks = useCallback(async () => {
     if (!api) return;
     try {
@@ -59,10 +60,11 @@ export function useConnection(t: Messages) {
       await api.health();
       setConnected(true);
       setConnProblem('');
-      void api
+      const scan=++detection.current;
+      const detected=api
         .listHarnesses()
-        .then((h) => setHarnesses(h.harnesses || []))
-        .catch(handleError);
+        .then((h) => { if(scan===detection.current) setHarnesses(h.harnesses || []); })
+        .catch(err => { if(scan===detection.current){setHarnesses([]);handleError(err);} });
       const res = await api.listWorks(true);
       const list = res.works || [];
       setAllWorks(list);
@@ -75,6 +77,7 @@ export function useConnection(t: Messages) {
         setSelectedConvID('');
       }
       setError('');
+      await detected;
     } catch (err) {
       handleError(err);
     }

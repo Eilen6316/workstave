@@ -16,6 +16,8 @@ export function SetupCheck({
   start,
   close,
   configure,
+  defaultAssistant,
+  choose,
 }: {
   t: Messages;
   locale: Locale;
@@ -28,9 +30,12 @@ export function SetupCheck({
   start: () => Promise<void>;
   close: () => void;
   configure: () => void;
+  defaultAssistant: string;
+  choose: (id: string) => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [checking, setChecking] = useState(false);
+  const [temporary, setTemporary] = useState(false);
   const zh = locale === 'zh-CN';
   const unknown = zh ? '未检测' : 'Not checked';
   const missing = zh ? '未找到' : 'Not found';
@@ -77,6 +82,33 @@ export function SetupCheck({
             </div>
           ))}
         </dl>
+        {connected && harnesses.some((h) => h.installed) && (
+          <label className="field-group">
+            {zh ? '新项目默认助手' : 'Default for new projects'}
+            <select
+              className="input assistant-default"
+              value={defaultAssistant}
+              onChange={(e) => {
+                try {
+                  choose(e.target.value);
+                  setTemporary(false);
+                } catch {
+                  setTemporary(true);
+                }
+              }}
+            >
+              {harnesses
+                .filter((h) => h.installed)
+                .map((h) => (
+                  <option key={h.id} value={h.id}>
+                    {formatHarnessName(h.id)} ·{' '}
+                    {h.default_model || (zh ? '本地默认模型' : 'CLI default')}
+                  </option>
+                ))}
+            </select>
+            {temporary && <span role="status">{t.marksError}</span>}
+          </label>
+        )}
         {!connected && (
           <p>
             {meta && !meta.hasLocalBin && !meta.goVersion

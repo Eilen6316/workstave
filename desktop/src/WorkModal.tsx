@@ -34,7 +34,9 @@ export function NewWorkModal({
 }: NewWorkModalProps) {
   const [workID, setWorkID] = useState('');
   const [dir, setDir] = useState('');
-  const [harness, setHarness] = useState(initialAssistant);
+  const [choice, setHarness] = useState('');
+  const harness = choice || initialAssistant;
+  const available = harnesses.some(h=>h.id===harness && h.installed);
   const [model, setModel] = useState(initialModel);
   const [workerHarnesses, setWorkerHarnesses] = useState<string[]>([]);
   const [delegationMode, setDelegationMode] = useState<'auto' | 'manual'>('auto');
@@ -50,7 +52,7 @@ export function NewWorkModal({
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (submitting) return;
+    if (submitting || !available) return;
     setSubmitting(true);
     try {
       const created = await onSubmit({
@@ -86,6 +88,7 @@ export function NewWorkModal({
         </div>
 
         <div className="modal-body">
+          {!available && harnesses.length>0 && <p role="status">{t.installHint}</p>}
           {error && <p role="alert">{error}</p>}
           <div className="field-group">
             <span className="field-label">{t.assistantLabel}</span>
@@ -97,6 +100,7 @@ export function NewWorkModal({
                   <button
                     key={opt}
                     type="button"
+                    disabled={!info?.installed}
                     className={`harness-card ${active ? 'active' : ''}`}
                     onClick={() => {
                       setHarness(opt);
@@ -218,7 +222,7 @@ export function NewWorkModal({
           <button type="button" className="btn" onClick={onClose}>
             {t.cancel}
           </button>
-          <button type="submit" className="btn btn-primary" disabled={submitting}>
+          <button type="submit" className="btn btn-primary" disabled={submitting || !available}>
             {t.create}
           </button>
         </div>

@@ -758,3 +758,18 @@ test('ease first-run guide can finish, persist and reopen without sending',async
  await next.waitFor();
  assert.deepEqual(writes,[]);
 });
+
+test('ease remembers an installed default and falls back if it disappears',async t=>{
+ let pi=true;
+ const page=await launch(t,path=>{
+  if(path==='/v1/harnesses')return {harnesses:[{id:'codex',installed:true,models:[]},{id:'pi',installed:pi,models:[]}]};
+ });
+ await page.locator('.harness-pill.active').filter({hasText:'Codex'}).waitFor();
+ await page.locator('.rail-brand-avatar').click();
+ await page.locator('.assistant-default').selectOption('pi');
+ await page.reload();
+ await page.locator('.harness-pill.active').filter({hasText:/Pi/i}).waitFor();
+ pi=false;
+ await page.reload();
+ await page.locator('.harness-pill.active').filter({hasText:'Codex'}).waitFor();
+});

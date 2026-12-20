@@ -66,9 +66,15 @@ export function App() {
   const [pendingDeleteConv, setPendingDeleteConv] = useState<Conversation | null>(null);
 
   const [chosenAssistant, setNewWorkHarness] = useState('');
-  const newWorkHarness = chosenAssistant || harnesses.find((h) => h.installed)?.id || 'claude-code';
+  const assistantKey = 'workstave.assistant.' + (runtimeMeta?.stateDir || '');
+  const preferred = useMemo(() => {
+    try { return localStorage.getItem(assistantKey) || ''; } catch { return ''; }
+  }, [assistantKey]);
+  const newWorkHarness = [chosenAssistant, preferred].find(id => harnesses.some(h => h.installed && h.id === id))
+    || harnesses.find(h => h.installed)?.id || (harnesses.length ? '' : chosenAssistant || 'claude-code');
   const [sending, setSending] = useState(false);
   const [newWorkModel, setNewWorkModel] = useState('');
+  useEffect(() => { setNewWorkModel(''); }, [newWorkHarness]);
   const { prompt, setPrompt, submission, hasDraft, discard, storageError } =
     useDrafts(runtimeMeta?.stateDir || '', selectedWorkID, selectedConvID);
   const composerRef = useRef<HTMLTextAreaElement | null>(null);
@@ -162,7 +168,7 @@ export function App() {
   async function submitMessage() {
     const text = prompt.trim();
     if (!connected || !text || sending) return;
-    if (!selectedWorkID && harnesses.some(h => h.id === newWorkHarness && !h.installed)) {
+    if (!selectedWorkID && !harnesses.some(h => h.id === newWorkHarness && h.installed)) {
       setSetupOpen(true);
       return;
     }
@@ -479,6 +485,11 @@ export function App() {
         setMatch(hit);
       }} />}
       {setupOpen && <SetupCheck t={t} locale={locale} connected={connected} starting={startingDaemon}
+        defaultAssistant={newWorkHarness} choose={(id) => {
+          setNewWorkHarness(id);
+          setNewWorkModel('');
+          localStorage.setItem(assistantKey,id);
+        }}
         harnesses={harnesses} meta={runtimeMeta} folder={selectedWork?.WorkingDir}
         refresh={refreshWorks} start={handleStartDaemon} close={() => setSetupOpen(false)}
         configure={() => { setSetupOpen(false); setShowNewWorkModal(true); }} />}
