@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import type { Conversation } from './types';
 import { displayConversationName, type Messages } from './i18n';
 import { XIcon } from './icons';
 
 export function ChatTabs({
+  groups,
+  setGroups,
   work,
   chat,
   conversations,
@@ -13,6 +15,8 @@ export function ChatTabs({
   draft,
   unread,
 }: {
+  groups: Map<string, string[]>;
+  setGroups: React.Dispatch<React.SetStateAction<Map<string, string[]>>>;
   work: string;
   chat: string;
   conversations: Conversation[];
@@ -22,7 +26,6 @@ export function ChatTabs({
   draft: (id: string) => boolean;
   unread: Record<string, number>;
 }) {
-  const [groups, setGroups] = useState(new Map<string, string[]>());
   const bar = useRef<HTMLDivElement>(null);
   const index = new Map(conversations.filter((c) => c.WorkID === work).map((c) => [c.ID, c]));
   const ids = (groups.get(work) || []).filter((id) => index.has(id));

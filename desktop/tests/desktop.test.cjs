@@ -841,3 +841,15 @@ test('ease suggests installed assistants from accepted work and waits for explic
  await page.locator('.task-goal').waitFor({state:'detached'});
  assert.equal(submissions[0].harness,'pi');
 });
+
+test('ease resumes tabs, the previous chat and its unsent draft after reload',async t=>{
+ const page=await twoChats(t,()=>({messages:[]}));
+ await page.locator('.chat-row').filter({hasText:'Beta'}).click();
+ await page.locator('.chat-tabs').waitFor();
+ await page.locator('.nx-composer-input').fill('resume notes');
+ await page.reload();
+ await page.locator('.resume-row button').first().click();
+ await page.locator('.chat-row.active').filter({hasText:'Beta'}).waitFor();
+ assert.equal(await page.locator('.chat-tabs > div').count(),2);
+ assert.equal(await page.locator('.nx-composer-input').inputValue(),'resume notes');
+});

@@ -7,6 +7,7 @@ interface Props {
   t: Messages;
   navigate: (section: NavSection) => void;
   messages?: () => void;
+  resume?: () => void;
   search?: () => void;
   create?: () => void;
   setup: () => void;
@@ -49,6 +50,7 @@ export function CommandPalette({
   t,
   navigate,
   messages,
+  resume,
   search,
   create,
   setup,
@@ -71,6 +73,7 @@ export function CommandPalette({
   add('files', t.files, () => navigate('files'), '5');
   add('console', t.consoleTitle, toggleConsole, '`');
   add('theme', t.toggleTheme, toggleTheme);
+  add('resume',t.resume,resume);
   add('setup', t.setup, setup);
 
   useEffect(() => {

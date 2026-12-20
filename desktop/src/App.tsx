@@ -1,3 +1,4 @@
+import {useResume} from './useResume';
 import { MessageSearch } from './MessageSearch';
 import type { MessageHit } from './types';
 import { ChatTabs } from './ChatTabs';
@@ -103,6 +104,26 @@ export function App() {
   const archivedWorks = allWorks.filter((w) => !!w.ArchivedAt);
   const conversations = allConversations.filter((c) => !c.ArchivedAt);
   const archivedConversations = allConversations.filter((c) => !!c.ArchivedAt);
+  const session=useResume(runtimeMeta ? runtimeMeta.stateDir || '' : undefined, works, conversations, {
+    work:selectedWorkID,chat:selectedConvID,nav:activeNav,drawer:infoDrawerOpen,terminal:consoleOpen
+  });
+  const [restoring,setRestoring]=useState(false);
+  async function resume(){
+    const prior=session.previous;
+    if(!api || !prior || restoring || !connected) return;
+    setRestoring(true);
+    try{
+      const list=(await api.listConversations(prior.work)).conversations||[];
+      const ids=list.filter(c=>c.WorkID===prior.work && !c.ArchivedAt).map(c=>c.ID);
+      session.setGroups(old=>new Map(old).set(prior.work,prior.tabs.filter(id=>ids.includes(id))));
+      setSelectedWorkID(prior.work);
+      setSelectedConvID(ids.includes(prior.chat)?prior.chat:ids[0]||'');
+      setActiveNav(prior.nav);
+      setConsoleOpen(prior.terminal===true);
+      setInfoDrawerOpen(prior.nav==='chats'&&prior.drawer===true);
+      session.hide();
+    }catch(err){handleError(err)}finally{setRestoring(false)}
+  }
   const selectedWork = works.find((w) => w.ID === selectedWorkID) || null;
   const selectedConv = conversations.find((c) => c.ID === selectedConvID) || null;
   const confirmedFactCount = facts.filter((f) => f.Status === 'confirmed').length;
@@ -238,6 +259,7 @@ export function App() {
             t={t}
             navigate={navigate}
             setup={() => setSetupOpen(true)}
+            resume={connected && session.previous ? resume : undefined}
             messages={connected ? () => openSearch(true) : undefined}
             search={connected ? () => requestSearch(n => n + 1) : undefined}
             create={connected && selectedWork ? createNewConversation : undefined}
@@ -293,7 +315,15 @@ export function App() {
       />
 
       <div className="im-stage-column">
-        <ChatTabs work={selectedWorkID} chat={selectedConvID} conversations={conversations}
+        {connected && session.previous && !session.dismissed && (
+          <div className="resume-row">
+            <button className="drawer-link-btn" disabled={restoring} onClick={()=>void resume()}>
+              {t.resume} · {session.previous.work}
+            </button>
+            <button className="mini-icon-btn" aria-label={t.close} onClick={session.hide}>×</button>
+          </div>
+        )}
+        <ChatTabs groups={session.groups} setGroups={session.setGroups} work={selectedWorkID} chat={selectedConvID} conversations={conversations}
           visible={connected && activeNav === "chats"} select={setSelectedConvID} t={t}
           draft={hasDraft} unread={unreadByConv} />
         {match && activeNav === 'chats' && match.Chat === selectedConvID && match.Work === selectedWorkID &&

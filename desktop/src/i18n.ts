@@ -130,6 +130,7 @@ export interface Messages {
   recentMatch: string;
   poolMatch: string;
   localMatch: string;
+  resume: string;
   teamActivity: string;
   draft: string;
   clearDraft: string;
@@ -390,6 +391,7 @@ const zh: Messages = {
   recentMatch: '本项目有已验收的同类任务',
   poolMatch: '来自本项目已安装的协作助手',
   localMatch: '本机可用的项目助手',
+  resume: '恢复上次工作',
   teamActivity: '实时协作',
   draft: '草稿',
   clearDraft: '清空草稿',
@@ -688,6 +690,7 @@ const en: Messages = {
   recentMatch: 'Accepted similar work in this project',
   poolMatch: 'Installed project worker',
   localMatch: 'Available local assistant',
+  resume: 'Resume last workspace',
   teamActivity: 'Team activity',
   draft: 'Draft',
   clearDraft: 'Clear draft',
