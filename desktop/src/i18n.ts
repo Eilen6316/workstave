@@ -108,6 +108,8 @@ export interface Messages {
   emptyFolder: string;
   unified: string;
   splitDiff: string;
+  closeTab: string;
+  openChats: string;
   teamActivity: string;
   draft: string;
   clearDraft: string;
@@ -346,6 +348,8 @@ const zh: Messages = {
   emptyFolder: '空目录',
   unified: '统一视图',
   splitDiff: '并排对比',
+  closeTab: '关闭标签',
+  openChats: '打开的对话',
   teamActivity: '实时协作',
   draft: '草稿',
   clearDraft: '清空草稿',
@@ -622,6 +626,8 @@ const en: Messages = {
   emptyFolder: 'Empty folder',
   unified: 'Unified',
   splitDiff: 'Side by side',
+  closeTab: 'Close tab',
+  openChats: 'Open chats',
   teamActivity: 'Team activity',
   draft: 'Draft',
   clearDraft: 'Clear draft',

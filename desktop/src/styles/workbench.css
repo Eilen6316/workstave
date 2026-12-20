@@ -55,3 +55,18 @@
 .patch-scroll .diff-add {background:var(--live-soft);}
 .patch-scroll .diff-del {background:var(--destructive-soft);}
 .patch-scroll .diff-hunk {background:var(--selected);}
+
+.chat-tabs {
+  display: flex;
+  flex: none;
+  padding: 6px 10px;
+  gap: 4px;
+  overflow-x: auto;
+  background: var(--sidebar);
+  border-bottom: 1px solid var(--border);
+}
+.chat-tabs > div { display:flex; flex:none; align-items:center; border-radius:var(--radius); color:var(--muted-foreground); }
+.chat-tabs .current { background:var(--card); color:var(--primary-ink); box-shadow:var(--shadow-float); }
+.chat-tabs button { color:inherit; background:transparent; border:0; padding:6px 8px; border-radius:var(--radius-sm); }
+.chat-tabs button:first-child { max-width:190px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.chat-tabs button:hover { background:var(--accent); }

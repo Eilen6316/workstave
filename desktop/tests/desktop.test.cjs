@@ -662,3 +662,18 @@ test('workbench groups Git files and pairs changed lines by hunk',async t=>{
  assert.deepEqual(await pair.locator('small').allTextContents(),['7','9']);
  assert.match(await pair.innerText(),/new/);
 });
+
+test('workbench tabs switch by keyboard and close without discarding drafts',async t=>{
+ const page=await twoChats(t,()=>({messages:[]}));
+ await page.locator('.chat-row.active').filter({hasText:'Alpha'}).waitFor();
+ const input=page.locator('.nx-composer-input');
+ await input.fill('saved draft');
+ await page.locator('.chat-row').filter({hasText:'Beta'}).click();
+ await page.locator('.chat-tabs [aria-current]').press('ArrowLeft');
+ assert.equal(await input.inputValue(),'saved draft');
+ await page.locator('.chat-tabs .current button').last().click();
+ await page.locator('.chat-tabs').waitFor({state:'detached'});
+ await page.locator('.chat-row.active').filter({hasText:'Beta'}).waitFor();
+ await page.locator('.chat-row').filter({hasText:'Alpha'}).click();
+ assert.equal(await input.inputValue(),'saved draft');
+});

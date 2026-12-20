@@ -1,3 +1,4 @@
+import { ChatTabs } from './ChatTabs';
 import { ProjectFiles } from './ProjectFiles';
 import { attentionItems } from './attention';
 import { CommandPalette } from './CommandPalette';
@@ -274,6 +275,9 @@ export function App() {
       />
 
       <div className="im-stage-column">
+        <ChatTabs work={selectedWorkID} chat={selectedConvID} conversations={conversations}
+          visible={connected && activeNav === "chats"} select={setSelectedConvID} t={t}
+          draft={hasDraft} unread={unreadByConv} />
         <div className="im-stage-main">
           {activeNav === 'chats' && (
             <ChatStage
