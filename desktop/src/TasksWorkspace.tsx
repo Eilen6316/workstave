@@ -1,3 +1,4 @@
+import { TaskFlow } from './TaskFlow';
 import { DelegationSettings, type DelegationSettingsProps } from './DelegationSettings';
 import { TaskRecovery } from './TaskRecovery';
 import { TaskForm, type TaskFormProps } from './TaskForm';
@@ -191,6 +192,7 @@ export function TasksWorkspace({
             onUpdateDelegationPolicy={onUpdateDelegationPolicy}
           />
 
+          {tasks.length > 0 && <TaskFlow tasks={tasks} t={t} />}
           {/* Task List */}
           {tasks.length === 0 ? (
             <div className="surface-card empty-card">{t.noTasks}</div>
@@ -208,7 +210,7 @@ export function TasksWorkspace({
                 const tone = awaiting ? 'warn' : toneForTask(task.state, task.needs_revalidation);
 
                 return (
-                  <article key={task.id} className={`surface-card task-item-card tone-${tone}`}>
+                  <article id={"task-"+task.id} tabIndex={-1} key={task.id} className={`surface-card task-item-card tone-${tone}`}>
                     <div className="card-row">
                       <div className="task-title-group">
                         <HarnessIcon harness={task.harness} size={16} />

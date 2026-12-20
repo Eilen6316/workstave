@@ -513,3 +513,27 @@ test('palette and window shortcuts preserve drafts and respect open dialogs', as
   await page.keyboard.press('Control+k');
   assert.equal(await page.locator('.command-palette').count(),0);
 });
+
+async function projectTasks(t, tasks, respond = () => {}) {
+  const page = await twoChats(t, (path, body) => {
+    if (path.endsWith('/tasks')) return {tasks};
+    return respond(path, body);
+  });
+  await page.locator('.chat-row.active').waitFor();
+  await page.locator('.rail-nav-list button').nth(1).click();
+  await page.locator('.task-item-card').first().waitFor();
+  return page;
+}
+
+test('collaboration flow ranks parallel inputs and isolates missing and circular dependencies',async t=>{
+  const page=await projectTasks(t,[
+    {id:'end',title:'Merge',depends_on:['a','b']},{id:'a',title:'Code'},{id:'b',title:'Tests'},
+    {id:'x',title:'Loop',depends_on:['x']},{id:'y',title:'Lost',depends_on:['missing']}
+  ].map(task=>({...task,harness:'codex',state:'waiting_deps'})));
+  const nodes=page.locator('.flow-canvas button');
+  assert.equal(await nodes.count(),3);
+  assert.equal(await page.locator('.flow-canvas path').count(),2);
+  assert.equal(await page.locator('.flow-unresolved button').count(),2);
+  await nodes.filter({hasText:'Merge'}).click();
+  assert.equal(await page.locator('.task-item-card:focus').getAttribute('id'),'task-end');
+});

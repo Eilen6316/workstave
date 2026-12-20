@@ -10,6 +10,7 @@
 @import './styles/content.css';
 @import './styles/dialogs.css';
 @import './styles/compact.css';
+@import './styles/collaboration.css';
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {

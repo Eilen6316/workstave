@@ -1,0 +1,64 @@
+.task-flow summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.flow-scroll {
+  overflow: auto;
+  max-height: 320px;
+  padding: 4px;
+}
+.flow-canvas {
+  position: relative;
+}
+.flow-canvas path {
+  fill: none;
+  stroke: var(--muted-foreground);
+  stroke-width: 1.5;
+}
+.flow-canvas button {
+  position: absolute;
+  display: grid;
+  text-align: left;
+  align-content: center;
+  gap: 4px;
+  padding: 12px;
+  width: 174px;
+  height: 76px;
+  background: var(--popover);
+  border: 1px solid var(--input);
+  border-radius: var(--radius);
+}
+.flow-canvas button:hover {
+  border-color: var(--primary-ink);
+}
+.flow-canvas :is(strong, span) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.flow-canvas span {
+  font-size: var(--text-caption);
+  color: var(--muted-foreground);
+}
+.flow-canvas [data-state='running'] {
+  background: var(--selected);
+}
+.flow-canvas [data-state='running'] span {
+  color: var(--primary-ink);
+}
+.flow-canvas [data-state='completed'] span {
+  color: var(--live);
+}
+.flow-canvas :is([data-state='failed'], [data-state='needs_reconciliation']) span {
+  color: var(--destructive);
+}
+.flow-unresolved {
+  display: grid;
+  gap: 4px;
+  overflow-wrap: anywhere;
+  color: var(--warn);
+}
+.task-item-card:focus {
+  outline: 2px solid var(--primary-ink);
+  outline-offset: 2px;
+}

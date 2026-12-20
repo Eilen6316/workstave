@@ -80,6 +80,8 @@ export function displayConversationName(
 }
 
 export interface Messages {
+  flow: string;
+  unknownDeps: string;
   teamActivity: string;
   draft: string;
   clearDraft: string;
@@ -290,6 +292,8 @@ export interface Messages {
 }
 
 const zh: Messages = {
+  flow: '任务流程',
+  unknownDeps: '缺失或循环依赖',
   teamActivity: '实时协作',
   draft: '草稿',
   clearDraft: '清空草稿',
@@ -538,6 +542,8 @@ const zh: Messages = {
 };
 
 const en: Messages = {
+  flow: 'Task flow',
+  unknownDeps: 'Missing or circular dependencies',
   teamActivity: 'Team activity',
   draft: 'Draft',
   clearDraft: 'Clear draft',
