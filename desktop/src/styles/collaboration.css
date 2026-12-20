@@ -91,3 +91,20 @@
   overflow-wrap: anywhere;
 }
 .activity-timeline time::before { content: '●'; margin-right: 8px; color: var(--primary-ink); }
+.task-progress.compact { margin-top: 12px; font-size: var(--text-caption); }
+.task-progress progress {
+  width: 100%;
+  display: block;
+  height: 6px;
+  border: none;
+  appearance: none;
+  margin: 6px 0;
+}
+.task-progress progress::-webkit-progress-bar { background: var(--muted); border-radius: 3px; }
+.task-progress progress::-webkit-progress-value { background: var(--primary); border-radius: 3px; }
+.progress-counts { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: var(--text-caption); }
+.progress-counts span { color: var(--muted-foreground); }
+.progress-counts b { font-variant-numeric: tabular-nums; }
+.progress-counts [data-bucket=failed] { color: var(--destructive); }
+.progress-counts [data-bucket=needs_reconciliation] { color: var(--warn); }
+.progress-counts [data-bucket=running] { color: var(--primary-ink); }

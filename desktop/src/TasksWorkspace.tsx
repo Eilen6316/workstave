@@ -1,3 +1,4 @@
+import { TaskProgress } from './TaskProgress';
 import { ActivityTimeline } from './ActivityTimeline';
 import type { Locale } from './i18n';
 import type { WorkEvent } from './types';
@@ -180,6 +181,7 @@ export function TasksWorkspace({
       <div className="panel-scroll">
         <div className="panel-container">
           {error && <p role="alert">{error}</p>}
+          <TaskProgress t={t} tasks={tasks} />
           {pendingReview.length > 0 && <strong role="status">{t.reviewResult} · {pendingReview.length}</strong>}
           {/* Delegate Task Form */}
           {showCreate && (

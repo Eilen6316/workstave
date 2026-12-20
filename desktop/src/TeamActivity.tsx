@@ -1,3 +1,4 @@
+import { TaskProgress } from './TaskProgress';
 import type { LiveReply } from './liveReplies';
 import { useEffect, useState } from 'react';
 import { HarnessIcon } from './HarnessSelect';
@@ -217,6 +218,7 @@ export function TeamActivity(team: TeamProps) {
           <RunOutput team={team} runID={current?.run_id} />
         </>
       )}
+      <TaskProgress t={t} tasks={tasks} compact />
       <label className="agent-filter">
         <input
           type="checkbox"

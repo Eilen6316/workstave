@@ -577,3 +577,15 @@ test('collaboration timeline orders persisted events, filters and ignores stale 
  assert.equal(await rows.count(),2);
  assert.match(await rows.last().innerText(),/Cancellation requested|已申请取消/);
 });
+
+test('collaboration progress counts each state once and only accepted tasks as done',async t=>{
+ const states=['completed','running','pending','waiting_deps','pending_acceptance','failed','cancelled','needs_reconciliation','future'];
+ const page=await projectTasks(t,states.map((state,i)=>({id:'j'+i,title:state,state,harness:'pi',cancel_requested:i===1})));
+ const progress=page.locator('.task-progress progress');
+ assert.equal(await progress.getAttribute('value'),'1');
+ assert.equal(await progress.getAttribute('max'),'9');
+ const counts=page.locator('.progress-counts');
+ assert.equal(await counts.locator('[data-bucket=waiting] b').textContent(),'2');
+ assert.equal(await counts.locator('[data-bucket=running] b').textContent(),'1');
+ assert.equal((await counts.locator('b').allTextContents()).reduce((a,b)=>a+Number(b),0),8);
+});

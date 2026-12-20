@@ -88,6 +88,9 @@ export interface Messages {
   timeline: string;
   allEvents: string;
   taskEvents: string;
+  progress: string;
+  waiting: string;
+  otherState: string;
   teamActivity: string;
   draft: string;
   clearDraft: string;
@@ -306,6 +309,9 @@ const zh: Messages = {
   timeline: '最近执行记录',
   allEvents: '全部事件',
   taskEvents: '任务事件',
+  progress: '任务进度',
+  waiting: '等待中',
+  otherState: '其他状态',
   teamActivity: '实时协作',
   draft: '草稿',
   clearDraft: '清空草稿',
@@ -562,6 +568,9 @@ const en: Messages = {
   timeline: 'Recent activity',
   allEvents: 'All events',
   taskEvents: 'Task events',
+  progress: 'Task progress',
+  waiting: 'Waiting',
+  otherState: 'Other states',
   teamActivity: 'Team activity',
   draft: 'Draft',
   clearDraft: 'Clear draft',
