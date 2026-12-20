@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 )
 
 // DefaultMaxConcurrentWorkers is the per-Work concurrent Worker limit applied when
@@ -404,10 +405,44 @@ func (d *DB) WorkFactHistory(ctx context.Context, workID, kind, key string) ([]W
 // ConversationMessages returns one Conversation's messages in submission order, including
 // the mailbox state of each user input.
 func (d *DB) ConversationMessages(ctx context.Context, conversationID string) ([]Message, error) {
-	rows, err := d.sql.QueryContext(ctx, `SELECT m.id, m.work_id, m.conversation_id, m.role, m.source_kind, m.body,
-		COALESCE(m.reply_to,''), m.created_at, COALESCE(b.state,'completed'), COALESCE(b.result,''), COALESCE(b.result_detail,'')
-		FROM messages m LEFT JOIN mailbox b ON b.message_id = CASE WHEN m.role = 'user' THEN m.id ELSE m.reply_to END
-	WHERE m.conversation_id = ? ORDER BY COALESCE(b.sequence, 0), CASE m.role WHEN 'assistant' THEN 1 ELSE 0 END, m.id`, conversationID)
+	return d.messageWindow(ctx, conversationID, "", 0)
+}
+
+// MessagePage returns up to limit messages immediately preceding beforeID.
+// An empty anchor starts at the newest message. Preserve mailbox order even
+// when a late assistant reply is inserted before a newer user input.
+func (d *DB) MessagePage(ctx context.Context, conversationID, beforeID string, limit int) ([]Message, bool, error) {
+	if limit < 1 || limit > 500 {
+		return nil, false, fmt.Errorf("store: message page limit must be in [1,500]")
+	}
+	messages, err := d.messageWindow(ctx, conversationID, beforeID, limit+1)
+	if err != nil {
+		return nil, false, err
+	}
+	if len(messages) > limit {
+		return messages[1:], true, nil
+	}
+	return messages, false, nil
+}
+
+func (d *DB) messageWindow(ctx context.Context, conversationID, beforeID string, limit int) ([]Message, error) {
+	const source = ` FROM messages m LEFT JOIN mailbox b ON b.message_id = CASE WHEN m.role = 'user' THEN m.id ELSE m.reply_to END
+		WHERE m.conversation_id = ?`
+	const order = `COALESCE(b.sequence, 0), CASE m.role WHEN 'assistant' THEN 1 ELSE 0 END, m.id`
+	query := `SELECT m.id, m.work_id, m.conversation_id, m.role, m.source_kind, m.body,
+		COALESCE(m.reply_to,''), m.created_at, COALESCE(b.state,'completed'), COALESCE(b.result,''), COALESCE(b.result_detail,'')` + source
+	args := []any{conversationID}
+	if beforeID != "" {
+		query += " AND (" + order + ") < (SELECT " + order + source + " AND m.id = ?)"
+		args = append(args, conversationID, beforeID)
+	}
+	if limit > 0 {
+		query += ` ORDER BY COALESCE(b.sequence, 0) DESC, CASE m.role WHEN 'assistant' THEN 1 ELSE 0 END DESC, m.id DESC LIMIT ?`
+		args = append(args, limit)
+	} else {
+		query += " ORDER BY " + order
+	}
+	rows, err := d.sql.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("store: list messages for Conversation %q: %w", conversationID, err)
 	}
@@ -423,6 +458,9 @@ func (d *DB) ConversationMessages(ctx context.Context, conversationID string) ([
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("store: list Conversation messages: %w", err)
+	}
+	if limit > 0 {
+		slices.Reverse(messages)
 	}
 	return messages, nil
 }

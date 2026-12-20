@@ -287,3 +287,4 @@
   box-shadow: var(--shadow-float);
 }
 .message-window { overflow-anchor: none; flex-shrink: 0; }
+.history-more { align-self: center; margin-bottom: 8px; }

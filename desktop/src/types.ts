@@ -364,7 +364,7 @@ export interface WorkstaveAPI {
   renameConversation(conversationID: string, title: string): Promise<Conversation>;
   archiveConversation(conversationID: string, archived: boolean): Promise<Conversation>;
   deleteConversation(conversationID: string): Promise<{ conversation_id: string; deleted: boolean }>;
-  listMessages(conversationID: string): Promise<{ conversation_id: string; messages: Message[] }>;
+  listMessages(conversationID: string, before?: string): Promise<{ conversation_id: string; messages: Message[]; has_more?: boolean }>;
   sendMessage(conversationID: string, messageID: string, body: string): Promise<unknown>;
   listTasks(workID: string): Promise<{ work_id: string; tasks: Task[] }>;
   getTaskDetail(taskID: string): Promise<TaskDetail>;

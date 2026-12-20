@@ -65,8 +65,9 @@ contextBridge.exposeInMainWorld('workstave', {
     request('POST', `/v1/conversations/${encodeURIComponent(conversationID)}/archive`, { archived }),
   deleteConversation: (conversationID) =>
     request('DELETE', `/v1/conversations/${encodeURIComponent(conversationID)}`),
-  listMessages: (conversationID) =>
-    request('GET', `/v1/conversations/${encodeURIComponent(conversationID)}/messages`),
+  listMessages: (conversationID, before) =>
+    request('GET', `/v1/conversations/${encodeURIComponent(conversationID)}/messages?limit=100` +
+      (before ? '&before=' + encodeURIComponent(before) : '')),
   sendMessage: (conversationID, messageID, body) =>
     request('POST', `/v1/conversations/${encodeURIComponent(conversationID)}/messages`, {
       message_id: messageID,

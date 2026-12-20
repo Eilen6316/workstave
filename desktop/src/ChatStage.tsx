@@ -56,6 +56,7 @@ interface ChatStageProps {
   notifications: WorkNotification[];
   tasks: Task[];
   messages: Message[];
+  earlier?: () => Promise<void>;
   replies: LiveReply[];
   harnesses: HarnessInfo[];
   activeHarness: string;
@@ -111,6 +112,7 @@ export function ChatStage({
   notifications,
   tasks,
   messages,
+  earlier,
   replies,
   harnesses,
   activeHarness,
@@ -244,6 +246,7 @@ export function ChatStage({
       {/* Scrollable Pure-White Transcript */}
       <Transcript key={JSON.stringify([selectedWork?.ID, selectedConvID])}
         room={JSON.stringify([selectedWork?.ID, selectedConvID])} count={messages.length}
+        earlier={earlier} earlierLabel={locale === 'zh-CN' ? '加载更早的消息' : 'Load older messages'}
         label={locale === 'zh-CN' ? '回到最新消息' : 'Jump to latest'}>
           {/* Quiet floating status pills tucked cleanly below the floating header */}
           {connected && (status?.paused || error || confirmedFacts.length > 0 || notifications.length > 0) && (

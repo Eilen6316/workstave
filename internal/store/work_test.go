@@ -327,3 +327,31 @@ func TestConcurrentMailboxClaimsHaveOneOrderedOwner(t *testing.T) {
 		t.Fatalf("second Mailbox state=%+v err=%v", secondState, err)
 	}
 }
+
+func TestMessagePageUsesSubmissionOrder(t *testing.T) {
+	ctx := context.Background()
+	db := openTemp(t)
+	if err := db.CreateWork(ctx, "w", "main"); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.CreateConversation(ctx, "chat", "w"); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"z", "a", "m"} {
+		if _, err := db.AcceptUserMessage(ctx, id, "chat", "message "+id, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	page, more, err := db.MessagePage(ctx, "chat", "", 2)
+	if err != nil || !more || len(page) != 2 || page[0].ID != "a" || page[1].ID != "m" {
+		t.Fatalf("newest page %v, more %v, err %v", page, more, err)
+	}
+	first, more, err := db.MessagePage(ctx, "chat", page[0].ID, 2)
+	if err != nil || more || len(first) != 1 || first[0].ID != "z" {
+		t.Fatalf("earlier page %v, more %v, err %v", first, more, err)
+	}
+	all, err := db.ConversationMessages(ctx, "chat")
+	if err != nil || !reflect.DeepEqual(append(first, page...), all) {
+		t.Fatalf("unexpected history %v: %v", all, err)
+	}
+}

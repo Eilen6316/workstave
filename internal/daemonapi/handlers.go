@@ -177,6 +177,20 @@ func (s *Server) handleAcceptMessage(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleListMessages(w http.ResponseWriter, r *http.Request) {
 	conversationID := r.PathValue("conversationID")
+	if raw := r.URL.Query().Get("limit"); raw != "" {
+		limit, err := strconv.Atoi(raw)
+		if err != nil || limit < 1 || limit > 500 {
+			writeError(w, http.StatusBadRequest, "message limit must be between 1 and 500")
+			return
+		}
+		page, more, err := s.db.MessagePage(r.Context(), conversationID, r.URL.Query().Get("before"), limit)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"conversation_id": conversationID, "messages": page, "has_more": more})
+		return
+	}
 	messages, err := s.db.ConversationMessages(r.Context(), conversationID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())

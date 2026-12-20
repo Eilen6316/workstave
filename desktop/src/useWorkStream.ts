@@ -1,9 +1,10 @@
+import { useHistory } from './useHistory';
+import { affected, resources, type Resource } from './workUpdates';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { applyFrames, type LiveReply } from './liveReplies';
 import type {
   Conversation,
   LiveEvent,
-  Message,
   Task,
   WorkEvent,
   WorkFact,
@@ -27,8 +28,12 @@ export function useWorkStream(
   const [usage, setUsage] = useState<WorkUsageSummary | null>(null);
   const [notifications, setNotifications] = useState<WorkNotification[]>([]);
   const [allConversations, setAllConversations] = useState<Conversation[]>([]);
-  const [thread, setThread] = useState<{id: string; messages: Message[]}>();
-  const messages = thread?.id === selectedConvID ? thread.messages : [];
+  const { messages, earlier, refreshMessages } = useHistory(
+    connected,
+    selectedWorkID,
+    selectedConvID,
+    handleError
+  );
   const [replies, setReplies] = useState<LiveReply[]>([]);
   const [consoleEntries, setConsoleEntries] = useState<LiveEvent[]>([]);
   const [tasks, setTasks] = useState<Task[]>([]);
@@ -38,64 +43,66 @@ export function useWorkStream(
 
   const history = useRef(new Map<string, WorkEvent[]>());
   const [reconnecting, setReconnecting] = useState(false);
-  const workRequest = useRef(0);
-  const messageRequest = useRef(0);
+  const requests = useRef(new Map<Resource, number>());
   const currentWork = useRef(selectedWorkID);
   currentWork.current = selectedWorkID;
   const refreshWorkDetail = useCallback(
-    async (workID: string) => {
+    async (workID: string, parts: readonly Resource[] = resources) => {
       if (!api || !workID || workID !== currentWork.current) return;
-      const request = ++workRequest.current;
-      try {
-        const [workRes, statusRes, topoRes, usageRes, notifRes, convRes, taskRes, consoleRes] =
-          await Promise.all([
-            api.getWork(workID),
-            api.getWorkStatus(workID),
-            api.getWorkTopology(workID),
-            api.getWorkUsage(workID),
-            api.getWorkNotifications(workID),
-            api.listConversations(workID, true),
-            api.listTasks(workID),
-            api.getWorkConsole(workID),
-          ]);
-        if (request !== workRequest.current || currentWork.current !== workID) return;
-        setFacts(workRes.facts || []);
-        setStatus(statusRes);
-        setTopology(topoRes);
-        setUsage(usageRes);
-        setNotifications(notifRes.notifications || []);
-        const convList = convRes.conversations || [];
-        setAllConversations(convList);
-        setTasks(taskRes.tasks || []);
-        if (consoleRes?.entries) {
-          setConsoleEntries(consoleRes.entries);
-        }
-        const activeConvs = convList.filter((c) => !c.ArchivedAt);
-        if (activeConvs.length === 0) {
-          setSelectedConvID('');
-        } else if (!activeConvs.some((c) => c.ID === selectedConvIDRef.current)) {
-          setSelectedConvID(activeConvs[0].ID);
-        }
-      } catch (err) {
-        if (request === workRequest.current && workID === currentWork.current) handleError(err);
-      }
+      await Promise.all(
+        parts.map(async (part) => {
+          const revision = (requests.current.get(part) || 0) + 1;
+          requests.current.set(part, revision);
+          const current = () =>
+            currentWork.current === workID && requests.current.get(part) === revision;
+          async function load<T>(request: Promise<T>, apply: (data: T) => void) {
+            const value = await request;
+            if (current()) apply(value);
+          }
+          try {
+            switch (part) {
+              case 'facts':
+                await load(api.getWork(workID), (res) => setFacts(res.facts || []));
+                break;
+              case 'status':
+                await load(api.getWorkStatus(workID), setStatus);
+                break;
+              case 'topology':
+                await load(api.getWorkTopology(workID), setTopology);
+                break;
+              case 'usage':
+                await load(api.getWorkUsage(workID), setUsage);
+                break;
+              case 'notifications':
+                await load(api.getWorkNotifications(workID), (res) =>
+                  setNotifications(res.notifications || [])
+                );
+                break;
+              case 'tasks':
+                await load(api.listTasks(workID), (res) => setTasks(res.tasks || []));
+                break;
+              case 'console':
+                await load(api.getWorkConsole(workID), (res) => {
+                  if (res.entries) setConsoleEntries(res.entries);
+                });
+                break;
+              case 'conversations':
+                await load(api.listConversations(workID, true), (res) => {
+                  const list = res.conversations || [];
+                  setAllConversations(list);
+                  const active = list.filter((c) => !c.ArchivedAt);
+                  if (!active.some((c) => c.ID === selectedConvIDRef.current))
+                    setSelectedConvID(active[0]?.ID || '');
+                });
+                break;
+            }
+          } catch (err) {
+            if (current()) handleError(err);
+          }
+        })
+      );
     },
-    [api, handleError]
-  );
-
-  const refreshMessages = useCallback(
-    async (convID: string) => {
-      if (!api || !convID || convID !== selectedConvIDRef.current) return;
-      const request = ++messageRequest.current;
-      try {
-        const res = await api.listMessages(convID);
-        if (request !== messageRequest.current || selectedConvIDRef.current !== convID) return;
-        setThread({ id: convID, messages: res.messages || [] });
-      } catch (err) {
-        if (request === messageRequest.current && convID === selectedConvIDRef.current) handleError(err);
-      }
-    },
-    [api, handleError]
+    [api, handleError, setSelectedConvID]
   );
 
   useEffect(() => {
@@ -115,10 +122,16 @@ export function useWorkStream(
     let delay = 500;
     let retry: number | undefined;
     let refresh: number | undefined;
-    function sync() {
+    const changed = new Set<Resource>();
+    const chats = new Set<string>();
+    function sync(full = false) {
+      window.clearTimeout(refresh);
       refresh = undefined;
-      void refreshWorkDetail(selectedWorkID);
-      if (selectedConvIDRef.current) void refreshMessages(selectedConvIDRef.current);
+      void refreshWorkDetail(selectedWorkID, full ? resources : Array.from(changed));
+      const id = selectedConvIDRef.current;
+      if (id && (full || chats.has(id) || chats.has('*'))) void refreshMessages(id);
+      changed.clear();
+      chats.clear();
     }
     let frame = 0;
     let queue: LiveEvent[] = [];
@@ -126,20 +139,20 @@ export function useWorkStream(
       frame = 0;
       const batch = queue;
       queue = [];
-      setReplies(previous => applyFrames(previous, batch));
+      setReplies((previous) => applyFrames(previous, batch));
     }
     function reconnect() {
       if (closed || retry !== undefined) return;
       setReconnecting(true);
       window.cancelAnimationFrame(frame);
       flush();
-      setReplies(previous => previous.map(reply => ({ ...reply, interrupted: true })));
+      setReplies((previous) => previous.map((reply) => ({ ...reply, interrupted: true })));
       retry = window.setTimeout(async () => {
         retry = undefined;
         try {
           await api!.health();
           if (closed) return;
-          sync();
+          sync(true);
           subscribe();
         } catch (err) {
           if (closed) return;
@@ -150,16 +163,27 @@ export function useWorkStream(
       delay = Math.min(delay * 2, 15000);
     }
     function subscribe() {
-      void api!.subscribeEvents(selectedWorkID, history.current.get(selectedWorkID)?.at(-1)?.cursor || 0).catch(reconnect);
+      void api!
+        .subscribeEvents(selectedWorkID, history.current.get(selectedWorkID)?.at(-1)?.cursor || 0)
+        .catch(reconnect);
     }
     const offEvent = api.onEvent((evt) => {
-      if (evt.work_id !== selectedWorkID || evt.cursor <= (history.current.get(selectedWorkID)?.at(-1)?.cursor || 0)) return;
+      if (
+        evt.work_id !== selectedWorkID ||
+        evt.cursor <= (history.current.get(selectedWorkID)?.at(-1)?.cursor || 0)
+      )
+        return;
       const recent = [...(history.current.get(selectedWorkID) || []).slice(-99), evt];
       history.current.set(selectedWorkID, recent);
       delay = 500;
       setReconnecting(false);
       setEvents(recent);
-      if (refresh === undefined) refresh = window.setTimeout(sync, 100);
+      const parts = affected(evt);
+      for (const part of parts) changed.add(part);
+      if (evt.conversation_id) chats.add(evt.conversation_id);
+      else if (parts.length === resources.length || evt.event_type.startsWith('mailbox.'))
+        chats.add('*');
+      if (refresh === undefined) refresh = window.setTimeout(() => sync(), 100);
     });
     const offLive = api.onLive((liveEvt: LiveEvent) => {
       if (liveEvt.work_id !== selectedWorkID) return;
@@ -173,10 +197,10 @@ export function useWorkStream(
       queue.push(liveEvt);
       if (!frame) frame = window.requestAnimationFrame(flush);
     });
-    const offErr = api.onStreamError(({workID}) => {
+    const offErr = api.onStreamError(({ workID }) => {
       if (workID === selectedWorkID) reconnect();
     });
-    const offReady = api.onStreamReady(id => {
+    const offReady = api.onStreamReady((id) => {
       if (id === selectedWorkID) setReconnecting(false);
     });
     void refreshWorkDetail(selectedWorkID);
@@ -194,13 +218,6 @@ export function useWorkStream(
     };
   }, [api, connected, selectedWorkID, refreshWorkDetail, refreshMessages, handleError]);
 
-  useEffect(() => {
-    setThread(undefined);
-    if (connected && selectedConvID) {
-      void refreshMessages(selectedConvID);
-    }
-  }, [connected, selectedConvID, refreshMessages]);
-
   return {
     reconnecting,
     facts,
@@ -210,7 +227,8 @@ export function useWorkStream(
     notifications,
     allConversations,
     messages,
-    replies: replies.filter(reply => reply.work === selectedWorkID),
+    earlier,
+    replies: replies.filter((reply) => reply.work === selectedWorkID),
     clearReplies: () => setReplies([]),
     consoleEntries,
     setConsoleEntries,

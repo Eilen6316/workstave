@@ -22,7 +22,7 @@ async function launch(t, respond, connect) {
     }
     let raw = '';
     for await (const chunk of req) raw += chunk;
-    const data = await respond(path, raw && JSON.parse(raw));
+    const data = await respond(path, raw && JSON.parse(raw), req.url);
     res.writeHead(data?.error ? 409 : 200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify(data ?? {}));
   });
@@ -272,12 +272,12 @@ test(
 );
 
 async function twoChats(t, respond) {
-  return launch(t, (path, body) => {
+  return launch(t, (path, body, url) => {
     if (path === '/v1/works') return { works: [{ ID: 'w', MainHarness: 'codex', WorkingDir: '' }] };
     if (path.endsWith('/conversations')) return { conversations: [
       { ID:'a', WorkID:'w', Title:'Alpha' }, { ID:'b', WorkID:'w', Title:'Beta' }
     ] };
-    return respond(path,body);
+    return respond(path,body,url);
   });
 }
 
@@ -361,4 +361,46 @@ test('interleaved replies stay scoped to their runs and chats', {timeout:30000},
   await page.getByText('Parallel').waitFor();
   await page.locator('.chat-row').filter({hasText:'Beta'}).click();
   await page.getByText('Other room').waitFor();
+});
+
+test('load older messages with a stable anchor and cache the previous chat', {timeout:30000}, async t => {
+  const requests=[];
+  const page = await twoChats(t, (path,_body,url) => {
+    if(!path.endsWith('/a/messages')) return {};
+    requests.push(url);
+    const first = !url.includes('before=');
+    return {has_more:first, messages:[{ID:first?'b/2':'a',Role:'user',Body:first?'More recent':'Earlier page',CreatedAt:1}]};
+  });
+  await page.locator('.history-more').click();
+  await page.getByText('Earlier page').waitFor();
+  assert.ok(requests.some(url=>url.includes('limit=100&before=b%2F2')));
+  await page.locator('.chat-row').filter({hasText:'Beta'}).click();
+  await page.locator('.chat-row').filter({hasText:'Alpha'}).click();
+  await page.getByText('Earlier page').waitFor();
+  await page.getByText('More recent').waitFor();
+});
+
+test('task events refresh task data without fetching unrelated messages', {timeout:30000}, async t => {
+  const ready=Promise.withResolvers();
+  let reads=0, tasks=0;
+  const page=await launch(t,path=>{
+    if(path==='/v1/works') return {works:[{ID:'w',MainHarness:'codex'}]};
+    if(path.endsWith('/conversations')) return {conversations:[{ID:'a',WorkID:'w',Title:'Alpha'}]};
+    if(path.endsWith('/messages')) {
+      reads++;
+      return {messages:[{ID:'1',Role:'user',Body:'Visible input',CreatedAt:1}]};
+    }
+    if(path.endsWith('/tasks')) {
+      tasks++;
+      return {tasks:tasks===1?[]:[{id:'t',state:'running',title:'Updated worker',harness:'codex'}]};
+    }
+    if(path.endsWith('/usage')) return {total_runs:0};
+  },res=>ready.resolve(res));
+  await page.getByText('Visible input').waitFor();
+  await page.getByRole('button',{name:/^(Team activity|实时协作)$/}).click();
+  const stream = await ready.promise;
+  const before = reads;
+  stream.write('event: task.created\ndata: '+JSON.stringify({work_id:'w',cursor:1,event_type:'task.created',task_id:'t'})+'\n\n');
+  await page.getByText('Updated worker').waitFor();
+  assert.equal(reads,before);
 });

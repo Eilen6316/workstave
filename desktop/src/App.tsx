@@ -75,6 +75,7 @@ export function App() {
     notifications,
     allConversations,
     messages,
+    earlier,
     replies,
     clearReplies,
     consoleEntries,
@@ -189,9 +190,7 @@ export function App() {
       }
       await api!.sendMessage(convID, makeID('msg'), text);
       draft.accepted();
-      await refreshWorks();
-      await refreshMessages(convID);
-      await refreshWorkDetail(workID);
+      await Promise.all([refreshMessages(convID), refreshWorkDetail(workID, ['conversations', 'status', 'topology'])]);
     } catch (err) {
       handleError(err);
     } finally {
@@ -237,7 +236,11 @@ export function App() {
         }}
         onToggleConsole={() => setConsoleOpen((v) => !v)}
         onToggleTheme={toggleTheme}
-        onRefresh={() => void refreshWorks()}
+        onRefresh={() => {
+          void refreshWorks();
+          void refreshWorkDetail(selectedWorkID);
+          void refreshMessages(selectedConvID);
+        }}
         onToggleLocale={toggleLocale}
       />
 
@@ -298,6 +301,7 @@ export function App() {
               notifications={notifications}
               tasks={tasks}
               messages={messages}
+              earlier={earlier}
               replies={replies.filter(reply => reply.chat === selectedConvID)}
               harnesses={harnesses}
               activeHarness={activeHarness}
