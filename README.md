@@ -6,7 +6,7 @@
 
 Workstave is an early-stage, local-first persistent work runtime written in Go. The goal is to let several independent conversations share one Work, and to coordinate sessions of different agent harnesses (currently Claude Code, Codex CLI, and Pi CLI) through a single controller.
 
-**Status: experimental.** Core P0-A, P0-B, and initial P0-C vertical slices are implemented, along with a local loopback Daemon HTTP/SSE API and an experimental thin Electron desktop client (`desktop/`). It is not yet a polished end-user product. What exists today:
+**Experimental.** The Electron desktop client and CLI share a local Go service. [Start the desktop app](#desktop-quick-start) or explore the runtime below.
 
 - Minimal drivers for Claude Code CLI, Codex CLI, and Pi CLI (`internal/harness/claudecode`, `internal/harness/codex`, `internal/harness/codex/appserver`, `internal/harness/pi`).
 - Cross-platform process-tree termination (`internal/procgroup`): process groups on Linux and macOS, Job Object + `taskkill /T /F` on Windows, plus OS process start-identity checks.
@@ -14,6 +14,38 @@ Workstave is an early-stage, local-first persistent work runtime written in Go. 
 - A SQLite store (`internal/store`, schema v10) for Works, Conversations, Mailbox, versioned WorkFacts, Main Runs, Task Contracts, fine-grained input refs, file/git artifacts, and cursor-ordered Work events.
 - Unified Runner & Workflow orchestration (`internal/runner`, `internal/workflow`, `internal/worktree`) supporting shared-Work Main processing, cross-Harness Worker delegation, Join unblocking, reconciliation, and active Worker cancellation.
 - Authenticated loopback HTTP/JSON + SSE Daemon API (`internal/daemonapi`) used automatically by CLI commands and the thin Electron desktop client (`desktop/`).
+
+### Desktop quick start
+
+From the repository root, use Go 1.26.11, Node.js 22 and npm. Install Git for isolated branches. Set up at least one assistant CLI (Claude Code, Codex or Pi) and sign in with that CLI. On Windows, change the build output to `bin/workstave.exe`.
+
+```sh
+go build -o bin/workstave ./cmd/workstave
+cd desktop
+npm ci
+npm run build
+npm start
+```
+
+1. Select **W → Setup check**. Check the local service, Git, the local binary or Go fallback, assistant availability and the project folder. Select **Refresh** after configuration. Detection does not verify sign-in, model access or billing.
+2. For code changes, open **Project settings** first and choose the repository folder. Otherwise, send your goal directly to create a project and chat. Starter examples only fill the composer.
+3. In **Tasks**, enter a goal. The title defaults to the first 48 characters of the first line. Expand **More settings** for a title, acceptance criteria, assistant or model.
+4. In chat, open **Team activity** using the top-right menu. Inspect dependencies, the latest output, elapsed time when available, reported usage and Git changes. Approve work, request cancellation or accept a reviewed result. Cancellation remains pending until the actual stop is observed.
+
+### Reliability and recovery
+
+| Situation | What happens |
+| --- | --- |
+| Git reports another spelling of a directory | Repository detection resolves directory aliases. Tests compare physical directory identity across Linux, macOS and Windows. |
+| Local service is unavailable | The desktop tries the local binary automatically once per mounted session. Concurrent starts share one attempt. Use the start button to try again. Closing the window leaves the service running. |
+| Event stream disconnects | While the service is reachable, the desktop reconnects with backoff from 0.5 to 15 seconds and uses the last applied project cursor. A 45-second idle watchdog covers stalled streams. A full app restart starts replay from zero. Temporary text and console frames do not advance the cursor and may be lost. |
+| A task has an uncertain outcome | Open **Tasks → Review uncertain results**. Inspect attempts, artifacts, local files and running processes. Record your findings, then choose retry, pending acceptance or cancellation. The desktop reads the record again before submitting. A changed attempt requires a new review. |
+
+**Avoid retrying an uncertain task until you rule out partial writes and an active process.** Pending acceptance still requires review. Reconnecting the event stream does not reattach a CLI process. See [Recover recorded processes](#recover-recorded-processes) for the owner-lock recovery command.
+
+### Desktop tests
+
+From `desktop/`, run `npm run typecheck`, `npm run build`, then `npm test` with a graphical display. Headless Linux CI uses `xvfb-run -a npm test`. The Electron tests use isolated state and a simulated loopback service. The stream test covers replay, cursor handling and live frames. These checks do not exercise paid assistants.
 
 ### Important notes
 
@@ -65,7 +97,7 @@ workstave task reconcile -id <task-id> -resolution retry -note "Verified no part
 
 ### Build and test
 
-Requires Go 1.26 or newer. The harness CLIs are only needed for the opt-in real-harness tests.
+Requires Go 1.26.11 or newer. The harness CLIs are only needed for the opt-in real-harness tests.
 
 ```
 go vet ./...
@@ -82,7 +114,7 @@ Licensed under the Apache License, Version 2.0. See [LICENSE](LICENSE).
 
 Workstave 是一个使用 Go 编写、处于早期阶段的本地优先持久化工作运行时。目标是让多个独立对话共享同一项工作（Work），并通过同一个控制器协调不同 Agent Harness（目前支持 Claude Code、Codex CLI 与 Pi CLI）的会话。
 
-**状态：实验阶段。** P0-A、P0-B 及 P0-C 最小纵向切片已落地，包含本地回环 Daemon HTTP/SSE API 与实验性薄 Electron 桌面端原型（`desktop/`），目前仍不能作为成熟产品使用。已有内容：
+**项目处于实验阶段。** Electron 桌面端和 CLI 共用本地 Go 服务。可直接查看[桌面端快速开始](#桌面端快速开始)。
 
 - Claude Code CLI、Codex CLI 与 Pi CLI 的最小驱动（`internal/harness/claudecode`、`internal/harness/codex`、`internal/harness/codex/appserver`、`internal/harness/pi`）。
 - 跨平台的进程树终止与启动身份核验（`internal/procgroup`）：Linux/macOS 使用进程组，Windows 使用 Job Object + `taskkill /T /F`。
@@ -90,6 +122,38 @@ Workstave 是一个使用 Go 编写、处于早期阶段的本地优先持久化
 - SQLite 持久化存储（`internal/store`，schema v10）：Work、Conversation、Mailbox、版本化 WorkFact、Main Run、Task Contract、细粒度依赖引用、文件/Git 产物与游标事件流。
 - 统一 Runner、Workflow 与 Git Worktree 隔离（`internal/runner`、`internal/workflow`、`internal/worktree`），支持共享 Work 的 Main 处理、跨 Harness Worker 委派、Join 推进、Unknown 对账与运行中取消。
 - 带 Bearer 鉴权的回环 HTTP/JSON + SSE Daemon API（`internal/daemonapi`），供 CLI 与薄 Electron 桌面端（`desktop/`）共用。
+
+### 桌面端快速开始
+
+在仓库根目录使用 Go 1.26.11、Node.js 22 和 npm。需要隔离分支时请安装 Git。至少安装 Claude Code、Codex 或 Pi 中的一个，并在对应命令行中登录。Windows 用户请把第一条命令的输出路径改为 `bin/workstave.exe`。
+
+```sh
+go build -o bin/workstave ./cmd/workstave
+cd desktop
+npm ci
+npm run build
+npm start
+```
+
+1. 点击左上角 **W → 环境检查**，查看本地服务、Git、可执行文件或备用 Go 环境、助手和项目目录。配置后点击**刷新**。检测到助手程序不代表账号已登录、模型可用或有可用额度。
+2. 需要修改代码时，先打开**项目设置**并选择仓库目录。普通对话可直接输入目标，首次发送时会自动创建项目和对话。点击示例只会填入草稿。
+3. 在**任务**页输入目标即可创建任务。默认标题取目标首行的前 48 个字符。展开**更多设置**可指定标题、验收标准、助手和模型。
+4. 点击聊天窗口右上角的**实时协作**，查看任务依赖、最近输出、可用的运行时长、助手上报的用量和 Git 改动。可以批准任务、申请取消或验收结果。发出取消请求后仍需等待进程实际停止。
+
+### 稳定性与恢复
+
+| 场景 | 处理方式 |
+| --- | --- |
+| Git 返回的目录写法不同 | 解析目录别名，在 Linux、macOS 和 Windows 上按实际目录身份校验。 |
+| 本地服务不可用 | 桌面端在本次打开期间最多自动尝试一次本地可执行文件。并发启动请求共用一次启动操作。仍无法连接时可手动点击启动。关闭窗口后服务继续运行。 |
+| 实时连接中断 | 服务可达时，按 0.5 至 15 秒的退避间隔重连，从当前项目上次收到的游标补收持久事件。连续 45 秒没有数据会触发重连。完全重启应用后从头回放。临时文本和控制台输出不推进游标，断线期间可能丢失。 |
+| 任务结果未确认 | 打开**任务 → 核对执行结果**，查看执行记录、交付产物、本地文件和进程。填写核对说明，再选择重新执行、标记待验收或取消。提交前会再次读取记录，执行记录变化时需重新核对。 |
+
+**重试前请确认原进程已停止，并检查是否已有部分写入。** 标记待验收后仍需验收。事件流重连无法接管原有 CLI 的标准输入输出。命令行恢复需取得状态目录的独占锁，详见[恢复已记录的进程](#恢复已记录的进程)。
+
+### 桌面端测试
+
+进入 `desktop/`，依次运行 `npm run typecheck`、`npm run build` 和 `npm test`。Electron 测试需要图形环境，无显示器的 Linux CI 使用 `xvfb-run -a npm test`。测试使用独立目录和模拟本地服务，覆盖桌面交互、断流回放、游标和临时事件，不调用付费助手。
 
 ### 重要说明
 
@@ -141,7 +205,7 @@ workstave task reconcile -id <task-id> -resolution retry -note "确认无残留�
 
 ### 构建与测试
 
-需要 Go 1.26 或更新版本。只有主动开启的真实 Harness 测试才需要安装对应的 CLI。
+需要 Go 1.26.11 或更新版本。只有主动开启的真实 Harness 测试才需要安装对应的 CLI。
 
 ```
 go vet ./...
