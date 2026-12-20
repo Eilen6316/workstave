@@ -308,6 +308,7 @@ export interface RuntimeMeta {
 }
 
 export interface WorkstaveAPI {
+  inspectProject(workID:string, parts:string[]): Promise<{entries:{name:string;folder:boolean}[]}|{text:string}|null>;
   getRuntimeMeta(): Promise<RuntimeMeta>;
   startDaemon(): Promise<{ ok: boolean; alreadyRunning?: boolean; error?: string }>;
   pickDirectory(): Promise<string | null>;

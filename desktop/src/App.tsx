@@ -1,3 +1,4 @@
+import { ProjectFiles } from './ProjectFiles';
 import { attentionItems } from './attention';
 import { CommandPalette } from './CommandPalette';
 import { useDrafts } from './useDrafts';
@@ -336,6 +337,7 @@ export function App() {
             />
           )}
 
+          {activeNav === 'files' && <ProjectFiles key={selectedWorkID} work={selectedWork} t={t} />}
           {activeNav === 'tasks' && (
             <TasksWorkspace
               attention={attention}

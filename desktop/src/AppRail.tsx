@@ -1,6 +1,7 @@
 import type { Messages } from './i18n';
 import {
   ChatIcon,
+  FolderIcon,
   GlobeIcon,
   MoonIcon,
   PinNoteIcon,
@@ -11,7 +12,7 @@ import {
   UsersIcon,
 } from './icons';
 
-export type NavSection = 'chats' | 'tasks' | 'facts' | 'members';
+export type NavSection = 'chats' | 'tasks' | 'facts' | 'members' | 'files';
 
 interface AppRailProps {
   commands: React.ReactNode;
@@ -55,12 +56,16 @@ export function AppRail({
   return (
     <nav className="im-rail" aria-label={t.appName}>
       <div className="rail-top">
-        <button type="button" className="rail-brand-avatar" title={t.setup} aria-label={t.setup} onClick={onSetup}>
+        <button
+          type="button"
+          className="rail-brand-avatar"
+          title={t.setup}
+          aria-label={t.setup}
+          onClick={onSetup}
+        >
           <span>W</span>
           <span
-            className={`rail-status-dot ${
-              connected ? 'online' : startingDaemon ? 'busy' : 'offline'
-            }`}
+            className={`rail-status-dot ${connected ? 'online' : startingDaemon ? 'busy' : 'offline'}`}
           />
         </button>
 
@@ -106,9 +111,7 @@ export function AppRail({
             onClick={() => onSelectNav('facts')}
           >
             <PinNoteIcon size={20} />
-            {confirmedFactCount > 0 && (
-              <span className="rail-badge neutral">{confirmedFactCount}</span>
-            )}
+            {confirmedFactCount > 0 && <span className="rail-badge neutral">{confirmedFactCount}</span>}
           </button>
 
           <button
@@ -120,6 +123,16 @@ export function AppRail({
             onClick={() => onSelectNav('members')}
           >
             <UsersIcon size={20} />
+          </button>
+          <button
+            type="button"
+            className={`rail-btn ${activeNav === 'files' ? 'active' : ''}`}
+            aria-current={activeNav === 'files' ? 'page' : undefined}
+            title={t.files}
+            aria-label={t.files}
+            onClick={() => onSelectNav('files')}
+          >
+            <FolderIcon size={20} />
           </button>
         </div>
       </div>

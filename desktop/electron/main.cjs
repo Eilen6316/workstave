@@ -267,3 +267,15 @@ app.on('window-all-closed', () => {
   stopSSE();
   if (process.platform !== 'darwin') app.quit();
 });
+
+ipcMain.handle('workstave:files', async (event, { workID, parts }) => {
+  try {
+    if (event.senderFrame !== mainWindow?.webContents.mainFrame) return null;
+    const { work } = await daemonFetch('GET', '/v1/works/' + encodeURIComponent(workID));
+    if (work?.ID !== workID || work.ArchivedAt) return null;
+    return await require('./files.cjs').inspectProject(work.WorkingDir, parts);
+  } catch {
+    // The renderer reports an unavailable preview without exposing host paths.
+    return null;
+  }
+});

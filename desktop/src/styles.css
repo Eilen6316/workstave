@@ -11,6 +11,7 @@
 @import './styles/dialogs.css';
 @import './styles/compact.css';
 @import './styles/collaboration.css';
+@import './styles/workbench.css';
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {

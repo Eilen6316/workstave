@@ -635,3 +635,17 @@ test('collaboration attention center connects a blocked task to the failure with
  assert.equal(await center.locator('[data-reason=revalidate]').count(),1);
  assert.deepEqual(writes,[]);
 });
+
+test('workbench expands a project folder and previews text without rendering HTML',async t=>{
+ const dir=mkdtempSync(join(tmpdir(),'project-files-'));
+ t.after(()=>rmSync(dir,{recursive:true,force:true}));
+ require('node:fs').mkdirSync(join(dir,'src'));
+ writeFileSync(join(dir,'src','example.txt'),'<b>hello</b>');
+ const work={ID:'w',MainHarness:'codex',WorkingDir:dir};
+ const page=await launch(t,path=>path==='/v1/works'?{works:[work]}:path==='/v1/works/w'?{work}:undefined);
+ await page.locator('.sidebar-self-label').filter({hasText:'w'}).waitFor();
+ await page.keyboard.press('Control+5');
+ await page.locator('.file-tree button').first().click();
+ await page.getByText('example.txt',{exact:true}).click();
+ await page.getByText('<b>hello</b>',{exact:true}).waitFor();
+});

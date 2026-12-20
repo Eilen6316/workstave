@@ -101,6 +101,11 @@ export interface Messages {
   decisions: string;
   issues: string;
   failedHint: string;
+  files: string;
+  fileFail: string;
+  pickFile: string;
+  noDir: string;
+  emptyFolder: string;
   teamActivity: string;
   draft: string;
   clearDraft: string;
@@ -332,6 +337,11 @@ const zh: Messages = {
   decisions: '待处理',
   issues: '异常',
   failedHint: '查看执行记录和文件改动，确认是否已有部分写入。',
+  files: '项目文件',
+  fileFail: '无法读取。仅支持项目内不超过 256 KiB 的 UTF-8 文本。',
+  pickFile: '选择文件进行只读预览',
+  noDir: '当前项目未设置工作目录',
+  emptyFolder: '空目录',
   teamActivity: '实时协作',
   draft: '草稿',
   clearDraft: '清空草稿',
@@ -601,6 +611,11 @@ const en: Messages = {
   decisions: 'Review required',
   issues: 'Issues',
   failedHint: 'Check the run log and file changes for partial writes.',
+  files: 'Project files',
+  fileFail: 'Cannot preview. Choose UTF-8 text up to 256 KiB inside the project.',
+  pickFile: 'Select a file for read-only preview',
+  noDir: 'No project folder configured',
+  emptyFolder: 'Empty folder',
   teamActivity: 'Team activity',
   draft: 'Draft',
   clearDraft: 'Clear draft',

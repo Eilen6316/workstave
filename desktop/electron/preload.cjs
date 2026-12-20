@@ -9,6 +9,7 @@ async function request(method, apiPath, body) {
 }
 
 contextBridge.exposeInMainWorld('workstave', {
+  inspectProject: (workID, parts) => ipcRenderer.invoke("workstave:files", {workID, parts}),
   getRuntimeMeta: () => ipcRenderer.invoke('workstave:runtime-meta'),
   startDaemon: () => ipcRenderer.invoke('workstave:start-daemon'),
   pickDirectory: () => ipcRenderer.invoke('workstave:pick-directory'),

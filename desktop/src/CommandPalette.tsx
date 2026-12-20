@@ -65,6 +65,7 @@ export function CommandPalette({
   add('tasks', t.navTasks, () => navigate('tasks'), '2');
   add('shared', t.navFacts, () => navigate('facts'), '3');
   add('members', t.navMembers, () => navigate('members'), '4');
+  add('files', t.files, () => navigate('files'), '5');
   add('console', t.consoleTitle, toggleConsole, '`');
   add('theme', t.toggleTheme, toggleTheme);
   add('setup', t.setup, setup);
