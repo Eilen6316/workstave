@@ -10,11 +10,11 @@
 
 .sidebar-head {
   height: 56px;
-  padding: 0 12px 0 16px;
+  padding: 0 var(--space-3) 0 var(--space-4);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--space-2);
   flex-shrink: 0;
 }
 
@@ -28,11 +28,11 @@
   max-width: 100%;
   border: 0;
   background: transparent;
-  padding: 4px 8px 4px 4px;
+  padding: var(--space-1) var(--space-2) var(--space-1) var(--space-1);
   border-radius: 999px;
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   transition: background-color var(--duration-quick);
 }
 @media (hover: hover) {
@@ -69,7 +69,7 @@
 .sidebar-head-actions {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-2);
   flex-shrink: 0;
 }
 
@@ -102,7 +102,7 @@
 }
 
 .sidebar-search-row {
-  padding: 0 12px 8px;
+  padding: 0 var(--space-3) var(--space-2);
   flex-shrink: 0;
 }
 
@@ -115,8 +115,8 @@
   border-radius: 999px;
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 0 12px;
+  gap: var(--space-2);
+  padding: 0 var(--space-3);
   transition: box-shadow var(--duration-quick);
 }
 .list-search-box:focus-within {
@@ -144,7 +144,7 @@
   border: 0;
   background: transparent;
   color: var(--muted-foreground);
-  font-size: 15px;
+  font-size: var(--text-subheading);
   line-height: 1;
   padding: 0 2px;
 }
@@ -163,8 +163,8 @@
 .nx-tiles {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 4px;
-  padding: 0 8px 8px;
+  gap: var(--space-1);
+  padding: 0 var(--space-2) var(--space-2);
   flex-shrink: 0;
 }
 
@@ -172,11 +172,11 @@
   border: 0;
   background: transparent;
   border-radius: var(--radius);
-  padding: 8px 4px;
+  padding: var(--space-2) var(--space-1);
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-2);
   min-width: 0;
   transition: background-color var(--duration-quick),
     transform var(--duration-quick) var(--ease-smooth-out);
@@ -203,7 +203,7 @@
   width: 40px;
   height: 40px;
   border-radius: 999px;
-  font-size: 15px;
+  font-size: var(--text-subheading);
   font-weight: 600;
   display: grid;
   place-items: center;
@@ -226,9 +226,9 @@
 .nx-group-toggle {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-1);
   width: 100%;
-  padding: 10px 8px 4px;
+  padding: 10px var(--space-2) var(--space-1);
   border: 0;
   background: transparent;
   color: var(--muted-foreground);
@@ -258,7 +258,7 @@
   background: var(--popover);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-float);
-  padding: 4px;
+  padding: var(--space-1);
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -269,14 +269,14 @@
 }
 
 .im-popover-header {
-  padding: 6px 10px 4px;
+  padding: 6px 10px var(--space-1);
   font-size: var(--text-micro);
   font-weight: 500;
   color: var(--muted-foreground);
 }
 
 .im-popover-empty {
-  padding: 8px 10px;
+  padding: var(--space-2) 10px;
   font-size: var(--text-caption);
   color: var(--muted-foreground);
 }
@@ -289,7 +289,7 @@
   padding: 7px 10px;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   font-size: var(--text-body);
   text-align: left;
   color: var(--foreground);
@@ -334,9 +334,9 @@
 .work-menu-row {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-1);
   border-radius: var(--radius-sm);
-  padding: 2px 4px;
+  padding: 2px var(--space-1);
 }
 .work-menu-row:hover {
   background: var(--accent);
@@ -359,7 +359,7 @@
   padding: 5px 6px;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   text-align: left;
 }
 

@@ -1,7 +1,7 @@
 /* ── Root 3-Column Shell (Cumora 56px + 296px + 1fr) ────────────────────── */
 .im-shell {
   display: grid;
-  grid-template-columns: 56px 296px minmax(0, 1fr);
+  grid-template-columns: var(--rail-width) var(--list-width) minmax(0, 1fr);
   height: 100%;
   width: 100%;
   overflow: hidden;
@@ -10,14 +10,14 @@
 
 /* ── Column 1: Quiet 56px Section Rail ──────────────────────────────────── */
 .im-rail {
-  width: 56px;
+  width: var(--rail-width);
   background: var(--sidebar);
   border-right: 1px solid var(--border);
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   align-items: center;
-  padding: 12px 0;
+  padding: var(--space-3) 0;
   user-select: none;
 }
 
@@ -27,7 +27,7 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-2);
 }
 .rail-top {
   gap: 14px;
@@ -97,7 +97,7 @@
   display: flex;
   flex-direction: column;
   gap: 1px;
-  font-size: 10px;
+  font-size: var(--text-badge);
   font-weight: 600;
 }
 
@@ -107,9 +107,9 @@
   right: 1px;
   min-width: 16px;
   height: 16px;
-  padding: 0 4px;
+  padding: 0 var(--space-1);
   border-radius: 999px;
-  font-size: 10px;
+  font-size: var(--text-badge);
   font-weight: 600;
   line-height: 16px;
   text-align: center;
@@ -145,7 +145,7 @@
   z-index: 80;
   bottom: 76px;
   right: 16px;
-  padding: 8px 12px;
+  padding: var(--space-2) var(--space-3);
   background: var(--popover);
   border-radius: var(--radius);
   box-shadow: var(--shadow-float);

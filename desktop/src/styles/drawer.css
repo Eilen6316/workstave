@@ -140,7 +140,7 @@
 }
 
 .member-role {
-  font-size: 10px;
+  font-size: var(--text-badge);
   color: var(--muted-foreground);
 }
 

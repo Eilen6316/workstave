@@ -154,7 +154,7 @@
   border-radius: var(--radius-sm);
   background: var(--card);
   box-shadow: inset 0 0 0 1px var(--border);
-  font-size: 11.5px;
+  font-size: var(--text-caption);
   line-height: 1.48;
   overflow-x: auto;
   max-height: 300px;
@@ -301,7 +301,7 @@
 }
 .im-center-card h2 {
   margin: 0;
-  font-size: 16px;
+  font-size: var(--text-heading);
   font-weight: 600;
 }
 .im-center-card p {
