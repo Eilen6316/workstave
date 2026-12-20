@@ -56,7 +56,7 @@
 
   --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei UI',
     'Microsoft YaHei', Roboto, system-ui, sans-serif;
-  --font-mono: 'JetBrains Mono', 'Cascadia Code', ui-monospace, SFMono-Regular, Consolas, monospace;
+  --font-mono: 'JetBrains Mono', 'Cascadia Code', ui-monospace, SFMono-Regular, Consolas, 'Liberation Mono', 'DejaVu Sans Mono', var(--font-sans);
 }
 
 html.dark {
@@ -170,7 +170,7 @@ button:disabled {
   outline-offset: 2px;
 }
 
-:root .nx-composer-input:focus-visible {
+:root :is(.list-search-input, .nx-composer-input):focus-visible {
   outline: none;
 }
 .nx-composer-bar:has(:focus-visible) {

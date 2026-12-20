@@ -479,6 +479,7 @@ test('compact dark chat keeps the editor, title and drawer controls accessible',
   }
   await page.locator('.nx-composer-input').fill('Compact draft');
   assert.ok(await page.locator('.nx-composer-input').evaluate(el=>el.clientWidth > 300));
+  assert.equal(await page.locator(".nx-composer-bar").evaluate(el=>getComputedStyle(el).display), "grid");
   assert.ok(await page.locator('.nx-composer-bar').evaluate(el=>el.scrollWidth <= el.clientWidth));
   const title = await page.locator('.nx-room-pill').boundingBox();
   const controls = await page.locator('.nx-chat-side.end').boundingBox();
