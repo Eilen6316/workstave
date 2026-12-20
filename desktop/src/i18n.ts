@@ -123,6 +123,8 @@ export interface Messages {
   marksError: string;
   templates: string;
   appendTemplate: string;
+  goalLabel: string;
+  goalDraft: string;
   teamActivity: string;
   draft: string;
   clearDraft: string;
@@ -376,6 +378,8 @@ const zh: Messages = {
   marksError: '偏好仅在本次运行中保留',
   templates: '任务模板',
   appendTemplate: '在现有内容后追加模板',
+  goalLabel: '描述一下你想完成的事',
+  goalDraft: '根据目标建议项目名。创建后目标会填入草稿，发送前可修改。',
   teamActivity: '实时协作',
   draft: '草稿',
   clearDraft: '清空草稿',
@@ -667,6 +671,8 @@ const en: Messages = {
   marksError: 'Preferences saved for this session only',
   templates: 'Task templates',
   appendTemplate: 'Append template to current draft',
+  goalLabel: 'What would you like to accomplish?',
+  goalDraft: 'Review the suggested name. Your goal opens as an editable draft and waits for you to send it.',
   teamActivity: 'Team activity',
   draft: 'Draft',
   clearDraft: 'Clear draft',

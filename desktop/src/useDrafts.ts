@@ -83,6 +83,12 @@ export function useDrafts(dir: string, work: string, chat: string) {
 
   return {
     prompt, submission, discard, storageError,
+    seedGoal: (project:string,conversation:string,goal:string) => {
+      if (!goal) return;
+      const id=draftKey(dir,project,conversation);
+      write(id,[drafts.get(id),goal].filter(Boolean).join('\n'));
+      flush(id);
+    },
     setPrompt: (text: string) => write(key, text),
     hasDraft: (id: string) => drafts.has(draftKey(dir, work, id)),
   };

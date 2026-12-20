@@ -75,7 +75,7 @@ export function App() {
   const [sending, setSending] = useState(false);
   const [newWorkModel, setNewWorkModel] = useState('');
   useEffect(() => { setNewWorkModel(''); }, [newWorkHarness]);
-  const { prompt, setPrompt, submission, hasDraft, discard, storageError } =
+  const { prompt, setPrompt, seedGoal, submission, hasDraft, discard, storageError } =
     useDrafts(runtimeMeta?.stateDir || '', selectedWorkID, selectedConvID);
   const composerRef = useRef<HTMLTextAreaElement | null>(null);
   const {
@@ -132,6 +132,7 @@ export function App() {
       refreshWorks,
       refreshWorkDetail,
       handleError,
+      seedGoal,
       composerRef
     );
   const [nowMS, setNowMS] = useState(() => Date.now());

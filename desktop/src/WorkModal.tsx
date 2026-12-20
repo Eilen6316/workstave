@@ -11,14 +11,17 @@ interface NewWorkModalProps {
   initialModel: string;
   harnesses: HarnessInfo[];
   onPickDirectory: () => Promise<string | null>;
-  onSubmit: (payload: {
-    id?: string;
-    harness: string;
-    model?: string;
-    worker_harnesses?: string[];
-    delegation_mode?: 'auto' | 'manual';
-    working_dir?: string;
-  }) => Promise<boolean>;
+  onSubmit: (
+    payload: {
+      id?: string;
+      harness: string;
+      model?: string;
+      worker_harnesses?: string[];
+      delegation_mode?: 'auto' | 'manual';
+      working_dir?: string;
+    },
+    goal: string
+  ) => Promise<boolean>;
   onClose: () => void;
 }
 
@@ -32,11 +35,23 @@ export function NewWorkModal({
   onSubmit,
   onClose,
 }: NewWorkModalProps) {
-  const [workID, setWorkID] = useState('');
+  const [goal, setGoal] = useState('');
+  const [name, setWorkID] = useState<string>();
+  const suggestion = goal
+    .trim()
+    .replace(/^(?:请)?(?:帮我|为我)?(?:创建|新建|做|开发)(?:一个)?/u, '')
+    .replace(/^(?:please )?(?:build|make|create|start) (?:an? )?/i, '')
+    .split(/[。！？,，.!?\n]/)[0]
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim()
+    .split(/\s+/)
+    .slice(0, 6)
+    .join('-');
+  const workID = name ?? Array.from(suggestion).slice(0, 32).join('').replace(/-$/, '');
   const [dir, setDir] = useState('');
   const [choice, setHarness] = useState('');
   const harness = choice || initialAssistant;
-  const available = harnesses.some(h=>h.id===harness && h.installed);
+  const available = harnesses.some((h) => h.id === harness && h.installed);
   const [model, setModel] = useState(initialModel);
   const [workerHarnesses, setWorkerHarnesses] = useState<string[]>([]);
   const [delegationMode, setDelegationMode] = useState<'auto' | 'manual'>('auto');
@@ -55,14 +70,17 @@ export function NewWorkModal({
     if (submitting || !available) return;
     setSubmitting(true);
     try {
-      const created = await onSubmit({
-        id: workID.trim() || undefined,
-        harness,
-        model: model || undefined,
-        worker_harnesses: workerHarnesses,
-        delegation_mode: delegationMode,
-        working_dir: dir.trim() || undefined,
-      });
+      const created = await onSubmit(
+        {
+          id: workID.trim() || undefined,
+          harness,
+          model: model || undefined,
+          worker_harnesses: workerHarnesses,
+          delegation_mode: delegationMode,
+          working_dir: dir.trim() || undefined,
+        },
+        goal.trim()
+      );
       if (created) onClose();
     } finally {
       setSubmitting(false);
@@ -88,8 +106,20 @@ export function NewWorkModal({
         </div>
 
         <div className="modal-body">
-          {!available && harnesses.length>0 && <p role="status">{t.installHint}</p>}
+          {!available && harnesses.length > 0 && <p role="status">{t.installHint}</p>}
           {error && <p role="alert">{error}</p>}
+          <label className="field-group">
+            <span className="field-label">{t.goalLabel}</span>
+            <textarea
+              className="input project-goal"
+              rows={3}
+              value={goal}
+              disabled={submitting}
+              onChange={(e) => setGoal(e.target.value)}
+              autoFocus
+            />
+            <small className="meta-text">{t.goalDraft}</small>
+          </label>
           <div className="field-group">
             <span className="field-label">{t.assistantLabel}</span>
             <div className="harness-cards">
@@ -125,7 +155,6 @@ export function NewWorkModal({
               placeholder={t.workIdPlaceholder}
               value={workID}
               onChange={(e) => setWorkID(e.target.value)}
-              autoFocus
             />
           </div>
 

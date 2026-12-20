@@ -789,3 +789,33 @@ test('ease templates append editable criteria without sending or overwriting a g
  await criteria.fill('Test both keyboard paths');
  assert.deepEqual(writes,[]);
 });
+
+test('ease a project description suggests a name and creates only an unsent draft',async t=>{
+ const works=[],chats=[],sent=[];
+ const page=await launch(t,(path,body)=>{
+  if(path==='/v1/harnesses')return {harnesses:[{id:'codex',installed:true,models:[]}]};
+  if(path==='/v1/works'){
+   if(!body)return {works};
+   const item={ID:body.id,MainHarness:body.harness};works.push(item);return item;
+  }
+  if(path.endsWith('/conversations')){
+   if(!body)return {conversations:chats};
+   const chat={ID:'first',WorkID:works[0].ID};chats.push(chat);return chat;
+  }
+  if(path.endsWith('/messages')&&body)sent.push(body);
+ });
+ await page.locator('.harness-pill.active').filter({hasText:'Codex'}).waitFor();
+ await page.locator('.rail-brand-avatar').click();
+ await page.locator('.setup-check .btn-primary').click();
+ const goal=page.locator('.project-goal');
+ await goal.fill('Build a weather dashboard, include forecasts');
+ const name=page.locator('.modal-sheet input').first();
+ assert.equal(await name.inputValue(),'weather-dashboard');
+ await name.fill('forecast');
+ await goal.fill('帮我开发一个天气看板，包含预报');
+ await page.locator('.modal-sheet button[type=submit]').click();
+ await page.locator('.chat-row.active').waitFor();
+ assert.equal(works[0].ID,'forecast');
+ assert.equal(await page.locator('.nx-composer-input').inputValue(),'帮我开发一个天气看板，包含预报');
+ assert.deepEqual(sent,[]);
+});

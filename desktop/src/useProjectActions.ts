@@ -11,17 +11,21 @@ export function useProjectActions(
   refreshWorks: () => Promise<void>,
   refreshWorkDetail: (id: string) => Promise<void>,
   handleError: (err: unknown) => void,
+  seedGoal: (project: string, chat: string, goal: string) => void,
   composerRef: RefObject<HTMLTextAreaElement | null>
 ) {
   const api = window.workstave;
-  async function handleCreateWorkModal(payload: {
-    id?: string;
-    harness: string;
-    model?: string;
-    worker_harnesses?: string[];
-    delegation_mode?: 'auto' | 'manual';
-    working_dir?: string;
-  }) {
+  async function handleCreateWorkModal(
+    payload: {
+      id?: string;
+      harness: string;
+      model?: string;
+      worker_harnesses?: string[];
+      delegation_mode?: 'auto' | 'manual';
+      working_dir?: string;
+    },
+    goal: string
+  ) {
     let created;
     try {
       created = await api!.createWork(payload);
@@ -35,10 +39,12 @@ export function useProjectActions(
     setActiveNav('chats');
     try {
       const conv = await api!.createConversation(created.ID);
+      seedGoal(created.ID, conv.ID, goal);
       setSelectedConvID(conv.ID);
       await refreshWorkDetail(created.ID);
       window.setTimeout(() => composerRef.current?.focus(), 60);
     } catch (err) {
+      seedGoal(created.ID, '', goal);
       handleError(err);
     }
     return true;
