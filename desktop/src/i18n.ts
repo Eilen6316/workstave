@@ -85,6 +85,9 @@ export interface Messages {
   onlyRunning: string;
   recentOutput: string;
   noOutput: string;
+  timeline: string;
+  allEvents: string;
+  taskEvents: string;
   teamActivity: string;
   draft: string;
   clearDraft: string;
@@ -300,6 +303,9 @@ const zh: Messages = {
   onlyRunning: '仅看执行中',
   recentOutput: '最近输出',
   noOutput: '尚未收到本次执行的输出',
+  timeline: '最近执行记录',
+  allEvents: '全部事件',
+  taskEvents: '任务事件',
   teamActivity: '实时协作',
   draft: '草稿',
   clearDraft: '清空草稿',
@@ -553,6 +559,9 @@ const en: Messages = {
   onlyRunning: 'Running only',
   recentOutput: 'Recent output',
   noOutput: 'No output for this run yet',
+  timeline: 'Recent activity',
+  allEvents: 'All events',
+  taskEvents: 'Task events',
   teamActivity: 'Team activity',
   draft: 'Draft',
   clearDraft: 'Clear draft',

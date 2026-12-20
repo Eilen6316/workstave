@@ -1,3 +1,6 @@
+import { ActivityTimeline } from './ActivityTimeline';
+import type { Locale } from './i18n';
+import type { WorkEvent } from './types';
 import { TaskFlow } from './TaskFlow';
 import { DelegationSettings, type DelegationSettingsProps } from './DelegationSettings';
 import { TaskRecovery } from './TaskRecovery';
@@ -18,6 +21,8 @@ import type {
 } from './types';
 
 interface TasksWorkspaceProps {
+  locale: Locale;
+  events: WorkEvent[];
   t: Messages;
   error: string;
   selectedWork: Work | null;
@@ -60,6 +65,7 @@ function toneForTask(state: string, needsRevalidation: boolean): string {
 }
 
 export function TasksWorkspace({
+  locale, events,
   t,
   error,
   selectedWork,
@@ -193,6 +199,7 @@ export function TasksWorkspace({
           />
 
           {tasks.length > 0 && <TaskFlow tasks={tasks} t={t} />}
+          <ActivityTimeline events={events} tasks={tasks} work={selectedWork.ID} t={t} locale={locale} />
           {/* Task List */}
           {tasks.length === 0 ? (
             <div className="surface-card empty-card">{t.noTasks}</div>

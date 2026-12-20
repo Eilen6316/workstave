@@ -556,3 +556,24 @@ test('collaboration monitor limits main and worker output to their active runs',
  await panel.locator('input').check();
  assert.equal(await panel.locator('.worker-row').count(),1);
 });
+
+test('collaboration timeline orders persisted events, filters and ignores stale run results',async t=>{
+ const ready=Promise.withResolvers();
+ const page=await launch(t,path=>{
+  if(path==='/v1/works')return {works:[{ID:'w',MainHarness:'codex'}]};
+  if(path.endsWith('/tasks'))return {tasks:[{id:'x',state:'running',harness:'pi',title:'Checks'}]};
+ },res=>ready.resolve(res));
+ const stream=await ready.promise;
+ await page.locator('.rail-nav-list button').nth(1).click();
+ await page.locator('.activity-timeline summary').click();
+ for(const [i,name] of ['work.paused','task.cancel_requested','task.run_finished'].entries()){
+  stream.write('event: '+name+'\ndata: '+JSON.stringify({cursor:i+1,work_id:'w',task_id:i?'x':undefined,event_type:name,created_at:1700000000000,payload:'{"task_state":"completed","is_current_run":false}'})+'\n\n');
+ }
+ const rows=page.locator('.activity-timeline li');
+ await rows.nth(2).waitFor();
+ assert.match(await rows.first().innerText(),/Run ended|本次执行结束/);
+ assert.doesNotMatch(await rows.first().innerText(),/Accepted|已完成/);
+ await page.locator('.activity-timeline button').last().click();
+ assert.equal(await rows.count(),2);
+ assert.match(await rows.last().innerText(),/Cancellation requested|已申请取消/);
+});

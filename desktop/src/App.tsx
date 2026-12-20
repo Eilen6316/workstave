@@ -342,6 +342,8 @@ export function App() {
 
           {activeNav === 'tasks' && (
             <TasksWorkspace
+              events={events}
+              locale={locale}
               key={selectedWorkID}
               error={error}
               t={t}
