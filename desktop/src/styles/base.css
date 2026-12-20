@@ -61,26 +61,26 @@
 
 html.dark {
   color-scheme: dark;
-  --background: oklch(0.145 0.002 286.131);
-  --sidebar: oklch(0.145 0.002 286.131);
-  --card: oklch(0.192 0.004 286.018);
-  --popover: oklch(0.215 0.004 286.018);
+  --background: oklch(0.166 0.009 278);
+  --sidebar: oklch(0.166 0.009 278);
+  --card: oklch(0.205 0.008 278);
+  --popover: oklch(0.246 0.009 278);
   --foreground: oklch(0.947 0.003 286.349);
-  --muted-foreground: oklch(0.649 0.015 262.359);
-  --primary: oklch(0.64 0.16 275.206);
+  --muted-foreground: oklch(0.745 0.016 262.359);
+  --primary: oklch(0.535 0.17 275.206);
   --primary-foreground: oklch(1 0 0);
   --primary-ink: oklch(0.76 0.13 275);
   --accent: oklch(1 0 0 / 5%);
   --muted: oklch(1 0 0 / 5.5%);
-  --border: oklch(1 0 0 / 9%);
-  --input: oklch(1 0 0 / 13%);
+  --border: oklch(1 0 0 / 16%);
+  --input: oklch(1 0 0 / 16%);
   --destructive: oklch(0.68 0.2 25);
   --destructive-soft: oklch(0.68 0.2 25 / 16%);
   --live: oklch(0.79 0.14 162);
   --warn: oklch(0.82 0.14 75);
   --live-soft: oklch(0.696 0.17 162.48 / 16%);
   --warn-soft: oklch(0.769 0.188 70.08 / 18%);
-  --selected: color-mix(in oklch, var(--primary) 16%, transparent);
+  --selected: color-mix(in oklch, var(--primary-ink) 20%, transparent);
   --bubble: oklch(1 0 0 / 7%);
   --glass: color-mix(in oklch, var(--card) 82%, transparent);
   --scrim: oklch(0 0 0 / 55%);

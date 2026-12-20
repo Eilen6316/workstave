@@ -155,7 +155,7 @@
 
 .work-switcher-menu {
   left: 0;
-  width: 248px;
+  width: min(248px, calc(var(--list-width) - 32px));
   top: calc(100% + 6px);
 }
 

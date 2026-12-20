@@ -140,7 +140,8 @@
 
 @media (max-width: 960px) {
   .im-shell {
-    grid-template-columns: 52px 232px minmax(0, 1fr);
+    --rail-width: 52px;
+    --list-width: 244px;
   }
   .im-info-drawer {
     width: 276px;

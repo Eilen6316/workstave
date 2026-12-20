@@ -323,3 +323,35 @@
 .nx-jump, .sidebar-search-row { animation: nx-pop var(--duration-quick) var(--ease-smooth-out); }
 .im-info-drawer { animation: drawer-in var(--duration-fast) var(--ease-smooth-out); }
 @keyframes drawer-in { from { opacity: 0; transform: translateX(12px); } }
+
+.nx-chat { container-type: inline-size; }
+.nx-chat-head { grid-template-columns: minmax(116px, 1fr) minmax(0, auto) minmax(116px, 1fr); }
+.nx-room-pill { justify-self: center; max-width: min(420px, 100%); }
+.nx-composer-right .custom-select-menu { left: auto; right: 0; }
+.nx-composer-bar .custom-select-trigger { max-width: 148px; }
+@container (max-width: 650px) {
+  .nx-chat-head { grid-template-columns: minmax(0, 1fr) auto; }
+  .nx-chat-side:empty { display: none; }
+  .nx-room-pill { justify-self: start; }
+  .nx-composer-bar {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    border-radius: var(--radius-xl);
+  }
+  .nx-composer-input {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    width: 100%;
+    padding-inline: var(--space-2);
+  }
+  .nx-composer-right { justify-content: flex-end; }
+  .nx-composer-bar .custom-select-trigger { max-width: 28cqw; }
+  .nx-msg-col { max-width: calc(100% - 36px); }
+  .nx-hover-stamp { font-size: var(--text-badge); }
+}
+@media (max-height: 700px) {
+  .console-drawer { height: 25vh; }
+  .nx-composer-input { max-height: 16vh; }
+  .nx-composer-bar .custom-select-menu { max-height: 32vh; }
+}

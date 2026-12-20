@@ -469,3 +469,22 @@ test('first history load respects reduced motion and cached chats stay visible',
   await page.locator('.chat-row').filter({hasText:'Alpha'}).click();
   assert.equal(await page.locator('.history-skeleton').count(),0);
 });
+
+test('compact dark chat keeps the editor, title and drawer controls accessible', async t => {
+  const page = await twoChats(t, () => ({messages:[]}));
+  await page.setViewportSize({width:900,height:600});
+  await page.locator('.chat-row').first().waitFor();
+  if (!await page.locator('html').evaluate(el => el.classList.contains('dark'))) {
+    await page.locator('.im-rail button[title="Dark mode"]').click();
+  }
+  await page.locator('.nx-composer-input').fill('Compact draft');
+  assert.ok(await page.locator('.nx-composer-input').evaluate(el=>el.clientWidth > 300));
+  assert.ok(await page.locator('.nx-composer-bar').evaluate(el=>el.scrollWidth <= el.clientWidth));
+  const title = await page.locator('.nx-room-pill').boundingBox();
+  const controls = await page.locator('.nx-chat-side.end').boundingBox();
+  assert.ok(title.x+title.width <= controls.x+1);
+  await page.locator('.nx-chat-side.end button').last().click();
+  await page.locator('.drawer-head button').click();
+  await page.reload();
+  await page.locator('html.dark .nx-composer-input').waitFor();
+});
