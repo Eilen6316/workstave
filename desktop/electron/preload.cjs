@@ -9,6 +9,7 @@ async function request(method, apiPath, body) {
 }
 
 contextBridge.exposeInMainWorld('workstave', {
+  searchMessages: (query, before) => request("POST", "/v1/messages/search", {query,before}),
   inspectProject: (workID, parts) => ipcRenderer.invoke("workstave:files", {workID, parts}),
   getRuntimeMeta: () => ipcRenderer.invoke('workstave:runtime-meta'),
   startDaemon: () => ipcRenderer.invoke('workstave:start-daemon'),

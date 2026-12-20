@@ -701,3 +701,25 @@ test('workbench separators drag, persist, resize by keyboard and reset',async t=
  await page.locator('.nx-chat-side.end button').last().click();
  await page.locator('.resize-drawer').waitFor();
 });
+
+test('workbench searches older messages across projects and opens the matching conversation',async t=>{
+ const requests=[];
+ const page=await launch(t,(path,body)=>{
+  if(path==='/v1/works')return {works:['one','two'].map(ID=>({ID,MainHarness:'codex'}))};
+  if(path.endsWith('/conversations'))return {conversations:path.includes('/two/')?[{ID:'b',Title:'Beta',WorkID:'two'},{ID:'c',Title:'Gamma',WorkID:'two'}]:[{ID:'a',Title:'Alpha',WorkID:'one'}]};
+  if(path==='/v1/messages/search'){
+    requests.push(body);
+    return {hits:[{ID:body.before?'old':'first',Work:'two',Chat:'c',Title:'Gamma',Text:'📎 报告',Offset:2,Time:1000,Role:'user'}],more:!body.before};
+  }
+ });
+ await page.locator('.chat-row.active').waitFor();
+ await page.keyboard.press('Control+Shift+f');
+ const dialog=page.locator('.message-search');
+ await dialog.locator('input').fill('报告');
+ await dialog.locator('input').press('Enter');
+ await dialog.locator('.hit-list button').nth(1).click();
+ await dialog.locator('mark').nth(1).click();
+ assert.deepEqual(requests,[{query:'报告'},{query:'报告',before:'first'}]);
+ await page.locator('.chat-row.active').filter({hasText:'Gamma'}).waitFor();
+ assert.equal(await page.locator('.search-excerpt span').textContent(),'📎 报告');
+});

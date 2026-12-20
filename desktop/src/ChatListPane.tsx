@@ -16,6 +16,7 @@ import {
 import type { Conversation, WorkQueueStatus, WorkTopology } from './types';
 
 interface ChatListPaneProps extends Omit<WorkMenuProps, 'onClose'> {
+  onSearchMessages: () => void;
   searchRequest: number;
   connected: boolean;
   conversations: Conversation[];
@@ -57,6 +58,7 @@ function avatarChar(label: string): string {
 }
 
 export function ChatListPane({
+  onSearchMessages,
   searchRequest,
   t,
   connected,
@@ -250,6 +252,8 @@ export function ChatListPane({
       </div>
 
       {/* On-demand Search Pill (hidden at rest for airy Cumora cleanliness) */}
+      {searchOpen && <button type="button" className="drawer-link-btn search-all"
+        onClick={() => { setSearchOpen(false); onSearchMessages(); }}>{t.messageSearch} ›</button>}
       {searchOpen && (
         <QuickResults
           placeholder={t.searchPlaceholder}

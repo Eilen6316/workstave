@@ -111,6 +111,10 @@ export interface Messages {
   closeTab: string;
   openChats: string;
   resize: string;
+  messageSearch: string;
+  searchMessages: string;
+  moreHits: string;
+  searchFailed: string;
   teamActivity: string;
   draft: string;
   clearDraft: string;
@@ -352,6 +356,10 @@ const zh: Messages = {
   closeTab: '关闭标签',
   openChats: '打开的对话',
   resize: '调整大小，双击重置',
+  messageSearch: '跨项目搜索消息',
+  searchMessages: '搜索',
+  moreHits: '更多结果',
+  searchFailed: '搜索失败，请检查本地服务版本或重试',
   teamActivity: '实时协作',
   draft: '草稿',
   clearDraft: '清空草稿',
@@ -631,6 +639,10 @@ const en: Messages = {
   closeTab: 'Close tab',
   openChats: 'Open chats',
   resize: 'Resize, double-click to reset',
+  messageSearch: 'Search messages across projects',
+  searchMessages: 'Search',
+  moreHits: 'More results',
+  searchFailed: 'Search unavailable. Check the service version or retry.',
   teamActivity: 'Team activity',
   draft: 'Draft',
   clearDraft: 'Clear draft',

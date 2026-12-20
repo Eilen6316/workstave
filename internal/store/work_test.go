@@ -355,3 +355,33 @@ func TestMessagePageUsesSubmissionOrder(t *testing.T) {
 		t.Fatalf("unexpected history %v: %v", all, err)
 	}
 }
+
+func TestSearchMessagesAcrossActiveProjects(t *testing.T) {
+	ctx := context.Background()
+	db := openTemp(t)
+	for _, id := range []string{"a", "b", "c", "d"} {
+		if err := db.CreateWork(ctx, id, "main-"+id); err != nil {
+			t.Fatal(err)
+		}
+		if err := db.CreateConversation(ctx, "chat-"+id, id); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.AcceptUserMessage(ctx, "msg-"+id, "chat-"+id, strings.Repeat("文", 80)+"Hi%_报告", nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := db.sql.ExecContext(ctx, "UPDATE works SET archived_at=1 WHERE id='c'"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.sql.ExecContext(ctx, "UPDATE conversations SET archived_at=1 WHERE id='chat-d'"); err != nil {
+		t.Fatal(err)
+	}
+	first, more, err := db.SearchMessages(ctx, "hi%_报告", "", 1)
+	if err != nil || !more || len(first) != 1 || first[0].Offset != 64 {
+		t.Fatalf("first page: %+v, more=%v, err=%v", first, more, err)
+	}
+	second, more, err := db.SearchMessages(ctx, "hi%_报告", first[0].ID, 1)
+	if err != nil || more || len(second) != 1 || first[0].Work == second[0].Work {
+		t.Fatalf("second page: %+v, more=%v, err=%v", second, more, err)
+	}
+}

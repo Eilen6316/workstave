@@ -6,6 +6,7 @@ import { QuickResults, type QuickItem } from './QuickResults';
 interface Props {
   t: Messages;
   navigate: (section: NavSection) => void;
+  messages?: () => void;
   search?: () => void;
   create?: () => void;
   setup: () => void;
@@ -47,6 +48,7 @@ function PaletteDialog({ items, t, close }: { items: QuickItem[]; t: Messages; c
 export function CommandPalette({
   t,
   navigate,
+  messages,
   search,
   create,
   setup,
@@ -59,6 +61,7 @@ export function CommandPalette({
   function add(id: string, label: string, run: (() => void) | undefined, key = '') {
     if (run) actions.push({ id, label, keywords: id, hint: key ? mod + key.toUpperCase() : '', run });
   }
+  add('messages', t.messageSearch, messages, 'shift+f');
   add('search', t.searchPlaceholder, search, 'f');
   add('new chat', t.newConversation, create, 'n');
   add('chats', t.navChats, () => navigate('chats'), '1');
@@ -72,10 +75,10 @@ export function CommandPalette({
 
   useEffect(() => {
     function keydown(e: KeyboardEvent) {
-      if (e.defaultPrevented || e.isComposing || e.altKey || e.shiftKey || !(e.ctrlKey || e.metaKey))
+      if (e.defaultPrevented || e.isComposing || e.altKey || !(e.ctrlKey || e.metaKey))
         return;
       if (document.querySelector('dialog[open]:not(.command-palette), [role="dialog"]')) return;
-      const key = e.key.toLowerCase();
+      const key = (e.shiftKey ? 'shift+' : '') + e.key.toLowerCase();
       if (key === 'k') {
         e.preventDefault();
         if (!e.repeat) setOpen((value) => !value);

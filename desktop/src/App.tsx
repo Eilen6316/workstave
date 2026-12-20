@@ -1,3 +1,5 @@
+import { MessageSearch } from './MessageSearch';
+import type { MessageHit } from './types';
 import { ChatTabs } from './ChatTabs';
 import { ProjectFiles } from './ProjectFiles';
 import { attentionItems } from './attention';
@@ -127,6 +129,11 @@ export function App() {
       composerRef
     );
   const [nowMS, setNowMS] = useState(() => Date.now());
+  const [searchOpen, openSearch] = useState(false);
+  const [match, setMatch] = useState<MessageHit>();
+  useEffect(() => {
+    if (match && (match.Work !== selectedWorkID || match.Chat !== selectedConvID)) setMatch(undefined);
+  }, [match, selectedWorkID, selectedConvID]);
   const [searchRequest, requestSearch] = useState(0);
   function navigate(nav: NavSection) {
     setActiveNav(nav);
@@ -224,6 +231,7 @@ export function App() {
             t={t}
             navigate={navigate}
             setup={() => setSetupOpen(true)}
+            messages={connected ? () => openSearch(true) : undefined}
             search={connected ? () => requestSearch(n => n + 1) : undefined}
             create={connected && selectedWork ? createNewConversation : undefined}
             toggleConsole={() => setConsoleOpen(v => !v)}
@@ -241,6 +249,7 @@ export function App() {
       />
 
       <ChatListPane
+        onSearchMessages={() => openSearch(true)}
         searchRequest={searchRequest}
         t={t}
         connected={connected}
@@ -278,6 +287,10 @@ export function App() {
         <ChatTabs work={selectedWorkID} chat={selectedConvID} conversations={conversations}
           visible={connected && activeNav === "chats"} select={setSelectedConvID} t={t}
           draft={hasDraft} unread={unreadByConv} />
+        {match && activeNav === 'chats' && match.Chat === selectedConvID && match.Work === selectedWorkID &&
+          <div className="search-excerpt"><span>{match.Text}</span>
+            <button className="btn btn-sm" onClick={() => setMatch(undefined)}>{t.close}</button>
+          </div>}
         <div className="im-stage-main">
           {activeNav === 'chats' && (
             <ChatStage
@@ -455,6 +468,14 @@ export function App() {
         )}
       </div>
 
+      {searchOpen && <MessageSearch t={t} close={() => openSearch(false)} choose={hit => {
+        openSearch(false);
+        setInfoDrawerOpen(false);
+        setSelectedWorkID(hit.Work);
+        setSelectedConvID(hit.Chat);
+        setActiveNav('chats');
+        setMatch(hit);
+      }} />}
       {setupOpen && <SetupCheck t={t} locale={locale} connected={connected} starting={startingDaemon}
         harnesses={harnesses} meta={runtimeMeta} folder={selectedWork?.WorkingDir}
         refresh={refreshWorks} start={handleStartDaemon} close={() => setSetupOpen(false)}

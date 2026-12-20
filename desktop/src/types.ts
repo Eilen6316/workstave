@@ -307,7 +307,9 @@ export interface RuntimeMeta {
   found: boolean;
 }
 
+export interface MessageHit { ID:string; Work:string; Chat:string; Title:string; Role:string; Time:number; Text:string; Offset:number }
 export interface WorkstaveAPI {
+  searchMessages(query:string,before?:string):Promise<{hits:MessageHit[];more:boolean}>;
   inspectProject(workID:string, parts:string[]): Promise<{entries:{name:string;folder:boolean}[]}|{text:string}|null>;
   getRuntimeMeta(): Promise<RuntimeMeta>;
   startDaemon(): Promise<{ ok: boolean; alreadyRunning?: boolean; error?: string }>;

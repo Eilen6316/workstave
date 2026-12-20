@@ -139,6 +139,7 @@ func (s *Server) authorized(r *http.Request) bool {
 func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("GET /v1/health", s.handleHealth)
 	s.mux.HandleFunc("GET /v1/harnesses", s.handleListHarnesses)
+	s.mux.HandleFunc("POST /v1/messages/search", s.handleMessageSearch)
 	s.mux.HandleFunc("GET /v1/works", s.handleListWorks)
 	s.mux.HandleFunc("POST /v1/works", s.handleCreateWork)
 	s.mux.HandleFunc("GET /v1/works/{workID}", s.handleGetWork)
