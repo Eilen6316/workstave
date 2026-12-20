@@ -853,3 +853,30 @@ test('ease resumes tabs, the previous chat and its unsent draft after reload',as
  assert.equal(await page.locator('.chat-tabs > div').count(),2);
  assert.equal(await page.locator('.nx-composer-input').inputValue(),'resume notes');
 });
+
+test('ease alerts on new task outcomes without replaying old results',async t=>{
+ const ready=Promise.withResolvers();
+ let state='running';
+ const page=await launch(t,path=>{
+  if(path==='/v1/works')return {works:[{ID:'w',MainHarness:'codex'}]};
+  if(path.endsWith('/tasks'))return {tasks:[{id:'job',state,title:'Tests',harness:'codex',work_id:'w'}]};
+ },res=>ready.resolve(res));
+ await page.locator('.sidebar-self-label').filter({hasText:'w'}).waitFor();
+ await page.keyboard.press('Control+2');
+ await page.locator('.task-item-card').waitFor();
+ await page.locator('.rail-brand-avatar').click();
+ assert.equal(await page.locator('.native-alerts').isChecked(),false);
+ await page.locator('.native-alerts').check();
+ await page.keyboard.press('Escape');
+ state='pending_acceptance';
+ const stream=await ready.promise;
+ stream.write('event: task.run_finished\ndata: '+JSON.stringify({work_id:'w',cursor:1,event_type:'task.run_finished',task_id:'job'})+'\n\n');
+ await page.locator('.task-alert .drawer-link-btn').click();
+ await page.reload();
+ await page.locator('.sidebar-self-label').filter({hasText:'w'}).waitFor();
+ await page.keyboard.press('Control+2');
+ await page.locator('.task-item-card').waitFor();
+ assert.equal(await page.locator('.task-alert').count(),0);
+ await page.locator('.rail-brand-avatar').click();
+ assert.ok(await page.locator('.native-alerts').isChecked());
+});

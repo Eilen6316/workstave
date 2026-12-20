@@ -1,3 +1,4 @@
+import type { useOptIn } from './usePreferences';
 import { useEffect, useRef, useState } from 'react';
 import type { HarnessInfo, RuntimeMeta } from './types';
 import type { Locale, Messages } from './i18n';
@@ -18,6 +19,7 @@ export function SetupCheck({
   configure,
   defaultAssistant,
   choose,
+  alerts,
 }: {
   t: Messages;
   locale: Locale;
@@ -32,6 +34,7 @@ export function SetupCheck({
   configure: () => void;
   defaultAssistant: string;
   choose: (id: string) => void;
+  alerts: ReturnType<typeof useOptIn>;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [checking, setChecking] = useState(false);
@@ -74,6 +77,16 @@ export function SetupCheck({
         </button>
       </div>
       <div className="modal-body">
+        <label>
+          <input
+            className="native-alerts"
+            type="checkbox"
+            checked={alerts.enabled}
+            onChange={(e) => alerts.change(e.target.checked)}
+          />{' '}
+          {zh ? '窗口在后台时发送任务系统通知' : 'Notify me about tasks in the background'}
+        </label>
+        {alerts.temporary && <span role="status">{t.marksError}</span>}
         <dl>
           {rows.map(([key, value]) => (
             <div key={key}>

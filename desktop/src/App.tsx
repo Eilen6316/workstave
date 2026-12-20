@@ -1,3 +1,5 @@
+import {TaskAlerts} from "./TaskAlerts";
+import {useOptIn} from "./usePreferences";
 import {useResume} from './useResume';
 import { MessageSearch } from './MessageSearch';
 import type { MessageHit } from './types';
@@ -34,6 +36,7 @@ function makeID(prefix: string): string {
 
 export function App() {
   const api = window.workstave;
+  const alerts = useOptIn("workstave.taskAlerts");
   const { locale, theme, t, toggleTheme, toggleLocale } = usePreferences();
   const {
     runtimeMeta,
@@ -323,6 +326,8 @@ export function App() {
             <button className="mini-icon-btn" aria-label={t.close} onClick={session.hide}>×</button>
           </div>
         )}
+        {connected && selectedWorkID && <TaskAlerts key={selectedWorkID} work={selectedWorkID} tasks={tasks}
+          enabled={alerts.enabled} zh={locale === "zh-CN"} t={t} open={()=>navigate("tasks")} />}
         <ChatTabs groups={session.groups} setGroups={session.setGroups} work={selectedWorkID} chat={selectedConvID} conversations={conversations}
           visible={connected && activeNav === "chats"} select={setSelectedConvID} t={t}
           draft={hasDraft} unread={unreadByConv} />
@@ -515,7 +520,7 @@ export function App() {
         setActiveNav('chats');
         setMatch(hit);
       }} />}
-      {setupOpen && <SetupCheck t={t} locale={locale} connected={connected} starting={startingDaemon}
+      {setupOpen && <SetupCheck alerts={alerts} t={t} locale={locale} connected={connected} starting={startingDaemon}
         defaultAssistant={newWorkHarness} choose={(id) => {
           setNewWorkHarness(id);
           setNewWorkModel('');

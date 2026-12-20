@@ -2,7 +2,7 @@
 // proxies allowlisted HTTP/JSON + SSE calls over IPC. The bearer token never enters the
 // renderer process, and closing this window only detaches SSE streams without stopping the
 // Daemon or any background Work/Task (Engineering Contracts C5.1).
-const { app, BrowserWindow, clipboard, dialog, ipcMain } = require('electron');
+const { app, BrowserWindow, clipboard, dialog, ipcMain, Notification } = require('electron');
 const { spawn, execFile } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -278,4 +278,27 @@ ipcMain.handle('workstave:files', async (event, { workID, parts }) => {
     // The renderer reports an unavailable preview without exposing host paths.
     return null;
   }
+});
+
+const taskNotices = new Map([
+  ['pending_acceptance', ['Task ready for review', '任务待验收']],
+  ['completed', ['Task accepted', '任务已完成']],
+  ['failed', ['Task failed', '任务执行失败']],
+  ['needs_reconciliation', ['Check task result', '请确认任务结果']],
+]);
+
+ipcMain.handle('workstave:notify', (event, state, zh) => {
+  const win = mainWindow;
+  const labels = taskNotices.get(state);
+  if (!win || event.senderFrame !== win.webContents.mainFrame || win.isFocused() ||
+      !labels || !Notification.isSupported()) return false;
+  const notice = new Notification({ title: 'Workstave', body: labels[zh ? 1 : 0] });
+  notice.on('click', () => {
+    if (win.isDestroyed()) return;
+    if (win.isMinimized()) win.restore();
+    win.show();
+    win.focus();
+  });
+  notice.show();
+  return true;
 });

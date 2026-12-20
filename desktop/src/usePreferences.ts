@@ -30,3 +30,27 @@ export function usePreferences() {
 
   return { locale, theme, t, toggleTheme, toggleLocale };
 }
+
+export function useOptIn(key: string) {
+  const [enabled, setEnabled] = useState(() => {
+    try {
+      return localStorage.getItem(key) === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const [temporary, setTemporary] = useState(false);
+  return {
+    enabled,
+    temporary,
+    change(value: boolean) {
+      setEnabled(value);
+      try {
+        localStorage.setItem(key, String(value));
+        setTemporary(false);
+      } catch {
+        setTemporary(true);
+      }
+    },
+  };
+}
