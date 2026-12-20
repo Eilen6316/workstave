@@ -1,17 +1,15 @@
 import type { LiveReply } from './liveReplies';
 import { Transcript } from './Transcript';
-import React from 'react';
+import { ChatComposer, type ChatComposerProps } from './ChatComposer';
 import { MessageList } from './MessageList';
-import { HARNESS_OPTIONS, HarnessIcon, HarnessSelect, ModelSelect } from './HarnessSelect';
+import { HARNESS_OPTIONS, HarnessIcon } from './HarnessSelect';
 import {
   formatFactKey,
   formatHarnessName,
   type Locale,
-  type Messages,
 } from './i18n';
 import {
   AlertIcon,
-  ArrowUpIcon,
   CheckIcon,
   CopyIcon,
   MoreIcon,
@@ -20,25 +18,20 @@ import {
   PlayIcon,
   PlusIcon,
   RefreshIcon,
-  TasksIcon,
   TerminalIcon,
-  XIcon,
 } from './icons';
 import { Markdown } from './Markdown';
 import type {
-  HarnessInfo,
   Message,
   RuntimeMeta,
   Task,
   Work,
   WorkFact,
   WorkNotification,
-  WorkQueueStatus,
 } from './types';
 
-interface ChatStageProps {
+interface ChatStageProps extends ChatComposerProps {
   locale: Locale;
-  t: Messages;
   connected: boolean;
   connProblem: '' | 'missing' | 'unreachable';
   startingDaemon: boolean;
@@ -48,27 +41,19 @@ interface ChatStageProps {
   runtimeMeta: RuntimeMeta | null;
   error: string;
   works: Work[];
-  selectedWork: Work | null;
   selectedConvID: string;
   currentConvLabel: string;
-  status: WorkQueueStatus | null;
   facts: WorkFact[];
   notifications: WorkNotification[];
   tasks: Task[];
   messages: Message[];
   earlier?: () => Promise<void>;
   replies: LiveReply[];
-  harnesses: HarnessInfo[];
   activeHarness: string;
-  newWorkHarness: string;
-  newWorkModel: string;
-  sending: boolean;
-  prompt: string;
   nowMS: number;
   hasRunningTask: boolean;
   consoleOpen: boolean;
   infoDrawerOpen: boolean;
-  composerRef: React.RefObject<HTMLTextAreaElement | null>;
   onSetup: () => void;
   onStartDaemon: () => void;
   onRefresh: () => void;
@@ -81,13 +66,6 @@ interface ChatStageProps {
   onCreateConversation: () => void;
   onOpenNewWorkModal: () => void;
   onOpenFactsView: () => void;
-  onOpenTasksView: () => void;
-  onPromptChange: (val: string) => void;
-  onSubmitMessage: () => void;
-  onSwitchWorkHarness: (h: string) => void;
-  onUpdateWorkModel: (m: string) => void;
-  onChangeNewWorkHarness: (h: string) => void;
-  onChangeNewWorkModel: (m: string) => void;
   onApproveTask: (taskID: string, harness: string) => void;
   onAcceptTask: (taskID: string) => void;
 }
@@ -447,114 +425,24 @@ export function ChatStage({
           )}
       </Transcript>
 
-      {/* Cumora-style Single Floating 24px Pill Composer over soft bottom fade */}
-      {connected && (
-        <div className="nx-composer-fade">
-          <form
-            className="nx-composer"
-            onSubmit={(e) => {
-              e.preventDefault();
-              onSubmitMessage();
-            }}
-          >
-            <div className="nx-composer-bar">
-              <div className="nx-composer-left">
-                {selectedWork ? (
-                  <HarnessSelect
-                    value={selectedWork.MainHarness}
-                    onChange={onSwitchWorkHarness}
-                    harnesses={harnesses}
-                    notInstalledLabel={t.notInstalled}
-                    ariaLabel={t.assistantLabel}
-                    title={t.switchHarnessSafeOnly}
-                    disabled={status?.main_state !== 'idle'}
-                    direction="up"
-                    variant="ghost"
-                  />
-                ) : (
-                  <HarnessSelect
-                    value={newWorkHarness}
-                    onChange={onChangeNewWorkHarness}
-                    harnesses={harnesses}
-                    notInstalledLabel={t.notInstalled}
-                    ariaLabel={t.assistantLabel}
-                    direction="up"
-                    variant="ghost"
-                  />
-                )}
-              </div>
-
-              <textarea
-                ref={composerRef}
-                className="nx-composer-input"
-                rows={1}
-                placeholder={
-                  currentConvLabel ? `${t.composerPlaceholder}` : t.composerPlaceholder
-                }
-                value={prompt}
-                onChange={(e) => onPromptChange(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-                    e.preventDefault();
-                    onSubmitMessage();
-                  }
-                }}
-              />
-
-              <div className="nx-composer-right">
-                {prompt && <button className="nx-composer-icon-btn" type="button" title={t.clearDraft}
-                  aria-label={t.clearDraft} onClick={() => onPromptChange('')}><XIcon size={14} /></button>}
-                {selectedWork ? (
-                  <ModelSelect
-                    harness={selectedWork.MainHarness}
-                    value={selectedWork.MainModel || ''}
-                    onChange={onUpdateWorkModel}
-                    harnesses={harnesses}
-                    defaultLabel={t.modelDefault}
-                    direction="up"
-                    variant="ghost"
-                    ariaLabel={t.modelLabel}
-                  />
-                ) : (
-                  <ModelSelect
-                    harness={newWorkHarness}
-                    value={newWorkModel}
-                    onChange={onChangeNewWorkModel}
-                    harnesses={harnesses}
-                    defaultLabel={t.modelDefault}
-                    direction="up"
-                    variant="ghost"
-                    ariaLabel={t.modelLabel}
-                  />
-                )}
-
-                {selectedWork && (
-                  <button
-                    type="button"
-                    className="nx-composer-icon-btn"
-                    title={t.delegateTask}
-                    aria-label={t.delegateTask}
-                    onClick={onOpenTasksView}
-                  >
-                    <TasksIcon size={16} />
-                  </button>
-                )}
-
-                <button
-                  type="submit"
-                  className="nx-send-btn"
-                  data-ready={prompt.trim() ? '' : undefined}
-                  disabled={sending || !prompt.trim()}
-                  title={t.sendShortcut}
-                  aria-label={t.send}
-                >
-                  <ArrowUpIcon size={16} />
-                </button>
-              </div>
-            </div>
-          </form>
-        </div>
-      )}
+      {connected && <ChatComposer
+        t={t}
+        selectedWork={selectedWork}
+        status={status}
+        harnesses={harnesses}
+        newWorkHarness={newWorkHarness}
+        newWorkModel={newWorkModel}
+        sending={sending}
+        prompt={prompt}
+        composerRef={composerRef}
+        onSwitchWorkHarness={onSwitchWorkHarness}
+        onChangeNewWorkHarness={onChangeNewWorkHarness}
+        onPromptChange={onPromptChange}
+        onSubmitMessage={onSubmitMessage}
+        onUpdateWorkModel={onUpdateWorkModel}
+        onChangeNewWorkModel={onChangeNewWorkModel}
+        onOpenTasksView={onOpenTasksView}
+      />}
     </section>
   );
 }

@@ -292,13 +292,23 @@ test('return to a reading position and explicitly follow the latest message', {t
   const viewport = page.locator('.nx-transcript');
   await viewport.evaluate(el=>el.scrollTop=180);
   await page.locator('.nx-jump').waitFor();
-  await page.locator('.chat-row').filter({hasText:'Beta'}).click();
+  await page.locator('.chat-row').filter({hasText:'Beta'}).press('Enter');
   await page.getByText('Other room').waitFor();
   await page.locator('.chat-row').filter({hasText:'Alpha'}).click();
   await page.locator('.nx-jump').waitFor();
   assert.ok(Math.abs(await viewport.evaluate(el=>el.scrollTop)-180)<3);
   await page.locator('.nx-jump').click();
   await page.waitForFunction(()=>{const el=document.querySelector('.nx-transcript');return el.scrollHeight-el.scrollTop-el.clientHeight<3});
+  await page.locator('.nx-composer-input').fill('long draft\n'.repeat(12));
+  await page.waitForFunction(() => {
+    const fade = document.querySelector('.nx-composer-fade').getBoundingClientRect();
+    const el = document.querySelector('.nx-transcript');
+    return fade.height > 100 && el.scrollHeight - el.scrollTop - el.clientHeight < 3 &&
+      parseFloat(getComputedStyle(el.firstElementChild).paddingBottom) >= fade.height;
+  });
+  const last = await page.getByText('Line 99',{exact:true}).boundingBox();
+  const composer = await page.locator('.nx-composer-fade').boundingBox();
+  assert.ok(last && composer && last.y + last.height <= composer.y);
 });
 
 test('drafts survive switching, reload and failed sends without crossing chats', {timeout:30000}, async t => {

@@ -123,13 +123,6 @@ export function App() {
     );
   const [nowMS, setNowMS] = useState(() => Date.now());
   useEffect(() => {
-    const el = composerRef.current;
-    if (!el) return;
-    el.style.height = 'auto';
-    el.style.height = `${Math.min(el.scrollHeight, 150)}px`;
-  }, [prompt]);
-
-  useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey && e.key === '`') {
         e.preventDefault();

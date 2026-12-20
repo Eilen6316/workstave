@@ -80,7 +80,7 @@ export function Transcript({
     const observer = new ResizeObserver(() => {
       if (following.current && initialized.current) node.scrollTop = node.scrollHeight;
     });
-    observer.observe(content.current!);
+    observer.observe(content.current!, { box: 'border-box' });
     observer.observe(node);
     return () => observer.disconnect();
   }, []);

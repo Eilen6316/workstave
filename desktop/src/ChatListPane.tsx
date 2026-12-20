@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { HarnessIcon } from './HarnessSelect';
-import { displayConversationName, formatHarnessName, type Messages } from './i18n';
+import { WorkMenu, folderBase, type WorkMenuProps } from './WorkMenu';
+import { displayConversationName, formatHarnessName } from './i18n';
 import {
   ArchiveIcon,
   ChevronDownIcon,
@@ -11,14 +11,10 @@ import {
   SearchIcon,
   TrashIcon,
 } from './icons';
-import type { Conversation, Work, WorkQueueStatus, WorkTopology } from './types';
+import type { Conversation, WorkQueueStatus, WorkTopology } from './types';
 
-interface ChatListPaneProps {
-  t: Messages;
+interface ChatListPaneProps extends Omit<WorkMenuProps, 'onClose'> {
   connected: boolean;
-  works: Work[];
-  archivedWorks: Work[];
-  selectedWork: Work | null;
   conversations: Conversation[];
   archivedConversations: Conversation[];
   selectedConvID: string;
@@ -27,10 +23,6 @@ interface ChatListPaneProps {
   unreadByConv: Record<string, number>;
   status: WorkQueueStatus | null;
   topology: WorkTopology | null;
-  onSelectWork: (workID: string) => void;
-  onOpenNewWorkModal: () => void;
-  onArchiveWork: (workID: string, archived: boolean) => Promise<void>;
-  onRequestDeleteWork: (work: Work) => void;
   onCreateConversation: () => Promise<void>;
   onSelectConversation: (convID: string) => void;
   onRenameConversation: (convID: string, title: string) => Promise<void>;
@@ -59,12 +51,6 @@ function avatarChar(label: string): string {
   const s = label.trim();
   if (!s) return 'W';
   return Array.from(s)[0].toUpperCase();
-}
-
-function folderBase(dir: string): string {
-  if (!dir) return '';
-  const parts = dir.replace(/\\/g, '/').replace(/\/+$/, '').split('/');
-  return parts[parts.length - 1] || dir;
 }
 
 export function ChatListPane({
@@ -100,7 +86,6 @@ export function ChatListPane({
   const [renameDraft, setRenameDraft] = useState('');
   const [chatsCollapsed, setChatsCollapsed] = useState(false);
   const [showArchivedConvs, setShowArchivedConvs] = useState(false);
-  const [showArchivedWorks, setShowArchivedWorks] = useState(false);
 
   const paneRef = useRef<HTMLDivElement | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
@@ -191,113 +176,17 @@ export function ChatListPane({
           </button>
 
           {workMenuOpen && (
-            <div className="im-popover work-switcher-menu">
-              <div className="im-popover-header">{t.works}</div>
-              {works.length === 0 && <div className="im-popover-empty">{t.noWorksSidebar}</div>}
-              {works.map((w) => (
-                <div
-                  key={w.ID}
-                  className={`work-menu-row ${selectedWork?.ID === w.ID ? 'active' : ''}`}
-                >
-                  <button
-                    type="button"
-                    className="work-menu-main"
-                    onClick={() => {
-                      onSelectWork(w.ID);
-                      setWorkMenuOpen(false);
-                    }}
-                  >
-                    <HarnessIcon harness={w.MainHarness} size={14} />
-                    <span className="work-menu-info">
-                      <span className="work-menu-name">{w.ID}</span>
-                      {w.WorkingDir && (
-                        <span className="work-menu-dir">{folderBase(w.WorkingDir)}</span>
-                      )}
-                    </span>
-                  </button>
-                  <div className="work-menu-actions">
-                    <button
-                      type="button"
-                      className="mini-icon-btn"
-                      title={t.archive}
-                      onClick={() => {
-                        setWorkMenuOpen(false);
-                        void onArchiveWork(w.ID, true);
-                      }}
-                    >
-                      <ArchiveIcon size={13} />
-                    </button>
-                    <button
-                      type="button"
-                      className="mini-icon-btn danger"
-                      title={t.deleteItem}
-                      onClick={() => {
-                        setWorkMenuOpen(false);
-                        onRequestDeleteWork(w);
-                      }}
-                    >
-                      <TrashIcon size={13} />
-                    </button>
-                  </div>
-                </div>
-              ))}
-
-              {archivedWorks.length > 0 && (
-                <div className="im-popover-section">
-                  <button
-                    type="button"
-                    className="im-popover-toggle"
-                    onClick={() => setShowArchivedWorks((v) => !v)}
-                  >
-                    <span>{t.archivedLabel(archivedWorks.length)}</span>
-                    <ChevronDownIcon size={13} />
-                  </button>
-                  {showArchivedWorks &&
-                    archivedWorks.map((w) => (
-                      <div key={w.ID} className="work-menu-row archived">
-                        <span className="work-menu-name">{w.ID}</span>
-                        <div className="work-menu-actions always-show">
-                          <button
-                            type="button"
-                            className="mini-text-btn"
-                            onClick={() => {
-                              setWorkMenuOpen(false);
-                              void onArchiveWork(w.ID, false);
-                            }}
-                          >
-                            {t.unarchive}
-                          </button>
-                          <button
-                            type="button"
-                            className="mini-icon-btn danger"
-                            title={t.deleteItem}
-                            onClick={() => {
-                              setWorkMenuOpen(false);
-                              onRequestDeleteWork(w);
-                            }}
-                          >
-                            <TrashIcon size={13} />
-                          </button>
-                        </div>
-                      </div>
-                    ))}
-                </div>
-              )}
-
-              <div className="im-popover-footer">
-                <button
-                  type="button"
-                  className="im-popover-item accent"
-                  onClick={() => {
-                    setWorkMenuOpen(false);
-                    onOpenNewWorkModal();
-                  }}
-                >
-                  <PlusIcon size={15} />
-                  <span>{t.newWork}</span>
-                </button>
-              </div>
-            </div>
+            <WorkMenu
+              t={t}
+              works={works}
+              archivedWorks={archivedWorks}
+              selectedWork={selectedWork}
+              onSelectWork={onSelectWork}
+              onOpenNewWorkModal={onOpenNewWorkModal}
+              onArchiveWork={onArchiveWork}
+              onRequestDeleteWork={onRequestDeleteWork}
+              onClose={() => setWorkMenuOpen(false)}
+            />
           )}
         </div>
 
@@ -484,6 +373,14 @@ export function ChatListPane({
                     <div
                       key={c.ID}
                       className={`chat-row ${active ? 'active' : ''} ${unread > 0 ? 'unread' : ''}`}
+                      tabIndex={isRenaming ? -1 : 0}
+                      onKeyDown={(event) => {
+                        if (isRenaming || event.target !== event.currentTarget) return;
+                        if (event.key === 'Enter' || event.key === ' ') {
+                          event.preventDefault();
+                          onSelectConversation(c.ID);
+                        }
+                      }}
                       onClick={() => {
                         if (!isRenaming) onSelectConversation(c.ID);
                       }}
