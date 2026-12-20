@@ -82,6 +82,9 @@ export function displayConversationName(
 export interface Messages {
   flow: string;
   unknownDeps: string;
+  onlyRunning: string;
+  recentOutput: string;
+  noOutput: string;
   teamActivity: string;
   draft: string;
   clearDraft: string;
@@ -294,6 +297,9 @@ export interface Messages {
 const zh: Messages = {
   flow: '任务流程',
   unknownDeps: '缺失或循环依赖',
+  onlyRunning: '仅看执行中',
+  recentOutput: '最近输出',
+  noOutput: '尚未收到本次执行的输出',
   teamActivity: '实时协作',
   draft: '草稿',
   clearDraft: '清空草稿',
@@ -544,6 +550,9 @@ const zh: Messages = {
 const en: Messages = {
   flow: 'Task flow',
   unknownDeps: 'Missing or circular dependencies',
+  onlyRunning: 'Running only',
+  recentOutput: 'Recent output',
+  noOutput: 'No output for this run yet',
   teamActivity: 'Team activity',
   draft: 'Draft',
   clearDraft: 'Clear draft',

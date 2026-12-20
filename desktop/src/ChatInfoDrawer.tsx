@@ -18,6 +18,7 @@ import type {
   WorkFact,
   WorkNotification,
   WorkTopology,
+  WorkQueueStatus,
   WorkUsageSummary,
 } from './types';
 
@@ -28,6 +29,7 @@ interface ChatInfoDrawerProps {
   facts: WorkFact[];
   tasks: Task[];
   notifications: WorkNotification[];
+  status: WorkQueueStatus | null;
   topology: WorkTopology | null;
   usage: WorkUsageSummary | null;
   events: WorkEvent[];
@@ -51,6 +53,7 @@ export function ChatInfoDrawer({
   facts,
   tasks,
   notifications,
+  status,
   topology,
   usage,
   events,
@@ -92,6 +95,7 @@ export function ChatInfoDrawer({
           entries={entries}
           replies={replies}
           nowMS={nowMS}
+          status={status}
           topology={topology}
           selectedWork={selectedWork}
           onOpenMembers={onOpenMembers}

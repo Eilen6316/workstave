@@ -537,3 +537,22 @@ test('collaboration flow ranks parallel inputs and isolates missing and circular
   await nodes.filter({hasText:'Merge'}).click();
   assert.equal(await page.locator('.task-item-card:focus').getAttribute('id'),'task-end');
 });
+
+test('collaboration monitor limits main and worker output to their active runs',async t=>{
+ const page=await twoChats(t,path=>{
+   if(path.endsWith('/status')) return {main_state:'processing',active_item:{run_id:'m',conversation_id:'a'}};
+   if(path.endsWith('/tasks')) return {tasks:[{id:'old',title:'Queued job',state:'pending'},{id:'job',title:'Now',state:'running',current_run_id:'r',harness:'codex'}]};
+   if(path.endsWith('/console'))return {entries:[
+    {work_id:'w',run_id:'m',role:'main',summary:'Planning'},
+    {work_id:'w',task_id:'job',run_id:'r',summary:'Writing'},
+    {work_id:'w',task_id:'job',run_id:'stale',summary:'Expired'}
+   ]};
+ });
+ await page.locator('.nx-chat-side.end button').last().click();
+ const panel=page.locator('.team-activity');
+ await panel.getByText('Planning').waitFor();
+ await panel.getByText('Writing').waitFor();
+ assert.equal(await panel.getByText('Expired').count(),0);
+ await panel.locator('input').check();
+ assert.equal(await panel.locator('.worker-row').count(),1);
+});

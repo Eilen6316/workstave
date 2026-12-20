@@ -404,6 +404,7 @@ export function App() {
 
           {connected && activeNav === 'chats' && infoDrawerOpen && selectedWork && (
             <ChatInfoDrawer
+              status={status}
               locale={locale}
               t={t}
               selectedWork={selectedWork}

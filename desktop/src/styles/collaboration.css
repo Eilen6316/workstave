@@ -62,3 +62,15 @@
   outline: 2px solid var(--primary-ink);
   outline-offset: 2px;
 }
+.agent-output {
+  display: grid;
+  gap: 4px;
+  padding: 8px;
+  background: var(--muted);
+  border-radius: var(--radius);
+  overflow-wrap: anywhere;
+}
+.agent-output .worker-log:last-child { color: var(--foreground); }
+.agent-filter { display: flex; gap: 6px; align-items: center; margin-block: 12px; }
+.agent-filter input { accent-color: var(--primary); }
+.worker-row { overflow-wrap: anywhere; }
