@@ -108,3 +108,16 @@
 .progress-counts [data-bucket=failed] { color: var(--destructive); }
 .progress-counts [data-bucket=needs_reconciliation] { color: var(--warn); }
 .progress-counts [data-bucket=running] { color: var(--primary-ink); }
+.deliveries summary { cursor: pointer; font-weight: 600; }
+.deliveries > button { align-self: flex-end; }
+.delivery-list { overflow: auto; max-height: 50vh; }
+.delivery-list article {
+  display: grid;
+  gap: 8px;
+  overflow-wrap: anywhere;
+  padding: 12px 0;
+  border-top: 1px solid var(--border);
+}
+.delivery-list :is(p, ul, pre) { margin: 0; white-space: pre-wrap; }
+.delivery-list pre { font-family: var(--font-mono); padding: 8px; background: var(--muted); border-radius: var(--radius); }
+.delivery-list ul { padding-left: 16px; }

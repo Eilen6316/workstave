@@ -91,6 +91,11 @@ export interface Messages {
   progress: string;
   waiting: string;
   otherState: string;
+  deliveries: string;
+  noArtifacts: string;
+  partialData: string;
+  readingResults: string;
+  branchChanges: string;
   teamActivity: string;
   draft: string;
   clearDraft: string;
@@ -312,6 +317,11 @@ const zh: Messages = {
   progress: '任务进度',
   waiting: '等待中',
   otherState: '其他状态',
+  deliveries: '成果汇总',
+  noArtifacts: '未记录交付产物',
+  partialData: '部分记录不可用，请刷新后核对',
+  readingResults: '正在读取成果',
+  branchChanges: '分支改动',
   teamActivity: '实时协作',
   draft: '草稿',
   clearDraft: '清空草稿',
@@ -571,6 +581,11 @@ const en: Messages = {
   progress: 'Task progress',
   waiting: 'Waiting',
   otherState: 'Other states',
+  deliveries: 'Delivery summary',
+  noArtifacts: 'No artifacts recorded',
+  partialData: 'Some records unavailable. Refresh to check again.',
+  readingResults: 'Loading results',
+  branchChanges: 'Branch changes',
   teamActivity: 'Team activity',
   draft: 'Draft',
   clearDraft: 'Clear draft',

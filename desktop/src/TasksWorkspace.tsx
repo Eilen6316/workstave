@@ -1,3 +1,4 @@
+import { DeliverySummary } from './DeliverySummary';
 import { TaskProgress } from './TaskProgress';
 import { ActivityTimeline } from './ActivityTimeline';
 import type { Locale } from './i18n';
@@ -182,6 +183,7 @@ export function TasksWorkspace({
         <div className="panel-container">
           {error && <p role="alert">{error}</p>}
           <TaskProgress t={t} tasks={tasks} />
+          <DeliverySummary t={t} tasks={tasks} detail={onLoadTaskDetail} diff={onLoadTaskDiff} />
           {pendingReview.length > 0 && <strong role="status">{t.reviewResult} · {pendingReview.length}</strong>}
           {/* Delegate Task Form */}
           {showCreate && (

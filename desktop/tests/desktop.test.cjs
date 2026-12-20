@@ -589,3 +589,25 @@ test('collaboration progress counts each state once and only accepted tasks as d
  assert.equal(await counts.locator('[data-bucket=running] b').textContent(),'1');
  assert.equal((await counts.locator('b').allTextContents()).reduce((a,b)=>a+Number(b),0),8);
 });
+
+test('collaboration delivery summary loads on demand and distinguishes missing evidence', async t=>{
+ const task={id:'doc',title:'Readme',state:'pending_acceptance',harness:'pi',result_summary:'Wrote docs',worktree_branch:'docs'};
+ let reads=0;
+ const page=await projectTasks(t,[task,{id:'old',state:'completed',title:'Archived result',harness:'pi'}],path=>{
+  if(path.endsWith('/tasks/doc')){
+    reads++;
+    return {task,artifacts:[{id:'a',verified:false,location:'report.md'}]};
+  }
+  if(path.endsWith('/diff'))return {has_worktree:true,branch:'docs',stat:'README.md | 3 +++',uncommitted_files:['notes.txt']};
+  if(path.endsWith('/tasks/old'))return {error:'Unavailable'};
+ });
+ assert.equal(reads,0);
+ await page.locator('.deliveries summary').click();
+ const list=page.locator('.delivery-list');
+ await list.getByText('report.md').waitFor();
+ assert.match(await list.innerText(),/Unverified|未校验/);
+ assert.match(await list.innerText(),/README.md/);
+ assert.match(await list.innerText(),/notes.txt/);
+ await list.getByRole('status').waitFor();
+ assert.equal(reads,1);
+});
