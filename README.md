@@ -41,12 +41,22 @@ Use the **⌘** button on the left rail or **Ctrl+K** to open the command palett
 | Ctrl+K | Open or close the command palette |
 | Ctrl+F | Search current project chats by title or ID, and active projects by ID or folder path |
 | Ctrl+N | Create a chat in the current project while connected |
-| Ctrl+1 / 2 / 3 / 4 | Switch to Chats, Tasks, Shared or Members |
+| Ctrl+1 / 2 / 3 / 4 / 5 | Switch to Chats, Tasks, Shared, Members or Project files |
+| Ctrl+Shift+F | Search message text across active projects |
 | Ctrl + backtick | Toggle the console |
 | ↑ / ↓ and Enter | Select and open a search result or run a command |
 | Esc in search | Clear the query, then press again to close |
 
-Search highlights matches in visible titles. It does not search message bodies or archived items. Drafts are stored locally without encryption, separately for each state directory, project and chat. Use × in the composer to discard one.
+Ctrl+F highlights matching titles. Use Ctrl+Shift+F for message bodies. Both searches exclude archived content. Drafts are stored locally without encryption, separately for each state directory, project and chat. Use × in the composer to discard one.
+
+### Using the desktop workspace
+
+- **Project files** opens the selected project's folder. Expand folders on demand and select a UTF-8 text file up to 256 KiB for read-only preview. The browser skips symbolic links and common private paths such as `.git`, `.ssh` and `.env`. Other files can still contain sensitive content. Use **Refresh** after external changes.
+- **Git changes** are available on task cards with a worktree branch. Open the diff, expand a file and switch between **Unified** and **Side by side**. Line numbers and change counts apply to the returned patch. A truncated patch can omit changes.
+- **Chat tabs** appear after visiting two chats in one project. Use left and right arrow keys on a tab to switch, or Delete to close it. Closing a tab keeps the chat and draft. Tab sets stay in memory for the current session.
+- **Panel sizes** can be adjusted by dragging the list edge, the team drawer edge or the top of the console. Focus the separator and use arrow keys for 16 px steps. Double-click it or press Enter to reset. Preferred sizes are saved locally and constrained by the window.
+- **Message search** requires the updated local service. Enter up to 128 characters and submit. Search matches literal substrings, ignores ASCII letter case and returns 40 hits per page, newest first. Selecting a hit opens the chat with its matching excerpt above the conversation, including hits outside the currently loaded history.
+- **Favorites and pins** are independent. In the project menu, use ☆ to favorite a project and ↑ to pin it. Pinned projects come first, followed by favorites. **Favorites only** filters the menu. Preferences are local to the state directory.
 
 ### Reading long chats
 
@@ -182,12 +192,22 @@ npm start
 | Ctrl+K | 打开或关闭命令面板 |
 | Ctrl+F | 按标题或 ID 搜索当前项目的对话，按 ID 或目录路径搜索未归档项目 |
 | Ctrl+N | 连接正常时在当前项目新建对话 |
-| Ctrl+1 / 2 / 3 / 4 | 依次切换到消息、任务、共识、成员 |
+| Ctrl+1 / 2 / 3 / 4 / 5 | 依次切换到消息、任务、共识、成员、项目文件 |
+| Ctrl+Shift+F | 跨项目搜索消息正文 |
 | Ctrl + 反引号 | 显示或隐藏执行终端 |
 | ↑ / ↓ 和 Enter | 选择并打开搜索结果，或执行命令 |
 | 搜索时按 Esc | 清空关键词，再按一次关闭 |
 
-搜索会高亮标题中匹配的文字，范围不含消息正文和已归档内容。草稿按状态目录、项目和对话分别保存在本机，未加密。点击输入框中的 × 可清除当前草稿。
+Ctrl+F 高亮匹配的标题，Ctrl+Shift+F 搜索消息正文。两种搜索均不包含已归档内容。草稿按状态目录、项目和对话分别保存在本机，未加密。点击输入框中的 × 可清除当前草稿。
+
+### 使用桌面工作台
+
+- **项目文件**打开当前项目的工作目录。逐层展开文件夹，点击不超过 256 KiB 的 UTF-8 文本文件即可只读预览。文件树跳过符号链接及 `.git`、`.ssh`、`.env` 等常见私密路径，其他文件仍可能包含敏感信息。外部修改后可点击**刷新**。
+- **Git 改动**可从有独立工作分支的任务卡片查看。按文件展开，在**统一视图**和**并排对比**之间切换。行号和增删统计仅涵盖已返回的补丁内容，补丁截断时可能有改动未显示。
+- **会话标签**在同一项目打开两个对话后出现。聚焦标签后，用左右方向键切换，按 Delete 关闭。关闭标签保留对话和草稿。各项目的标签只在当前运行期间保留。
+- **面板尺寸**可拖动会话列表边缘、协作侧栏边缘和终端上边缘调整。聚焦分隔条后按方向键，每次调整 16 像素。双击或按 Enter 恢复默认值。尺寸偏好保存在本机，并随窗口可用空间调整。
+- **跨项目搜索消息**需要更新本地服务。输入最多 128 个字符后提交，按字面子串匹配，ASCII 英文字母不区分大小写。每页 40 条，最新消息优先。选中结果后打开对应对话，在顶部显示命中片段，包含尚未加载的历史消息。
+- **收藏与置顶**可独立使用。在项目菜单点击 ☆ 收藏，点击 ↑ 置顶。置顶项目优先，其后是收藏项目。勾选**仅看收藏**可筛选菜单。偏好按状态目录保存在本机。
 
 ### 阅读长对话
 
