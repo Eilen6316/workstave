@@ -352,3 +352,25 @@
   font-size: var(--text-caption);
   word-break: break-all;
 }
+
+.advanced-options > summary {
+  cursor: pointer;
+  color: var(--muted-foreground);
+  font-size: var(--text-body);
+}
+
+.advanced-options[open] > * + * {
+  margin-top: 12px;
+}
+
+.advanced-options > input,
+.task-goal {
+  width: 100%;
+}
+
+textarea.task-goal {
+  height: auto;
+  resize: vertical;
+  line-height: 1.5;
+  padding: 10px;
+}

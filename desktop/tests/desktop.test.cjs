@@ -36,7 +36,7 @@ async function launch(t, respond) {
   const url = 'http://127.0.0.1:' + server.address().port;
   writeFileSync(join(dir, 'daemon.json'), JSON.stringify({ url, token }), { mode: 0o600 });
   app = await _electron.launch({
-    args: ['.', '--user-data-dir=' + dir],
+    args: [...(process.env.GITHUB_ACTIONS ? ['--no-sandbox'] : []), '.', '--user-data-dir=' + dir],
     env: { ...process.env, WORKSTAVE_STATE_DIR: dir, WORKSTAVE_DEV_URL: '' },
   });
   const page = await app.firstWindow();
@@ -91,5 +91,68 @@ test(
     await page.locator('textarea').press('Enter');
     await page.locator('.nx-bubble').filter({ hasText: 'Send once' }).waitFor();
     assert.deepEqual(sent, ['Send once']);
+  }
+);
+
+test(
+  'first message creates one project and task errors preserve the goal',
+  { timeout: 30000 },
+  async (t) => {
+    const works = [];
+    const chats = [];
+    const messages = [];
+    const tasks = [];
+    const page = await launch(t, (path, body) => {
+      if (path === '/v1/harnesses') return { harnesses: [{ id: 'codex', installed: true, models: [] }] };
+      if (path === '/v1/works') {
+        if (!body) return { works };
+        const work = { ID: 'new', MainHarness: body.harness, WorkingDir: '' };
+        works.push(work);
+        return work;
+      }
+      if (path.endsWith('/conversations')) {
+        if (!body) return { conversations: chats };
+        const chat = { ID: 'first', WorkID: 'new', Title: 'First chat' };
+        chats.push(chat);
+        return chat;
+      }
+      if (path.endsWith('/messages')) {
+        if (body) messages.push({ ID: body.message_id, Role: 'user', Body: body.body, CreatedAt: 1 });
+        return { messages };
+      }
+      if (path.endsWith('/tasks') && body) {
+        tasks.push(body);
+        return tasks.length === 1 ? { error: 'Please check your goal' } : { created: true };
+      }
+    });
+    await page.locator('.harness-pill.active').filter({ hasText: 'Codex' }).waitFor();
+    await page.locator('.im-center-actions .btn-sm').first().click();
+    const input = page.locator('.nx-composer-input');
+    assert.ok(await input.inputValue());
+    assert.equal(works.length, 0);
+    await input.fill('Plan a review');
+    await input.press('Enter');
+    await page.locator('.nx-bubble').filter({ hasText: 'Plan a review' }).waitFor();
+    assert.equal(works.length, 1);
+    assert.equal(works[0].MainHarness, 'codex');
+    assert.equal(chats.length, 1);
+    assert.equal(messages.length, 1);
+    await page
+      .locator('nav')
+      .getByRole('button', { name: /^(Tasks|任务)$/ })
+      .click();
+    await page.getByRole('button', { name: /^(New Task|新建任务)$/ }).click();
+    const goal = page.locator('.task-goal');
+    await goal.fill('Review changes');
+    const submit = page.locator('.form-card button[type=submit]');
+    await submit.click();
+    await page.getByRole('alert').filter({ hasText: 'Please check your goal' }).waitFor();
+    assert.equal(await goal.inputValue(), 'Review changes');
+    await submit.click();
+    await goal.waitFor({ state: 'detached' });
+    assert.deepEqual(
+      tasks,
+      Array(2).fill({ title: 'Review changes', goal: 'Review changes', harness: 'codex' })
+    );
   }
 );

@@ -9,7 +9,8 @@ export function taskActions(
   api: WorkstaveAPI,
   workID: string,
   refresh: (id: string) => Promise<void>,
-  report: (error: unknown) => void
+  report: (error: unknown) => void,
+  clearError: () => void
 ): Actions {
   async function load<T>(request: Promise<T>) {
     try {
@@ -31,7 +32,12 @@ export function taskActions(
 
   return {
     onCreateTask: async (payload) => {
-      if (workID) await update(api.createTask(workID, payload));
+      if (!workID) return false;
+      clearError();
+      const result = await load(api.createTask(workID, payload));
+      if (!result) return false;
+      await refresh(workID);
+      return true;
     },
     onLoadTaskDetail: (id) => load(api.getTaskDetail(id)),
     onLoadTaskDiff: (id) => load(api.getTaskDiff(id)),

@@ -42,6 +42,7 @@ export function App() {
     selectedConvID,
     setSelectedConvID,
     handleError,
+    clearError,
     refreshWorks,
     handleStartDaemon,
     daemonCommand,
@@ -55,7 +56,9 @@ export function App() {
   const [pendingDeleteWork, setPendingDeleteWork] = useState<Work | null>(null);
   const [pendingDeleteConv, setPendingDeleteConv] = useState<Conversation | null>(null);
 
-  const [newWorkHarness, setNewWorkHarness] = useState('claude-code');
+  const [chosenAssistant, setNewWorkHarness] = useState('');
+  const newWorkHarness = chosenAssistant || harnesses.find((h) => h.installed)?.id || 'claude-code';
+  const [sending, setSending] = useState(false);
   const [newWorkModel, setNewWorkModel] = useState('');
   const [prompt, setPrompt] = useState('');
   const composerRef = useRef<HTMLTextAreaElement | null>(null);
@@ -154,11 +157,12 @@ export function App() {
     );
   }
 
-  const actions = taskActions(api, selectedWorkID, refreshWorkDetail, handleError);
+  const actions = taskActions(api, selectedWorkID, refreshWorkDetail, handleError, clearError);
   async function submitMessage() {
     const text = prompt.trim();
-    if (!connected || !text) return;
-    setPrompt('');
+    if (!connected || !text || sending) return;
+    clearError();
+    setSending(true);
     try {
       let workID = selectedWorkID;
       let convID = selectedConvID;
@@ -169,6 +173,7 @@ export function App() {
         });
         workID = created.ID;
         setSelectedWorkID(workID);
+        await refreshWorks();
       }
       if (!convID) {
         const conv = await api!.createConversation(workID);
@@ -176,11 +181,14 @@ export function App() {
         setSelectedConvID(convID);
       }
       await api!.sendMessage(convID, makeID('msg'), text);
+      setPrompt((current) => (current === prompt ? '' : current));
       await refreshWorks();
       await refreshMessages(convID);
       await refreshWorkDetail(workID);
     } catch (err) {
       handleError(err);
+    } finally {
+      setSending(false);
     }
   }
 
@@ -283,6 +291,7 @@ export function App() {
               activeHarness={activeHarness}
               newWorkHarness={newWorkHarness}
               newWorkModel={newWorkModel}
+              sending={sending}
               prompt={prompt}
               nowMS={nowMS}
               hasRunningTask={hasRunningTask}
@@ -319,6 +328,8 @@ export function App() {
 
           {activeNav === 'tasks' && (
             <TasksWorkspace
+              key={selectedWorkID}
+              error={error}
               t={t}
               selectedWork={selectedWork}
               harnesses={harnesses}
@@ -421,6 +432,9 @@ export function App() {
 
       {showNewWorkModal && (
         <NewWorkModal
+          initialAssistant={newWorkHarness}
+          initialModel={newWorkModel}
+          error={error}
           t={t}
           harnesses={harnesses}
           onPickDirectory={() => api.pickDirectory()}

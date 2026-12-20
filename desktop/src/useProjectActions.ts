@@ -22,18 +22,26 @@ export function useProjectActions(
     delegation_mode?: 'auto' | 'manual';
     working_dir?: string;
   }) {
+    let created;
     try {
-      const created = await api!.createWork(payload);
+      created = await api!.createWork(payload);
+    } catch (err) {
+      handleError(err);
+      return false;
+    }
+    setSelectedWorkID(created.ID);
+    await refreshWorks();
+    setSelectedConvID('');
+    setActiveNav('chats');
+    try {
       const conv = await api!.createConversation(created.ID);
-      setSelectedWorkID(created.ID);
       setSelectedConvID(conv.ID);
-      setActiveNav('chats');
-      await refreshWorks();
       await refreshWorkDetail(created.ID);
       window.setTimeout(() => composerRef.current?.focus(), 60);
     } catch (err) {
       handleError(err);
     }
+    return true;
   }
 
   async function handleTogglePause() {

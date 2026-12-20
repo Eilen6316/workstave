@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
-import { HARNESS_OPTIONS, HarnessIcon, HarnessSelect, ModelSelect } from './HarnessSelect';
+import { TaskForm, type TaskFormProps } from './TaskForm';
+import { useState } from 'react';
+import { HARNESS_OPTIONS, HarnessIcon, HarnessSelect } from './HarnessSelect';
 import { formatHarnessName, formatTokens, formatUSD, type Messages } from './i18n';
 import { BranchIcon, PlusIcon } from './icons';
 import type {
@@ -15,6 +16,7 @@ import type {
 
 interface TasksWorkspaceProps {
   t: Messages;
+  error: string;
   selectedWork: Work | null;
   harnesses: HarnessInfo[];
   facts: WorkFact[];
@@ -24,13 +26,7 @@ interface TasksWorkspaceProps {
     delegationMode: 'auto' | 'manual',
     maxConcurrentWorkers?: number
   ) => Promise<void>;
-  onCreateTask: (payload: {
-    title: string;
-    goal: string;
-    harness: string;
-    model?: string;
-    acceptance_criteria?: string;
-  }) => Promise<void>;
+  onCreateTask: TaskFormProps['onCreateTask'];
   onLoadTaskDetail: (taskID: string) => Promise<TaskDetail | null>;
   onLoadTaskDiff: (taskID: string) => Promise<TaskDiffSummary | null>;
   onMergeTaskWorktree: (taskID: string) => Promise<TaskMergeResult | null>;
@@ -66,6 +62,7 @@ function toneForTask(state: string, needsRevalidation: boolean): string {
 
 export function TasksWorkspace({
   t,
+  error,
   selectedWork,
   harnesses,
   facts,
@@ -83,11 +80,6 @@ export function TasksWorkspace({
   onRevalidateTask,
 }: TasksWorkspaceProps) {
   const [showCreate, setShowCreate] = useState(false);
-  const [title, setTitle] = useState('');
-  const [goal, setGoal] = useState('');
-  const [criteria, setCriteria] = useState('');
-  const [harness, setHarness] = useState('codex');
-  const [model, setModel] = useState('');
   const [approvalHarnessMap, setApprovalHarnessMap] = useState<Record<string, string>>({});
   const [details, setDetails] = useState<Record<string, TaskDetail>>({});
   const [diffs, setDiffs] = useState<Record<string, TaskDiffSummary>>({});
@@ -112,23 +104,6 @@ export function TasksWorkspace({
     selectedWork.MaxConcurrentWorkers && selectedWork.MaxConcurrentWorkers > 0
       ? selectedWork.MaxConcurrentWorkers
       : 2;
-
-  async function submitTask(e: React.FormEvent) {
-    e.preventDefault();
-    if (!title.trim() || !goal.trim()) return;
-    await onCreateTask({
-      title: title.trim(),
-      goal: goal.trim(),
-      acceptance_criteria: criteria.trim() || undefined,
-      harness,
-      model: model || undefined,
-    });
-    setTitle('');
-    setGoal('');
-    setCriteria('');
-    setModel('');
-    setShowCreate(false);
-  }
 
   async function toggleDetail(taskID: string) {
     if (details[taskID]) {
@@ -203,10 +178,23 @@ export function TasksWorkspace({
 
       <div className="panel-scroll">
         <div className="panel-container">
+          {error && <p role="alert">{error}</p>}
+          {/* Delegate Task Form */}
+          {showCreate && (
+            <TaskForm
+              t={t}
+              harnesses={harnesses}
+              selectedWork={selectedWork}
+              onCreateTask={onCreateTask}
+              onClose={() => setShowCreate(false)}
+            />
+          )}
+
           {/* Delegation Policy & Concurrency Card */}
-          <div className="surface-card policy-card">
+          <details className="surface-card advanced-options">
+            <summary>{t.delegationPolicyTitle} · {selectedWork.DelegationMode === 'manual' ? t.delegationModeManual : t.delegationModeAuto}</summary>
             <div className="card-row">
-              <strong>{t.delegationPolicyTitle}</strong>
+
               <div className="seg-group">
                 <button
                   type="button"
@@ -307,73 +295,7 @@ export function TasksWorkspace({
                 </div>
               </div>
             </div>
-          </div>
-
-          {/* Delegate Task Form */}
-          {showCreate && (
-            <form className="surface-card form-card" onSubmit={(e) => void submitTask(e)}>
-              <div className="form-grid">
-                <input
-                  className="input"
-                  placeholder={t.taskTitlePlaceholder}
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  required
-                />
-                <input
-                  className="input"
-                  placeholder={t.taskGoalPlaceholder}
-                  value={goal}
-                  onChange={(e) => setGoal(e.target.value)}
-                  required
-                />
-                <input
-                  className="input"
-                  placeholder={t.taskCriteriaPlaceholder}
-                  value={criteria}
-                  onChange={(e) => setCriteria(e.target.value)}
-                />
-              </div>
-              <div className="form-row-2">
-                <div className="field-group">
-                  <span className="field-label">{t.taskHarnessLabel}</span>
-                  <HarnessSelect
-                    value={harness}
-                    onChange={(next) => {
-                      setHarness(next);
-                      setModel('');
-                    }}
-                    harnesses={harnesses}
-                    notInstalledLabel={t.notInstalled}
-                    ariaLabel={t.taskHarnessLabel}
-                  />
-                </div>
-                <div className="field-group">
-                  <span className="field-label">{t.modelLabel}</span>
-                  <ModelSelect
-                    harness={harness}
-                    value={model}
-                    onChange={setModel}
-                    harnesses={harnesses}
-                    defaultLabel={t.modelDefault}
-                    ariaLabel={t.modelLabel}
-                  />
-                </div>
-              </div>
-              <div className="actions-row">
-                <button type="submit" className="btn btn-primary btn-sm">
-                  {t.create}
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-sm"
-                  onClick={() => setShowCreate(false)}
-                >
-                  {t.cancel}
-                </button>
-              </div>
-            </form>
-          )}
+          </details>
 
           {/* Task List */}
           {tasks.length === 0 ? (

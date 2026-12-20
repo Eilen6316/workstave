@@ -66,6 +66,7 @@ interface ChatStageProps {
   activeHarness: string;
   newWorkHarness: string;
   newWorkModel: string;
+  sending: boolean;
   prompt: string;
   nowMS: number;
   hasRunningTask: boolean;
@@ -166,6 +167,7 @@ export function ChatStage({
   activeHarness,
   newWorkHarness,
   newWorkModel,
+  sending,
   prompt,
   nowMS,
   hasRunningTask,
@@ -301,7 +303,7 @@ export function ChatStage({
       <div className="nx-transcript">
         <div className="nx-transcript-inner">
           {/* Quiet floating status pills tucked cleanly below the floating header */}
-          {connected && selectedWork && (status?.paused || error || confirmedFacts.length > 0 || notifications.length > 0) && (
+          {connected && (status?.paused || error || confirmedFacts.length > 0 || notifications.length > 0) && (
             <div className="nx-float-pills">
               {status?.paused && (
                 <button type="button" className="nx-soft-pill warn" onClick={onTogglePause}>
@@ -343,6 +345,7 @@ export function ChatStage({
 
           {!connected ? (
             <div className="im-center-card">
+              {error && <p role="alert">{error}</p>}
               <h2>{t.daemonMissingTitle}</h2>
               <p>{connProblem === 'unreachable' ? t.daemonUnreachableDesc : t.daemonMissingDesc}</p>
               <div className="im-center-actions">
@@ -388,11 +391,16 @@ export function ChatStage({
             <div className="im-center-card">
               <h2>{t.noWorksTitle}</h2>
               <p>{t.noWorksDesc}</p>
+              {harnesses.length > 0 && !harnesses.some(h => h.installed) && (
+                <p role="status">{t.installHint}</p>
+              )}
               <div className="harness-picker-row">
                 {HARNESS_OPTIONS.map((h) => (
                   <button
                     key={h}
                     type="button"
+                    aria-pressed={newWorkHarness === h}
+                    disabled={harnesses.some(item => item.id === h && !item.installed)}
                     className={`harness-pill ${newWorkHarness === h ? 'active' : ''}`}
                     onClick={() => onChangeNewWorkHarness(h)}
                   >
@@ -401,8 +409,16 @@ export function ChatStage({
                   </button>
                 ))}
               </div>
+              {!prompt && <div className="im-center-actions">
+                {t.starterPrompts.map(example => (
+                  <button className="btn btn-sm" key={example} type="button" onClick={() => {
+                    onPromptChange(example + ' ');
+                    composerRef.current?.focus();
+                  }}>{example}</button>
+                ))}
+              </div>}
               <div className="im-center-actions">
-                <button type="button" className="btn btn-primary" onClick={onOpenNewWorkModal}>
+                <button type="button" className="btn" onClick={onOpenNewWorkModal}>
                   <PlusIcon size={15} />
                   {t.createWorkButton}
                 </button>
@@ -817,7 +833,7 @@ export function ChatStage({
                   type="submit"
                   className="nx-send-btn"
                   data-ready={prompt.trim() ? '' : undefined}
-                  disabled={!prompt.trim()}
+                  disabled={sending || !prompt.trim()}
                   title={t.sendShortcut}
                   aria-label={t.send}
                 >

@@ -26,7 +26,12 @@ export function useConnection(t: Messages) {
 
   const [harnesses, setHarnesses] = useState<HarnessInfo[]>([]);
   const [allWorks, setAllWorks] = useState<Work[]>([]);
-  const [selectedWorkID, setSelectedWorkID] = useState('');
+  const [selectedWorkID, selectWork] = useState('');
+  const currentWork = useRef('');
+  const setSelectedWorkID = useCallback((id: string) => {
+    currentWork.current = id;
+    selectWork(id);
+  }, []);
   const [selectedConvID, setSelectedConvID] = useState('');
   const autoStartAttemptedRef = useRef(false);
   const handleError = useCallback(
@@ -65,7 +70,7 @@ export function useConnection(t: Messages) {
       if (activeList.length === 0) {
         setSelectedWorkID('');
         setSelectedConvID('');
-      } else if (!activeList.some((w) => w.ID === selectedWorkID)) {
+      } else if (!activeList.some((w) => w.ID === currentWork.current)) {
         setSelectedWorkID(activeList[0].ID);
         setSelectedConvID('');
       }
@@ -73,7 +78,7 @@ export function useConnection(t: Messages) {
     } catch (err) {
       handleError(err);
     }
-  }, [api, selectedWorkID, handleError]);
+  }, [api, setSelectedWorkID, handleError]);
 
   const handleStartDaemon = useCallback(async () => {
     if (!api || startingDaemon) return;
@@ -143,6 +148,7 @@ export function useConnection(t: Messages) {
     selectedConvID,
     setSelectedConvID,
     handleError,
+    clearError: () => setError(''),
     refreshWorks,
     handleStartDaemon,
     daemonCommand,
