@@ -408,6 +408,10 @@ export function App() {
               topology={topology}
               usage={usage}
               events={events}
+              nowMS={nowMS}
+              entries={consoleEntries}
+              onCancelTask={actions.onCancelTask}
+              onLoadTaskDiff={actions.onLoadTaskDiff}
               onClose={() => setInfoDrawerOpen(false)}
               onOpenFacts={() => {
                 setInfoDrawerOpen(false);

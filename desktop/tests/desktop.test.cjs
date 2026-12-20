@@ -157,48 +157,115 @@ test(
   }
 );
 
-test('uncertain tasks require a note and recheck the attempt before retry', {timeout:30000}, async t => {
-  const task = {id:'job',state:'needs_reconciliation',work_id:'w',title:'Review',harness:'codex',run_count:1};
-  const decisions = [];
-  const page = await launch(t, (path, body) => {
-    if (path === '/v1/works') return {works:[{ID:'w',MainHarness:'codex'}]};
-    if (path.endsWith('/tasks')) return {tasks:[task]};
-    if (path.endsWith('/tasks/job')) return {task,runs:[],artifacts:[]};
-    if (path.endsWith('/reconcile')) {
-      decisions.push(body);
-      task.state='pending';
-      return task;
-    }
-  });
-  await page.locator('textarea').waitFor();
-  await page.locator('nav').getByRole('button',{name:/^(Tasks|任务)$/}).click();
-  const card = page.locator('.task-recovery');
-  await card.locator('button').click();
-  const retry = card.getByRole('button',{name:/^(Try again|重新执行)$/});
-  assert.ok(await retry.isDisabled());
-  await card.locator('input').fill('Checked files');
-  task.run_count++;
-  await retry.click();
-  await card.getByRole('alert').waitFor();
-  assert.deepEqual(decisions,[]);
-  await card.locator('button').click();
-  await card.locator('input').fill('No writes or live process');
-  await retry.click();
-  await card.waitFor({state:'detached'});
-  assert.deepEqual(decisions,[{resolution:'retry',note:'No writes or live process'}]);
-});
+test(
+  'uncertain tasks require a note and recheck the attempt before retry',
+  { timeout: 30000 },
+  async (t) => {
+    const task = {
+      id: 'job',
+      state: 'needs_reconciliation',
+      work_id: 'w',
+      title: 'Review',
+      harness: 'codex',
+      run_count: 1,
+    };
+    const decisions = [];
+    const page = await launch(t, (path, body) => {
+      if (path === '/v1/works') return { works: [{ ID: 'w', MainHarness: 'codex' }] };
+      if (path.endsWith('/tasks')) return { tasks: [task] };
+      if (path.endsWith('/tasks/job')) return { task, runs: [], artifacts: [] };
+      if (path.endsWith('/reconcile')) {
+        decisions.push(body);
+        task.state = 'pending';
+        return task;
+      }
+    });
+    await page.locator('textarea').waitFor();
+    await page
+      .locator('nav')
+      .getByRole('button', { name: /^(Tasks|任务)$/ })
+      .click();
+    const card = page.locator('.task-recovery');
+    await card.locator('button').click();
+    const retry = card.getByRole('button', { name: /^(Try again|重新执行)$/ });
+    assert.ok(await retry.isDisabled());
+    await card.locator('input').fill('Checked files');
+    task.run_count++;
+    await retry.click();
+    await card.getByRole('alert').waitFor();
+    assert.deepEqual(decisions, []);
+    await card.locator('button').click();
+    await card.locator('input').fill('No writes or live process');
+    await retry.click();
+    await card.waitFor({ state: 'detached' });
+    assert.deepEqual(decisions, [{ resolution: 'retry', note: 'No writes or live process' }]);
+  }
+);
 
-test('setup shows detected assistants and leads to project configuration', {timeout:30000}, async t => {
-  const page = await launch(t, path => {
-    if (path === '/v1/harnesses') return {harnesses:[
-      {id:'codex',installed:true,models:[]},{id:'pi',installed:false,models:[]}
-    ]};
-  });
-  await page.locator('.harness-pill.active').filter({hasText:'Codex'}).waitFor();
-  await page.locator('.rail-brand-avatar').click();
-  const setup = page.locator('.setup-check');
-  await setup.locator('dl div').filter({hasText:'Codex'}).filter({hasText:/Detected|已检测到/}).waitFor();
-  await setup.locator('dl div').filter({hasText:/Not installed|未安装/}).waitFor();
-  await setup.locator('.btn-primary').click();
-  await page.locator('.modal-sheet .harness-card.active').filter({hasText:'Codex'}).waitFor();
-});
+test(
+  'setup shows detected assistants and leads to project configuration',
+  { timeout: 30000 },
+  async (t) => {
+    const page = await launch(t, (path) => {
+      if (path === '/v1/harnesses')
+        return {
+          harnesses: [
+            { id: 'codex', installed: true, models: [] },
+            { id: 'pi', installed: false, models: [] },
+          ],
+        };
+    });
+    await page.locator('.harness-pill.active').filter({ hasText: 'Codex' }).waitFor();
+    await page.locator('.rail-brand-avatar').click();
+    const setup = page.locator('.setup-check');
+    await setup
+      .locator('dl div')
+      .filter({ hasText: 'Codex' })
+      .filter({ hasText: /Detected|已检测到/ })
+      .waitFor();
+    await setup
+      .locator('dl div')
+      .filter({ hasText: /Not installed|未安装/ })
+      .waitFor();
+    await setup.locator('.btn-primary').click();
+    await page.locator('.modal-sheet .harness-card.active').filter({ hasText: 'Codex' }).waitFor();
+  }
+);
+
+test(
+  'team drawer shows dependencies, current output, changes and pending cancellation',
+  { timeout: 30000 },
+  async (t) => {
+    const job = {
+      id: 'j',
+      state: 'running',
+      title: 'Write tests',
+      harness: 'codex',
+      depends_on: ['a'],
+      worktree_branch: 'preview',
+      current_run_id: 'r',
+    };
+    const page = await launch(t, (path) => {
+      if (path === '/v1/works') return { works: [{ ID: 'w', MainHarness: 'codex' }] };
+      if (path.endsWith('/usage')) return { total_runs: 0 };
+      if (path.endsWith('/tasks'))
+        return { tasks: [{ id: 'a', state: 'completed', title: 'Design' }, job] };
+      if (path.endsWith('/console'))
+        return { entries: [{ work_id: 'w', task_id: 'j', run_id: 'r', summary: 'Testing changes' }] };
+      if (path.endsWith('/diff')) return { branch: 'preview', stat: 'example.ts | 2 ++' };
+      if (path.endsWith('/cancel')) {
+        job.cancel_requested = true;
+        return { task: job, signal_sent: true };
+      }
+    });
+    await page.getByRole('button', { name: /^(Team activity|实时协作)$/ }).click();
+    const row = page.locator('.worker-row');
+    await row.getByText(/Design/).waitFor();
+    await row.getByText('Testing changes').waitFor();
+    await row.locator('button').last().click();
+    await row.getByText(/example.ts/).waitFor();
+    await row.locator('button').first().click();
+    await row.getByText(/awaiting observed stop|等待进程实际停止/).waitFor();
+    assert.ok(job.cancel_requested);
+  }
+);

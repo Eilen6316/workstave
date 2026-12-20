@@ -288,8 +288,9 @@ export function ChatStage({
             <button
               type="button"
               className={`nx-ring-btn ${infoDrawerOpen ? 'active' : ''}`}
-              title={t.chatInfoTitle}
-              aria-label={t.chatInfoTitle}
+              title={t.teamActivity}
+              aria-expanded={infoDrawerOpen}
+              aria-label={t.teamActivity}
               onClick={onToggleInfoDrawer}
             >
               <MoreIcon size={16} />

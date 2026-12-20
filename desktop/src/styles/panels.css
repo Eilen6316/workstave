@@ -384,5 +384,5 @@ textarea.task-goal {
   background: var(--muted);
   overflow-wrap: anywhere;
 }
-.task-recovery pre { max-height: 160px; overflow: auto; white-space: pre-wrap; }
+.task-recovery pre { font-family: "JetBrains Mono", Consolas, "Liberation Mono", "DejaVu Sans Mono", var(--font-sans); line-height: 1.5; max-height: 160px; overflow: auto; white-space: pre-wrap; }
 .task-recovery input { width: 100%; margin-top: 6px; }

@@ -1,8 +1,7 @@
 import { useState } from 'react';
-import { HarnessIcon } from './HarnessSelect';
+import { TeamActivity } from './TeamActivity';
 import {
   formatFactKey,
-  formatHarnessName,
   formatTokens,
   formatUSD,
   type Locale,
@@ -10,6 +9,8 @@ import {
 } from './i18n';
 import { XIcon } from './icons';
 import type {
+  LiveEvent,
+  TaskDiffSummary,
   Task,
   Work,
   WorkEvent,
@@ -33,8 +34,12 @@ interface ChatInfoDrawerProps {
   onOpenFacts: () => void;
   onOpenTasks: () => void;
   onOpenMembers: () => void;
-  onAcceptTask: (taskID: string) => void;
-  onApproveTask: (taskID: string, harness: string) => void;
+  entries: LiveEvent[];
+  nowMS: number;
+  onLoadTaskDiff: (id: string) => Promise<TaskDiffSummary | null>;
+  onCancelTask: (id: string) => Promise<void>;
+  onAcceptTask: (taskID: string) => Promise<void>;
+  onApproveTask: (taskID: string, harness: string) => Promise<void>;
 }
 
 export function ChatInfoDrawer({
@@ -51,14 +56,16 @@ export function ChatInfoDrawer({
   onOpenFacts,
   onOpenTasks,
   onOpenMembers,
+  entries,
+  nowMS,
+  onLoadTaskDiff,
+  onCancelTask,
   onAcceptTask,
   onApproveTask,
 }: ChatInfoDrawerProps) {
   const [showEvents, setShowEvents] = useState(false);
 
   const confirmedFacts = facts.filter((f) => f.Status === 'confirmed');
-  const activeTasks = tasks.filter((tk) => tk.state !== 'completed' && tk.state !== 'cancelled');
-
   return (
     <aside className="im-info-drawer" aria-label={t.chatInfoTitle}>
       <div className="drawer-head">
@@ -75,34 +82,21 @@ export function ChatInfoDrawer({
       </div>
 
       <div className="drawer-body">
-        {/* Members Avatar Grid (Classic WeChat / QQ Group Info Pattern) */}
-        <section className="drawer-section">
-          <div className="drawer-section-head">
-            <span>{t.activeMembers}</span>
-            <button type="button" className="drawer-link-btn" onClick={onOpenMembers}>
-              {t.navMembers} ›
-            </button>
-          </div>
-          <div className="member-grid">
-            <button type="button" className="member-tile" onClick={onOpenMembers}>
-              <span className={`im-avatar agent ${selectedWork.MainHarness}`}>
-                <HarnessIcon harness={selectedWork.MainHarness} size={18} />
-              </span>
-              <span className="member-name">{formatHarnessName(selectedWork.MainHarness)}</span>
-              <span className="member-role">{t.roleMain}</span>
-            </button>
-
-            {(topology?.workers || []).slice(0, 5).map((w) => (
-              <button key={w.task_id} type="button" className="member-tile" onClick={onOpenTasks}>
-                <span className={`im-avatar agent ${w.harness}`}>
-                  <HarnessIcon harness={w.harness} size={18} />
-                </span>
-                <span className="member-name">{w.title}</span>
-                <span className="member-role">{formatHarnessName(w.harness)}</span>
-              </button>
-            ))}
-          </div>
-        </section>
+        <TeamActivity
+          key={selectedWork.ID}
+          t={t}
+          tasks={tasks}
+          entries={entries}
+          nowMS={nowMS}
+          topology={topology}
+          selectedWork={selectedWork}
+          onOpenMembers={onOpenMembers}
+          onOpenTasks={onOpenTasks}
+          onAcceptTask={onAcceptTask}
+          onApproveTask={onApproveTask}
+          onCancelTask={onCancelTask}
+          onLoadTaskDiff={onLoadTaskDiff}
+        />
 
         {/* Attention Banner */}
         {notifications.length > 0 && (
@@ -151,59 +145,6 @@ export function ChatInfoDrawer({
                   <div className="drawer-fact-val">{f.Value}</div>
                 </div>
               ))}
-            </div>
-          )}
-        </section>
-
-        {/* Active Tasks Quick View */}
-        <section className="drawer-section">
-          <div className="drawer-section-head">
-            <span>
-              {t.tabTasks} ({tasks.length})
-            </span>
-            <button type="button" className="drawer-link-btn" onClick={onOpenTasks}>
-              {t.navTasks} ›
-            </button>
-          </div>
-          {activeTasks.length === 0 ? (
-            <div className="meta-text">{t.noTasks}</div>
-          ) : (
-            <div className="drawer-stack">
-              {activeTasks.slice(0, 4).map((tk) => {
-                const awaiting =
-                  !!tk.approval_pending && (tk.state === 'pending' || tk.state === 'waiting_deps');
-                return (
-                  <div key={tk.id} className="drawer-task-item">
-                    <div className="drawer-fact-top">
-                      <span className="drawer-fact-val">{tk.title}</span>
-                      <span className="im-pill neutral">
-                        {awaiting ? t.awaitingApproval : t.taskState(tk.state)}
-                      </span>
-                    </div>
-                    <div className="drawer-task-foot">
-                      <span className="meta-text">{formatHarnessName(tk.harness)}</span>
-                      {awaiting && (
-                        <button
-                          type="button"
-                          className="mini-action-btn primary"
-                          onClick={() => onApproveTask(tk.id, tk.harness)}
-                        >
-                          {t.approveAndRun}
-                        </button>
-                      )}
-                      {tk.state === 'pending_acceptance' && !tk.needs_revalidation && (
-                        <button
-                          type="button"
-                          className="mini-action-btn primary"
-                          onClick={() => onAcceptTask(tk.id)}
-                        >
-                          {t.accept}
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
             </div>
           )}
         </section>

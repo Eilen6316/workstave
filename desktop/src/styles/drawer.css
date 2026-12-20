@@ -244,3 +244,27 @@
   border-radius: var(--radius-sm);
   background: var(--muted);
 }
+
+.team-activity { overflow-wrap: anywhere; }
+.team-activity summary { cursor: pointer; font-weight: 500; }
+.worker-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  border-top: 1px solid var(--border);
+  margin-top: 10px;
+  padding-top: 10px;
+}
+.worker-row strong { display: inline-flex; align-items: center; gap: 5px; }
+.worker-row pre { white-space: pre-wrap; font-family: "JetBrains Mono", Consolas, "Liberation Mono", "DejaVu Sans Mono", var(--font-sans); line-height: 1.5; max-height: 200px; overflow: auto; font-size: var(--text-caption); }
+.worker-row .live-state { color: var(--primary-ink); }
+.worker-log {
+  max-height: 84px;
+  overflow: auto;
+  color: var(--muted-foreground);
+  font-size: var(--text-caption);
+}
+@media (max-width: 1050px) {
+  .im-stage-main { position: relative; }
+  .im-info-drawer { position: absolute; inset: 0 0 0 auto; z-index: 30; }
+}

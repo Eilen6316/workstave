@@ -80,6 +80,7 @@ export function displayConversationName(
 }
 
 export interface Messages {
+  teamActivity: string;
   setup: string;
   advanced: string;
   installHint: string;
@@ -284,6 +285,7 @@ export interface Messages {
 }
 
 const zh: Messages = {
+  teamActivity: '实时协作',
   setup: '环境检查',
   advanced: '更多设置',
   installHint: '请先安装并配置 Claude Code、Codex 或 Pi，然后点击刷新。',
@@ -526,6 +528,7 @@ const zh: Messages = {
 };
 
 const en: Messages = {
+  teamActivity: 'Team activity',
   setup: 'Setup check',
   advanced: 'More settings',
   installHint: 'Set up Claude Code, Codex or Pi, then click Refresh.',
