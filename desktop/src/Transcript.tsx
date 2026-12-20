@@ -1,4 +1,6 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, type RefObject, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+
+export const Viewport = createContext<RefObject<HTMLDivElement | null> | null>(null);
 
 interface ReadingPosition {
   top: number;
@@ -7,7 +9,12 @@ interface ReadingPosition {
 
 const positions = new Map<string, ReadingPosition>();
 
-export function Transcript({room, count, label, children}: {
+export function Transcript({
+  room,
+  count,
+  label,
+  children,
+}: {
   room: string;
   count: number;
   label: string;
@@ -45,24 +52,35 @@ export function Transcript({room, count, label, children}: {
     return () => observer.disconnect();
   }, []);
 
-  return <>
-    <div className="nx-transcript" ref={viewport} onScroll={event => {
-      if (!initialized.current) return;
-      const node = event.currentTarget;
-      if (node.scrollHeight - node.clientHeight - node.scrollTop < 36) {
-        if (!following.current) latest();
-        return;
-      }
-      following.current = false;
-      const previous = positions.get(room);
-      const next = { top: node.scrollTop, seen: previous?.seen ?? count };
-      positions.set(room, next);
-      if (!previous) setReading(next);
-    }}>
-      <div className="nx-transcript-inner" ref={content}>{children}</div>
-    </div>
-    {reading && count > 0 && <button type="button" className="nx-jump btn" onClick={latest}>
-      ↓ {label}{count > reading.seen && ' · +' + (count - reading.seen)}
-    </button>}
-  </>;
+  return (
+    <>
+      <div
+        className="nx-transcript"
+        ref={viewport}
+        onScroll={(event) => {
+          if (!initialized.current) return;
+          const node = event.currentTarget;
+          if (node.scrollHeight - node.clientHeight - node.scrollTop < 36) {
+            if (!following.current) latest();
+            return;
+          }
+          following.current = false;
+          const previous = positions.get(room);
+          const next = { top: node.scrollTop, seen: previous?.seen ?? count };
+          positions.set(room, next);
+          if (!previous) setReading(next);
+        }}
+      >
+        <div className="nx-transcript-inner" ref={content}>
+          <Viewport.Provider value={viewport}>{children}</Viewport.Provider>
+        </div>
+      </div>
+      {reading && count > 0 && (
+        <button type="button" className="nx-jump btn" onClick={latest}>
+          ↓ {label}
+          {count > reading.seen && ' · +' + (count - reading.seen)}
+        </button>
+      )}
+    </>
+  );
 }

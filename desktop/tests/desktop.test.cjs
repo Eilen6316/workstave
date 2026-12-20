@@ -321,3 +321,16 @@ test('drafts survive switching, reload and failed sends without crossing chats',
   await select('Alpha');
   assert.equal(await input.inputValue(),'');
 });
+
+test('ten thousand messages keep a bounded DOM at both ends', {timeout:30000}, async t => {
+  const page = await twoChats(t, path => {
+    if (path.endsWith('/a/messages')) return {messages:Array.from({length:10000},(_,i)=>({
+      ID:String(i), Role:'user', Body:'History '+i, CreatedAt:1
+    }))};
+  });
+  await page.getByText('History 9999',{exact:true}).waitFor();
+  assert.ok(await page.locator('.nx-bubble').count()<100);
+  await page.locator('.nx-transcript').evaluate(el=>el.scrollTop=0);
+  await page.getByText('History 0',{exact:true}).waitFor();
+  assert.ok(await page.locator('.nx-bubble').count()<100);
+});

@@ -142,6 +142,7 @@ function CodeBlock({
   copiedLabel: string;
   onCopy: (text: string) => void;
 }) {
+  const [expanded, setExpanded] = useState(false);
   const [copied, setCopied] = useState(false);
   return (
     <div className="md-code-wrap">
@@ -162,14 +163,18 @@ function CodeBlock({
         </button>
       </div>
       <pre className="md-pre">
-        <code>{code}</code>
+        <code>{expanded ? code : code.slice(0, 12000)}</code>
       </pre>
+      {code.length > 12000 && <button className="btn btn-sm" type="button" aria-expanded={expanded}
+        onClick={() => setExpanded(value => !value)}>
+        {expanded ? '−' : '+'} {code.length.toLocaleString()} {copyLabel === '复制' ? '字符' : 'characters'}
+      </button>}
     </div>
   );
 }
 
 export function Markdown({ content, copyLabel, copiedLabel, onCopy }: MarkdownProps) {
-  const blocks = parseBlocks(content);
+  const blocks = React.useMemo(() => parseBlocks(content), [content]);
   return (
     <div className="md-root">
       {blocks.map((block, idx) => {

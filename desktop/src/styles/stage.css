@@ -286,3 +286,4 @@
   background: var(--popover);
   box-shadow: var(--shadow-float);
 }
+.message-window { overflow-anchor: none; flex-shrink: 0; }
