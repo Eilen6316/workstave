@@ -414,3 +414,14 @@ test('task events refresh task data without fetching unrelated messages', {timeo
   await page.getByText('Updated worker').waitFor();
   assert.equal(reads,before);
 });
+
+test('assistant tables and annotated code fences stay inside the bubble', async t => {
+  const fence = String.fromCharCode(96).repeat(3);
+  const body = ['| Name | Result |','| --- | --- |','| Build | **OK** |',
+    fence+'ts title=example', 'x'.repeat(500), fence, '- ', '<img src=x>'].join('\n');
+  const page = await twoChats(t, () => ({messages:[{ID:'m', Role:'assistant', Body:body, CreatedAt:1}]}));
+  assert.equal(await page.locator('.md-table td strong').textContent(), 'OK');
+  assert.equal(await page.locator('.md-pre code').textContent(), 'x'.repeat(500));
+  assert.equal(await page.locator('.md-root img').count(), 0);
+  assert.ok(await page.locator('.nx-bubble').evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+});

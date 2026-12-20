@@ -9,12 +9,27 @@ interface MarkdownProps {
 }
 
 interface Block {
-  type: 'code' | 'heading' | 'list' | 'quote' | 'paragraph';
+  type: 'table' | 'code' | 'heading' | 'list' | 'quote' | 'paragraph';
+  rows?: string[][];
   lang?: string;
   level?: number;
   ordered?: boolean;
   text?: string;
   items?: string[];
+}
+
+function cells(line: string) {
+  return line
+    .trim()
+    .replace(/^\||\|$/g, '')
+    .split(/(?<!\\)\|/)
+    .map((cell) => cell.trim().replace(/\\\|/g, '|'));
+}
+
+function tableHeader(lines: string[], i: number) {
+  if (!lines[i]?.includes('|') || !lines[i + 1]?.includes('|')) return false;
+  const rule = cells(lines[i + 1]);
+  return rule.length === cells(lines[i]).length && rule.every((cell) => /^:?-{3,}:?$/.test(cell));
 }
 
 function parseBlocks(src: string): Block[] {
@@ -26,12 +41,12 @@ function parseBlocks(src: string): Block[] {
     const line = lines[i];
 
     // Fenced code block
-    const fence = line.match(/^```([\w.+-]*)\s*$/);
+    const fence = line.match(/^(`{3,})(.*)$/);
     if (fence) {
-      const lang = fence[1] || '';
+      const lang = fence[2].trim().split(/\s+/)[0];
       const codeLines: string[] = [];
       i++;
-      while (i < lines.length && !lines[i].startsWith('```')) {
+      while (i < lines.length && !lines[i].startsWith(fence[1])) {
         codeLines.push(lines[i]);
         i++;
       }
@@ -42,6 +57,16 @@ function parseBlocks(src: string): Block[] {
 
     if (!line.trim()) {
       i++;
+      continue;
+    }
+
+    if (tableHeader(lines, i)) {
+      const rows = [cells(line)];
+      i += 2;
+      while (i < lines.length && lines[i].includes('|') && !lines[i].startsWith('```')) {
+        rows.push(cells(lines[i++]));
+      }
+      blocks.push({ type: 'table', rows });
       continue;
     }
 
@@ -71,9 +96,7 @@ function parseBlocks(src: string): Block[] {
       const ordered = !!olMatch;
       const items: string[] = [];
       while (i < lines.length) {
-        const m = ordered
-          ? lines[i].match(/^\s*\d+\.\s+(.+)$/)
-          : lines[i].match(/^\s*[-*]\s+(.+)$/);
+        const m = ordered ? lines[i].match(/^\s*\d+\.\s+(.+)$/) : lines[i].match(/^\s*[-*]\s+(.+)$/);
         if (!m) break;
         items.push(m[1]);
         i++;
@@ -87,6 +110,7 @@ function parseBlocks(src: string): Block[] {
     while (
       i < lines.length &&
       lines[i].trim() &&
+      !tableHeader(lines, i) &&
       !lines[i].startsWith('```') &&
       !lines[i].startsWith('>') &&
       !/^#{1,3}\s+/.test(lines[i]) &&
@@ -95,6 +119,7 @@ function parseBlocks(src: string): Block[] {
       para.push(lines[i]);
       i++;
     }
+    if (!para.length) para.push(lines[i++]);
     blocks.push({ type: 'paragraph', text: para.join('\n') });
   }
   return blocks;
@@ -165,10 +190,17 @@ function CodeBlock({
       <pre className="md-pre">
         <code>{expanded ? code : code.slice(0, 12000)}</code>
       </pre>
-      {code.length > 12000 && <button className="btn btn-sm" type="button" aria-expanded={expanded}
-        onClick={() => setExpanded(value => !value)}>
-        {expanded ? '−' : '+'} {code.length.toLocaleString()} {copyLabel === '复制' ? '字符' : 'characters'}
-      </button>}
+      {code.length > 12000 && (
+        <button
+          className="btn btn-sm"
+          type="button"
+          aria-expanded={expanded}
+          onClick={() => setExpanded((value) => !value)}
+        >
+          {expanded ? '−' : '+'} {code.length.toLocaleString()}{' '}
+          {copyLabel === '复制' ? '字符' : 'characters'}
+        </button>
+      )}
     </div>
   );
 }
@@ -179,6 +211,33 @@ export function Markdown({ content, copyLabel, copiedLabel, onCopy }: MarkdownPr
     <div className="md-root">
       {blocks.map((block, idx) => {
         switch (block.type) {
+          case 'table': {
+            const [header, ...rows] = block.rows!;
+            return (
+              <div key={idx} className="md-table" tabIndex={0}>
+                <table>
+                  <thead>
+                    <tr>
+                      {header.map((cell, j) => (
+                        <th key={j} scope="col">
+                          {renderInline(cell)}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rows.map((row, k) => (
+                      <tr key={k}>
+                        {row.map((cell, j) => (
+                          <td key={j}>{renderInline(cell)}</td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            );
+          }
           case 'code':
             return (
               <CodeBlock
@@ -191,9 +250,23 @@ export function Markdown({ content, copyLabel, copiedLabel, onCopy }: MarkdownPr
               />
             );
           case 'heading':
-            if (block.level === 1) return <h2 key={idx} className="md-h1">{renderInline(block.text || '')}</h2>;
-            if (block.level === 2) return <h3 key={idx} className="md-h2">{renderInline(block.text || '')}</h3>;
-            return <h4 key={idx} className="md-h3">{renderInline(block.text || '')}</h4>;
+            if (block.level === 1)
+              return (
+                <h2 key={idx} className="md-h1">
+                  {renderInline(block.text || '')}
+                </h2>
+              );
+            if (block.level === 2)
+              return (
+                <h3 key={idx} className="md-h2">
+                  {renderInline(block.text || '')}
+                </h3>
+              );
+            return (
+              <h4 key={idx} className="md-h3">
+                {renderInline(block.text || '')}
+              </h4>
+            );
           case 'quote':
             return (
               <blockquote key={idx} className="md-quote">

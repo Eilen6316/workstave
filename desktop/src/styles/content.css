@@ -33,8 +33,9 @@
 }
 .md-quote {
   margin: 0;
-  padding: 4px 10px;
-  border-left: 2px solid var(--input);
+  padding: 4px 12px;
+  background: var(--muted);
+  border-radius: var(--radius-sm);
   color: var(--muted-foreground);
 }
 .md-inline-code {
@@ -54,18 +55,19 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 4px 10px;
+  padding: 4px 12px;
   background: var(--muted);
   font-size: var(--text-micro);
   color: var(--muted-foreground);
 }
 .md-pre {
   margin: 0;
-  padding: 10px 12px;
+  padding: 12px;
   overflow-x: auto;
   font-family: var(--font-mono);
   font-size: var(--text-body);
-  line-height: 1.5;
+  line-height: 1.6;
+  tab-size: 2;
 }
 
 /* ── Live Console Drawer ────────────────────────────────────────────────── */
@@ -184,3 +186,32 @@
   white-space: pre-wrap;
   overflow-x: auto;
 }
+
+.md-table {
+  max-width: 100%;
+  overflow: auto;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.md-table table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: var(--text-body);
+  font-variant-numeric: tabular-nums;
+  white-space: normal;
+}
+.md-table :is(td, th) {
+  padding: var(--space-2) var(--space-3);
+  min-width: 7em;
+  vertical-align: top;
+  text-align: left;
+}
+.md-table th { background: var(--muted); }
+.md-table td { border-top: 1px solid var(--border); }
+.md-code-head .mono {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.md-code-head button { flex: none; }
