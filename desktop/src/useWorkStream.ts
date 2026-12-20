@@ -28,7 +28,7 @@ export function useWorkStream(
   const [usage, setUsage] = useState<WorkUsageSummary | null>(null);
   const [notifications, setNotifications] = useState<WorkNotification[]>([]);
   const [allConversations, setAllConversations] = useState<Conversation[]>([]);
-  const { messages, earlier, refreshMessages } = useHistory(
+  const { messages, earlier, historyLoading, refreshMessages } = useHistory(
     connected,
     selectedWorkID,
     selectedConvID,
@@ -228,6 +228,7 @@ export function useWorkStream(
     allConversations,
     messages,
     earlier,
+    historyLoading,
     replies: replies.filter((reply) => reply.work === selectedWorkID),
     clearReplies: () => setReplies([]),
     consoleEntries,

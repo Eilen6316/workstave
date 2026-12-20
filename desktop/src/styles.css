@@ -9,3 +9,11 @@
 @import './styles/controls.css';
 @import './styles/content.css';
 @import './styles/dialogs.css';
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}

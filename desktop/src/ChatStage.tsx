@@ -47,6 +47,7 @@ interface ChatStageProps extends ChatComposerProps {
   notifications: WorkNotification[];
   tasks: Task[];
   messages: Message[];
+  historyLoading: boolean;
   earlier?: () => Promise<void>;
   replies: LiveReply[];
   activeHarness: string;
@@ -91,6 +92,7 @@ export function ChatStage({
   tasks,
   messages,
   earlier,
+  historyLoading,
   replies,
   harnesses,
   activeHarness,
@@ -361,6 +363,11 @@ export function ChatStage({
                   {t.newConversation}
                 </button>
               </div>
+            </div>
+          ) : historyLoading && !replies.length ? (
+            <div className="history-skeleton" role="status" aria-busy="true"
+              aria-label={locale === 'zh-CN' ? '正在加载对话' : 'Loading chat'}>
+              <span /><span /><span />
             </div>
           ) : messages.length === 0 && !replies.length ? (
             <div className="nx-empty-thread">

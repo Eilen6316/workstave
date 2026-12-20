@@ -46,6 +46,7 @@ export function useHistory(
         if (!before) dirty.current.add(token);
         return active;
       }
+      const initial = !before && !cache.current.has(key);
       const run = async () => {
         do {
           dirty.current.delete(token);
@@ -65,9 +66,11 @@ export function useHistory(
         })
         .finally(() => {
           pending.current.delete(token);
+          if (initial && key === current.current) render(n => n + 1);
           dirty.current.delete(token);
         });
       pending.current.set(token, promise);
+      if (initial) render(n => n + 1);
       return promise;
     },
     [work, api, report]
@@ -78,6 +81,7 @@ export function useHistory(
   }, [connected, chat, request]);
 
   return {
+    historyLoading: !cache.current.has(room) && pending.current.has(JSON.stringify([room, undefined])),
     messages: page.messages,
     refreshMessages: request,
     earlier: page.more && page.messages.length ? () => request(chat, page.messages[0].ID) : undefined,

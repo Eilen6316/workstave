@@ -448,3 +448,24 @@ test('sidebar search navigates matches, clears and closes with Escape', async t 
   await input.press('Escape');
   await input.waitFor({state:'hidden'});
 });
+
+test('first history load respects reduced motion and cached chats stay visible', async t => {
+  let release;
+  const gate = new Promise(resolve => {release = resolve});
+  const page = await twoChats(t, async path => {
+    if (path.endsWith('/a/messages')) await gate;
+    return {messages:[{ID:path, Role:'user', Body:path, CreatedAt:1}]};
+  });
+  try {
+    await page.emulateMedia({reducedMotion:'reduce'});
+    const skeleton = page.locator('.history-skeleton[aria-busy=true] span').first();
+    await skeleton.waitFor();
+    assert.equal(await skeleton.evaluate(el => getComputedStyle(el).animationName), 'none');
+    assert.equal(await page.locator('.nx-empty-thread').count(), 0);
+  } finally {release();}
+  await page.locator('.nx-bubble').filter({hasText:'/a/messages'}).waitFor();
+  await page.locator('.chat-row').filter({hasText:'Beta'}).click();
+  await page.locator('.nx-bubble').filter({hasText:'/b/messages'}).waitFor();
+  await page.locator('.chat-row').filter({hasText:'Alpha'}).click();
+  assert.equal(await page.locator('.history-skeleton').count(),0);
+});

@@ -76,6 +76,7 @@ export function App() {
     allConversations,
     messages,
     earlier,
+    historyLoading,
     replies,
     clearReplies,
     consoleEntries,
@@ -294,6 +295,7 @@ export function App() {
               notifications={notifications}
               tasks={tasks}
               messages={messages}
+              historyLoading={historyLoading}
               earlier={earlier}
               replies={replies.filter(reply => reply.chat === selectedConvID)}
               harnesses={harnesses}

@@ -108,6 +108,7 @@ export function Transcript({
           {earlier && (
             <button
               className="btn btn-sm history-more"
+              aria-busy={loading}
               disabled={loading}
               onClick={() => void loadOlder()}
             >
