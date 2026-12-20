@@ -649,3 +649,16 @@ test('workbench expands a project folder and previews text without rendering HTM
  await page.getByText('example.txt',{exact:true}).click();
  await page.getByText('<b>hello</b>',{exact:true}).waitFor();
 });
+
+test('workbench groups Git files and pairs changed lines by hunk',async t=>{
+ const patch=['diff --git a/a.ts b/a.ts','--- a/a.ts','+++ b/a.ts','@@ -7 +9 @@','-old','+new','diff --git a/b b/b','@@ -0,0 +1 @@','+extra'].join('\n');
+ const page=await projectTasks(t,[{id:'j',title:'Diff',state:'completed',harness:'pi',worktree_branch:'branch'}],path=>path.endsWith('/diff')?{patch,branch:'branch'}:undefined);
+ await page.locator('.task-meta-line button').first().click();
+ const view=page.locator('.patch-view');
+ await view.locator('summary').first().waitFor();
+ assert.equal(await view.locator('summary').count(),2);
+ await view.locator('button').last().click();
+ const pair=view.locator('.patch-pair').filter({hasText:'old'});
+ assert.deepEqual(await pair.locator('small').allTextContents(),['7','9']);
+ assert.match(await pair.innerText(),/new/);
+});

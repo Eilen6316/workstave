@@ -45,3 +45,13 @@
   line-height: 1.65;
   tab-size: 2;
 }
+.patch-view summary { cursor: pointer; font-weight: 600; padding: 10px 4px; overflow-wrap:anywhere; }
+.patch-view details { border-bottom: 1px solid var(--border); }
+.patch-scroll { max-height: 380px; overflow: auto; background: var(--card); font-size: var(--text-caption); line-height: 1.75; tab-size: 2; }
+.patch-scroll > div { white-space: pre-wrap; overflow-wrap:anywhere; }
+.patch-scroll small { display: inline-block; min-width: 4em; color:var(--muted-foreground); text-align:right; padding-inline: 6px; user-select:none; }
+.patch-pair { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
+.patch-pair > div+div { border-left:1px solid var(--border); }
+.patch-scroll .diff-add {background:var(--live-soft);}
+.patch-scroll .diff-del {background:var(--destructive-soft);}
+.patch-scroll .diff-hunk {background:var(--selected);}

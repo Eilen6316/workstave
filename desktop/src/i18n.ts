@@ -106,6 +106,8 @@ export interface Messages {
   pickFile: string;
   noDir: string;
   emptyFolder: string;
+  unified: string;
+  splitDiff: string;
   teamActivity: string;
   draft: string;
   clearDraft: string;
@@ -342,6 +344,8 @@ const zh: Messages = {
   pickFile: '选择文件进行只读预览',
   noDir: '当前项目未设置工作目录',
   emptyFolder: '空目录',
+  unified: '统一视图',
+  splitDiff: '并排对比',
   teamActivity: '实时协作',
   draft: '草稿',
   clearDraft: '清空草稿',
@@ -616,6 +620,8 @@ const en: Messages = {
   pickFile: 'Select a file for read-only preview',
   noDir: 'No project folder configured',
   emptyFolder: 'Empty folder',
+  unified: 'Unified',
+  splitDiff: 'Side by side',
   teamActivity: 'Team activity',
   draft: 'Draft',
   clearDraft: 'Clear draft',

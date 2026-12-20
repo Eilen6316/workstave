@@ -1,3 +1,4 @@
+import { PatchViewer } from './PatchViewer';
 import { AttentionCenter } from './AttentionCenter';
 import type { AttentionItem } from './attention';
 import { DeliverySummary } from './DeliverySummary';
@@ -332,23 +333,7 @@ export function TasksWorkspace({
                         {diff.stat && <pre className="diff-stat mono">{diff.stat}</pre>}
 
                         {diff.patch ? (
-                          <pre className="diff-patch mono">
-                            {diff.patch.split('\n').map((line, idx) => {
-                              const cls = line.startsWith('+') && !line.startsWith('+++')
-                                ? 'diff-add'
-                                : line.startsWith('-') && !line.startsWith('---')
-                                ? 'diff-del'
-                                : line.startsWith('@@')
-                                ? 'diff-hunk'
-                                : '';
-                              return (
-                                <span key={idx} className={cls}>
-                                  {line}
-                                  {'\n'}
-                                </span>
-                              );
-                            })}
-                          </pre>
+                          <PatchViewer patch={diff.patch} t={t} />
                         ) : (
                           <div className="meta-text">{t.diffNoChanges}</div>
                         )}
