@@ -192,6 +192,7 @@ export function TasksWorkspace({
           {/* Delegate Task Form */}
           {showCreate && (
             <TaskForm
+              locale={locale}
               t={t}
               harnesses={harnesses}
               selectedWork={selectedWork}

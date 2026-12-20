@@ -121,6 +121,8 @@ export interface Messages {
   unpinProject: string;
   onlyFavorites: string;
   marksError: string;
+  templates: string;
+  appendTemplate: string;
   teamActivity: string;
   draft: string;
   clearDraft: string;
@@ -372,6 +374,8 @@ const zh: Messages = {
   unpinProject: '取消置顶',
   onlyFavorites: '仅看收藏',
   marksError: '偏好仅在本次运行中保留',
+  templates: '任务模板',
+  appendTemplate: '在现有内容后追加模板',
   teamActivity: '实时协作',
   draft: '草稿',
   clearDraft: '清空草稿',
@@ -661,6 +665,8 @@ const en: Messages = {
   unpinProject: 'Unpin project',
   onlyFavorites: 'Favorites only',
   marksError: 'Preferences saved for this session only',
+  templates: 'Task templates',
+  appendTemplate: 'Append template to current draft',
   teamActivity: 'Team activity',
   draft: 'Draft',
   clearDraft: 'Clear draft',

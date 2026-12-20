@@ -1,9 +1,12 @@
+import { taskTemplates } from './taskTemplates';
+import type { Locale } from './i18n';
 import React, { useState } from 'react';
 import { HarnessSelect, ModelSelect } from './HarnessSelect';
 import { formatHarnessName, type Messages } from './i18n';
 import type { Work, HarnessInfo } from './types';
 
 export interface TaskFormProps {
+  locale: Locale;
   t: Messages;
   selectedWork: Work;
   harnesses: HarnessInfo[];
@@ -17,7 +20,7 @@ export interface TaskFormProps {
   }) => Promise<boolean>;
 }
 
-export function TaskForm({ t, selectedWork, harnesses, onCreateTask, onClose }: TaskFormProps) {
+export function TaskForm({ locale, t, selectedWork, harnesses, onCreateTask, onClose }: TaskFormProps) {
   const [title, setTitle] = useState('');
   const [goal, setGoal] = useState('');
   const [criteria, setCriteria] = useState('');
@@ -53,6 +56,26 @@ export function TaskForm({ t, selectedWork, harnesses, onCreateTask, onClose }: 
 
   return (
     <form className="surface-card form-card" onSubmit={(e) => void submitTask(e)}>
+      <fieldset className="task-templates" disabled={submitting}>
+        <legend>{goal || criteria ? t.appendTemplate : t.templates}</legend>
+        {taskTemplates(locale).map(([name, description, checks]) => (
+          <button
+            type="button"
+            className="btn btn-sm"
+            key={name}
+            onClick={(e) => {
+              if (!title && !goal) setTitle(name);
+              setGoal([goal, description].filter(Boolean).join('\n'));
+              setCriteria([criteria, checks].filter(Boolean).join(' '));
+              const form = e.currentTarget.form!;
+              form.querySelector('details')!.open = true;
+              form.querySelector('textarea')?.focus();
+            }}
+          >
+            {name}
+          </button>
+        ))}
+      </fieldset>
       <textarea
         className="input task-goal"
         rows={3}

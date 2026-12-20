@@ -773,3 +773,19 @@ test('ease remembers an installed default and falls back if it disappears',async
  await page.reload();
  await page.locator('.harness-pill.active').filter({hasText:'Codex'}).waitFor();
 });
+
+test('ease templates append editable criteria without sending or overwriting a goal',async t=>{
+ const writes=[];
+ const page=await twoChats(t,(path,body)=>{if(body)writes.push(path)});
+ await page.locator('.chat-row.active').waitFor();
+ await page.keyboard.press('Control+2');
+ await page.locator('.chat-header-actions button').click();
+ const goal=page.locator('.task-goal');
+ await goal.fill('Account picker');
+ await page.locator('.task-templates button').nth(2).click();
+ assert.match(await goal.inputValue(),/^Account picker\n.+/);
+ const criteria=page.locator('.form-card details input').nth(1);
+ assert.ok(await criteria.inputValue());
+ await criteria.fill('Test both keyboard paths');
+ assert.deepEqual(writes,[]);
+});
