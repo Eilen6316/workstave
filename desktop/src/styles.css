@@ -12,6 +12,7 @@
 @import './styles/compact.css';
 @import './styles/collaboration.css';
 @import './styles/workbench.css';
+@import './styles/getting-started.css';
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {

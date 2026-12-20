@@ -1,3 +1,4 @@
+import { WelcomeGuide } from './WelcomeGuide';
 import type { LiveReply } from './liveReplies';
 import { Transcript } from './Transcript';
 import { ChatComposer, type ChatComposerProps } from './ChatComposer';
@@ -318,6 +319,9 @@ export function ChatStage({
             <div className="im-center-card">
               <h2>{t.noWorksTitle}</h2>
               <p>{t.noWorksDesc}</p>
+              <WelcomeGuide key={runtimeMeta?.stateDir} dir={runtimeMeta?.stateDir || ""} t={t} locale={locale}
+                ready={harnesses.some(h => h.installed)} setup={onSetup} configure={onOpenNewWorkModal}
+                compose={() => composerRef.current?.focus()} />
               {harnesses.length > 0 && !harnesses.some(h => h.installed) && (
                 <p role="status">{t.installHint}</p>
               )}

@@ -1,0 +1,11 @@
+.welcome-guide {
+  width: min(420px,100%);
+  margin: 12px auto;
+  padding: var(--space-4);
+  background: var(--selected);
+  border-radius: var(--radius-lg);
+  text-align: left;
+}
+.welcome-guide p { margin: 8px 0 12px; color: var(--foreground); }
+.welcome-guide .actions-row { justify-content: flex-end; }
+.guide-reopen { margin-bottom: 8px; }

@@ -742,3 +742,19 @@ test('workbench favorites and pins remain independent and survive reload',async 
  await row('Beta').locator('.mark-pin').click();
  assert.match(await page.locator('.nx-tile-name').first().textContent(),/Extra/);
 });
+
+test('ease first-run guide can finish, persist and reopen without sending',async t=>{
+ const writes=[];
+ const page=await launch(t,(path,body)=>{
+  if(body)writes.push(path);
+  if(path==='/v1/works')return {works:[]};
+  if(path==='/v1/harnesses')return {harnesses:[{id:'codex',installed:true}]};
+ });
+ const next=page.locator('.welcome-guide .btn-primary');
+ for(let i=0;i<3;i++)await next.click();
+ await page.locator('.nx-composer-input:focus').waitFor();
+ await page.reload();
+ await page.locator('.guide-reopen').click();
+ await next.waitFor();
+ assert.deepEqual(writes,[]);
+});
