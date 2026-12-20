@@ -34,3 +34,6 @@ jobs:
 
       - name: Build renderer bundle
         run: npm run build
+
+      - name: Exercise the desktop app against a local fixture
+        run: xvfb-run -a npm test

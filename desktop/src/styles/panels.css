@@ -1,0 +1,354 @@
+/* ── Full Panel Stages (Tasks / Facts / Members) ────────────────────────── */
+.im-panel-stage {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--background);
+  overflow: hidden;
+}
+
+.panel-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px;
+}
+
+.panel-container {
+  max-width: 760px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.panel-section-title {
+  margin: 4px 0;
+  font-size: var(--text-caption);
+  font-weight: 500;
+  color: var(--muted-foreground);
+}
+
+/* Cumora-rule: single subtle elevation, NO left accent stripes! */
+.surface-card {
+  background: var(--card);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-float);
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.clickable-card {
+  border: 0;
+  text-align: left;
+  transition: background-color var(--duration-quick);
+}
+@media (hover: hover) {
+  .clickable-card:hover {
+    background: color-mix(in oklch, var(--card) 96%, var(--foreground));
+  }
+}
+.clickable-card.active {
+  box-shadow: 0 0 0 1px var(--primary), var(--shadow-card);
+}
+
+.empty-card {
+  color: var(--muted-foreground);
+  font-size: var(--text-body);
+  text-align: center;
+  padding: 24px 16px;
+}
+
+.card-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.card-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.task-title-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.task-goal-text {
+  margin: 0;
+  font-size: var(--text-body);
+  color: var(--muted-foreground);
+}
+
+.task-meta-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.im-branch-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--muted);
+  color: var(--muted-foreground);
+  font-size: var(--text-micro);
+}
+
+.task-summary-box,
+.detail-inset {
+  background: var(--muted);
+  border-radius: var(--radius);
+  padding: 10px 12px;
+  font-size: var(--text-body);
+  white-space: pre-wrap;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.diff-panel {
+  background: var(--background);
+  border-radius: var(--radius);
+  box-shadow: 0 0 0 1px var(--border);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.diff-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: var(--text-caption);
+  color: var(--foreground);
+}
+
+.diff-commits {
+  font-size: var(--text-micro);
+  color: var(--muted-foreground);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.diff-stat,
+.diff-patch {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  box-shadow: inset 0 0 0 1px var(--border);
+  font-size: 11.5px;
+  line-height: 1.48;
+  overflow-x: auto;
+  max-height: 300px;
+  overflow-y: auto;
+}
+
+.diff-add {
+  color: var(--live);
+}
+
+.diff-del {
+  color: var(--destructive);
+}
+
+.diff-hunk {
+  color: var(--primary-ink);
+}
+
+.warn-note {
+  font-size: var(--text-caption);
+  color: var(--warn);
+}
+
+.err-note {
+  font-size: var(--text-caption);
+  color: var(--destructive);
+}
+
+.policy-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.policy-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.seg-group,
+.seg-mini {
+  display: inline-flex;
+  background: var(--muted);
+  border-radius: 999px;
+  padding: 2px;
+  gap: 2px;
+}
+
+.seg-btn,
+.seg-mini-btn {
+  border: 0;
+  background: transparent;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: var(--text-caption);
+  color: var(--muted-foreground);
+  transition: background-color var(--duration-quick), color var(--duration-quick);
+}
+.seg-btn.active,
+.seg-mini-btn.active {
+  background: var(--card);
+  color: var(--foreground);
+  font-weight: 500;
+  box-shadow: var(--shadow-card);
+}
+
+.chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.chip-btn,
+.policy-chip {
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--muted);
+  color: var(--muted-foreground);
+  font-size: var(--text-caption);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transition: background-color var(--duration-quick), color var(--duration-quick);
+}
+.chip-btn.active,
+.policy-chip.active {
+  background: var(--selected);
+  color: var(--primary-ink);
+  font-weight: 500;
+}
+
+.fact-title-col {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.member-detail-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.member-detail-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.member-detail-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.member-list-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 10px;
+}
+
+/* Center Cards (Offline / No Works) */
+.im-center-card {
+  width: min(380px, 100%);
+  margin: auto;
+  background: var(--card);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-float);
+  padding: 20px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+.im-center-card h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+.im-center-card p {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: var(--text-body);
+}
+
+.im-center-actions,
+.harness-picker-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.harness-pill {
+  height: 32px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-body);
+}
+.harness-pill.active {
+  background: var(--selected);
+  color: var(--primary-ink);
+  font-weight: 500;
+}
+
+.im-cmd-box {
+  width: 100%;
+  background: var(--muted);
+  border-radius: var(--radius);
+  padding: 10px 12px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  text-align: left;
+}
+.im-cmd-box code {
+  font-family: var(--font-mono);
+  font-size: var(--text-caption);
+  word-break: break-all;
+}

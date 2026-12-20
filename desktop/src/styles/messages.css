@@ -1,0 +1,406 @@
+/* ── Cumora Pillowy 18px Bubbles with Turn Grouping ─────────────────────── */
+.nx-msg {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 1px 0;
+  width: 100%;
+}
+.nx-msg[data-pos='single'],
+.nx-msg[data-pos='first'] {
+  padding-top: 10px;
+}
+.nx-msg[data-mine] {
+  flex-direction: row-reverse;
+}
+
+.nx-msg-gutter {
+  flex: none;
+  align-self: flex-start;
+  width: 28px;
+  display: flex;
+  padding-top: 2px;
+}
+
+.nx-msg-avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  background: var(--muted);
+  display: grid;
+  place-items: center;
+  color: var(--foreground);
+}
+
+.nx-msg-col {
+  min-width: 0;
+  max-width: min(76%, 580px);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+.nx-msg[data-mine] .nx-msg-col {
+  align-items: flex-end;
+}
+
+.nx-msg-name {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding-left: 10px;
+  font-size: var(--text-caption);
+  font-weight: 500;
+  color: var(--muted-foreground);
+}
+
+.nx-stamp-inline {
+  font-size: var(--text-micro);
+  font-weight: 400;
+  color: var(--muted-foreground);
+}
+
+.nx-inline-chip {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--muted);
+  font-size: var(--text-micro);
+  color: var(--muted-foreground);
+}
+.nx-inline-chip.live {
+  background: var(--live-soft);
+  color: var(--live);
+}
+.nx-inline-chip.err {
+  background: var(--destructive-soft);
+  color: var(--destructive);
+}
+
+.nx-msg-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+}
+.nx-msg[data-mine] .nx-msg-row {
+  flex-direction: row-reverse;
+}
+
+.nx-bubble {
+  min-width: 0;
+  max-width: 100%;
+  padding: 9px 14px;
+  border-radius: 18px;
+  background: var(--bubble);
+  color: var(--foreground);
+  font-size: var(--text-title);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.nx-msg[data-mine] .nx-bubble {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+
+/* Softened inner corners for consecutive grouped bubbles */
+.nx-msg:not([data-mine])[data-pos='first'] .nx-bubble {
+  border-bottom-left-radius: 6px;
+}
+.nx-msg:not([data-mine])[data-pos='middle'] .nx-bubble {
+  border-top-left-radius: 6px;
+  border-bottom-left-radius: 6px;
+}
+.nx-msg:not([data-mine])[data-pos='last'] .nx-bubble {
+  border-top-left-radius: 6px;
+}
+.nx-msg[data-mine][data-pos='first'] .nx-bubble {
+  border-bottom-right-radius: 6px;
+}
+.nx-msg[data-mine][data-pos='middle'] .nx-bubble {
+  border-top-right-radius: 6px;
+  border-bottom-right-radius: 6px;
+}
+.nx-msg[data-mine][data-pos='last'] .nx-bubble {
+  border-top-right-radius: 6px;
+}
+
+.nx-hover-stamp {
+  font-size: var(--text-micro);
+  color: var(--muted-foreground);
+  opacity: 0;
+  transition: opacity var(--duration-quick);
+  white-space: nowrap;
+}
+
+.nx-copy-btn {
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted-foreground);
+  display: grid;
+  place-items: center;
+  opacity: 0;
+  flex-shrink: 0;
+  transition: opacity var(--duration-quick), background-color var(--duration-quick),
+    color var(--duration-quick);
+}
+@media (hover: hover) {
+  .nx-msg:hover .nx-hover-stamp,
+  .nx-msg-row:hover .nx-copy-btn,
+  .nx-msg-row:focus-within .nx-copy-btn {
+    opacity: 1;
+  }
+  .nx-copy-btn:hover {
+    background: var(--accent);
+    color: var(--foreground);
+  }
+}
+
+.nx-delivery {
+  font-size: var(--text-micro);
+  color: var(--muted-foreground);
+  display: flex;
+  gap: 6px;
+  padding-right: 4px;
+}
+
+.typing-bubble {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted-foreground);
+  font-size: var(--text-body);
+}
+
+.typing-dots {
+  display: inline-flex;
+  gap: 3px;
+}
+.typing-dots i {
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  background: currentColor;
+  animation: nx-dot 1.2s ease-in-out infinite;
+}
+.typing-dots i:nth-child(2) {
+  animation-delay: 0.15s;
+}
+.typing-dots i:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+/* Cumora-style Soft Rounded-18px Task Card (Zero Left Stripes!) */
+.nx-task-card {
+  width: min(380px, 100%);
+  margin-top: 4px;
+  padding: 12px 14px;
+  border-radius: var(--radius-xl);
+  background: var(--card);
+  box-shadow: var(--shadow-float);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.nx-task-status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-caption);
+  color: var(--muted-foreground);
+}
+
+.nx-status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--muted-foreground);
+  flex-shrink: 0;
+}
+.nx-status-dot.ok {
+  background: var(--live);
+}
+.nx-status-dot.warn {
+  background: var(--warn);
+}
+.nx-status-dot.err {
+  background: var(--destructive);
+}
+
+.nx-task-status-text {
+  font-weight: 500;
+}
+
+.nx-task-harness {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.nx-task-title {
+  font-size: var(--text-title);
+  font-weight: 600;
+  color: var(--foreground);
+}
+
+.nx-task-branch {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  align-self: flex-start;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--muted);
+  color: var(--muted-foreground);
+  font-size: var(--text-micro);
+}
+
+.nx-task-result {
+  font-size: var(--text-body);
+  padding: 8px 10px;
+  border-radius: var(--radius);
+  background: var(--muted);
+}
+
+.nx-task-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.nx-pill-action {
+  height: 30px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--muted);
+  color: var(--foreground);
+  font-size: var(--text-caption);
+  font-weight: 500;
+  transition: background-color var(--duration-quick),
+    transform var(--duration-quick) var(--ease-smooth-out);
+}
+@media (hover: hover) {
+  .nx-pill-action:hover {
+    background: color-mix(in oklch, var(--foreground) 9%, transparent);
+  }
+}
+.nx-pill-action:active {
+  transform: scale(0.96);
+}
+.nx-pill-action.primary {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+@media (hover: hover) {
+  .nx-pill-action.primary:hover {
+    background: color-mix(in oklch, var(--primary) 88%, black);
+  }
+}
+
+/* ── Cumora Single Floating 24px Pill Composer ──────────────────────────── */
+.nx-composer-fade {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 6;
+  padding: 8px 16px 14px;
+  background: linear-gradient(color-mix(in oklch, var(--card) 0%, transparent), var(--card) 42%);
+  pointer-events: none;
+}
+
+.nx-composer {
+  max-width: 788px;
+  margin: 0 auto;
+  pointer-events: auto;
+}
+
+.nx-composer-bar {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  min-height: 48px;
+  padding: 8px 8px 8px 10px;
+  border-radius: 24px;
+  background: var(--card);
+  box-shadow: 0 0 0 1px var(--input), var(--shadow-card);
+  transition: box-shadow var(--duration-quick);
+}
+.nx-composer-bar:focus-within {
+  box-shadow: 0 0 0 1px var(--primary),
+    0 0 0 4px color-mix(in oklch, var(--primary) 16%, transparent);
+}
+
+.nx-composer-left,
+.nx-composer-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  padding-bottom: 2px;
+}
+
+.nx-composer-icon-btn {
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted-foreground);
+  display: grid;
+  place-items: center;
+  transition: background-color var(--duration-quick), color var(--duration-quick);
+}
+@media (hover: hover) {
+  .nx-composer-icon-btn:hover {
+    background: var(--accent);
+    color: var(--foreground);
+  }
+}
+
+.nx-composer-input {
+  flex: 1;
+  min-width: 0;
+  align-self: center;
+  border: 0;
+  outline: none;
+  resize: none;
+  background: transparent;
+  padding: 5px 4px;
+  font-size: var(--text-title);
+  line-height: 1.45;
+  max-height: 150px;
+}
+.nx-composer-input::placeholder {
+  color: var(--muted-foreground);
+}
+
+.nx-send-btn {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--muted);
+  color: var(--muted-foreground);
+  display: grid;
+  place-items: center;
+  transition: background-color var(--duration-fast), color var(--duration-fast),
+    transform var(--duration-quick) var(--ease-smooth-out);
+}
+.nx-send-btn[data-ready] {
+  background: var(--primary);
+  color: var(--primary-foreground);
+  animation: nx-pop var(--duration-fast) var(--ease-bounce);
+}
+.nx-send-btn:active:not(:disabled) {
+  transform: scale(0.9);
+}

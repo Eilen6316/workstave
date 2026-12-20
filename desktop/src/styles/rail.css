@@ -1,0 +1,141 @@
+/* ── Root 3-Column Shell (Cumora 56px + 296px + 1fr) ────────────────────── */
+.im-shell {
+  display: grid;
+  grid-template-columns: 56px 296px minmax(0, 1fr);
+  height: 100%;
+  width: 100%;
+  overflow: hidden;
+  background: var(--background);
+}
+
+/* ── Column 1: Quiet 56px Section Rail ──────────────────────────────────── */
+.im-rail {
+  width: 56px;
+  background: var(--sidebar);
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 0;
+  user-select: none;
+}
+
+.rail-top,
+.rail-bottom,
+.rail-nav-list {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+.rail-top {
+  gap: 14px;
+}
+
+.rail-brand-avatar {
+  position: relative;
+  width: 34px;
+  height: 34px;
+  border-radius: var(--radius);
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-weight: 600;
+  font-size: var(--text-title);
+  display: grid;
+  place-items: center;
+}
+
+.rail-status-dot {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  border: 2px solid var(--sidebar);
+  background: var(--muted-foreground);
+}
+.rail-status-dot.online {
+  background: var(--live);
+}
+.rail-status-dot.busy {
+  background: var(--warn);
+}
+.rail-status-dot.offline {
+  background: var(--destructive);
+}
+
+.rail-btn {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--muted-foreground);
+  display: grid;
+  place-items: center;
+  transition: background-color var(--duration-quick), color var(--duration-quick),
+    transform var(--duration-quick) var(--ease-smooth-out);
+}
+@media (hover: hover) {
+  .rail-btn:hover {
+    background: var(--accent);
+    color: var(--foreground);
+  }
+}
+.rail-btn:active {
+  transform: scale(0.94);
+}
+.rail-btn.active {
+  background: var(--selected);
+  color: var(--primary);
+}
+
+.rail-lang-btn {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.rail-badge {
+  position: absolute;
+  top: 2px;
+  right: 1px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 16px;
+  text-align: center;
+  box-shadow: 0 0 0 2px var(--sidebar);
+  font-variant-numeric: tabular-nums;
+}
+.rail-badge.danger {
+  background: var(--destructive);
+  color: #ffffff;
+}
+.rail-badge.primary {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+.rail-badge.neutral {
+  background: var(--foreground);
+  color: var(--background);
+}
+
+.rail-live-dot {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--live);
+  animation: nx-breathe 1.6s ease-in-out infinite;
+}

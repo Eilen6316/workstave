@@ -1,0 +1,224 @@
+/* Conversation Rows (Cumora .nx-room style: 8px inset, 10px radius, 36px circle avatar) */
+.chat-list-scroll {
+  flex: 1;
+  overflow-y: auto;
+  padding: 4px 8px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.list-empty-hint {
+  padding: 28px 16px;
+  text-align: center;
+  color: var(--muted-foreground);
+  font-size: var(--text-body);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+.list-empty-hint p {
+  margin: 0;
+}
+
+.chat-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px;
+  border-radius: var(--radius);
+  cursor: pointer;
+  transition: background-color var(--duration-quick);
+}
+@media (hover: hover) {
+  .chat-row:hover {
+    background: var(--accent);
+  }
+}
+.chat-row.active {
+  background: var(--selected);
+}
+
+.chat-row-avatar {
+  position: relative;
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  font-weight: 600;
+  font-size: var(--text-title);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.avatar-dot {
+  position: absolute;
+  right: -1px;
+  bottom: -1px;
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  border: 2px solid var(--sidebar);
+}
+.avatar-dot.processing {
+  background: var(--live);
+  animation: nx-breathe 1.4s ease-in-out infinite;
+}
+.avatar-dot.queued {
+  background: var(--warn);
+}
+
+.chat-row-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.chat-row-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.chat-row-title {
+  font-size: var(--text-body);
+  font-weight: 500;
+  color: var(--foreground);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.chat-row.active .chat-row-title {
+  font-weight: 600;
+}
+
+.chat-row-meta {
+  font-size: var(--text-micro);
+  color: var(--muted-foreground);
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.chat-row-sub-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.chat-row-sub {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--text-caption);
+  color: var(--muted-foreground);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.chat-row.unread .chat-row-title {
+  font-weight: 600;
+}
+.chat-row.unread .chat-row-sub {
+  color: var(--foreground);
+}
+
+.unread-pill {
+  flex-shrink: 0;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 18px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.chat-rename-input {
+  width: 100%;
+  border: 0;
+  box-shadow: 0 0 0 1px var(--primary);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  padding: 2px 6px;
+  font-size: var(--text-body);
+  outline: none;
+}
+
+.chat-row-more-wrap {
+  position: relative;
+}
+
+.chat-row-more {
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted-foreground);
+  display: grid;
+  place-items: center;
+  opacity: 0;
+  transition: opacity var(--duration-quick), background-color var(--duration-quick);
+}
+.chat-row:hover .chat-row-more,
+.chat-row.active .chat-row-more,
+.chat-row-more:focus {
+  opacity: 1;
+}
+.chat-row-more:hover {
+  background: var(--accent);
+  color: var(--foreground);
+}
+
+.archived-drawer {
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+}
+
+.archived-toggle {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--muted-foreground);
+  font-size: var(--text-caption);
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.archived-toggle:hover {
+  background: var(--accent);
+}
+
+.archived-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 8px;
+  gap: 6px;
+}
+.archived-row-name {
+  font-size: var(--text-caption);
+  color: var(--muted-foreground);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.archived-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}

@@ -1,0 +1,430 @@
+/* ── Column 2: Airy Chat List (Cumora borderless header + circular tiles) ─ */
+.im-list-pane {
+  background: var(--sidebar);
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.sidebar-head {
+  height: 56px;
+  padding: 0 12px 0 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.sidebar-work-anchor {
+  position: relative;
+  min-width: 0;
+  flex: 1;
+}
+
+.sidebar-self-btn {
+  max-width: 100%;
+  border: 0;
+  background: transparent;
+  padding: 4px 8px 4px 4px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  transition: background-color var(--duration-quick);
+}
+@media (hover: hover) {
+  .sidebar-self-btn:hover:not(:disabled) {
+    background: var(--accent);
+  }
+}
+
+.sidebar-self-avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  font-size: var(--text-title);
+  font-weight: 600;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  box-shadow: 0 0 0 1px var(--border), var(--shadow-card);
+}
+
+.sidebar-self-label {
+  font-size: var(--text-body);
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sidebar-self-chev {
+  color: var(--muted-foreground);
+  flex-shrink: 0;
+}
+
+.sidebar-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.sidebar-ring-btn {
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--card);
+  box-shadow: var(--shadow-float);
+  color: var(--muted-foreground);
+  display: grid;
+  place-items: center;
+  transition: background-color var(--duration-quick), color var(--duration-quick),
+    transform var(--duration-quick) var(--ease-smooth-out);
+}
+@media (hover: hover) {
+  .sidebar-ring-btn:hover:not(:disabled) {
+    background: var(--accent);
+    color: var(--foreground);
+  }
+}
+.sidebar-ring-btn:active:not(:disabled) {
+  transform: scale(0.92);
+}
+.sidebar-ring-btn.active {
+  background: var(--selected);
+  color: var(--primary);
+  box-shadow: none;
+}
+
+.sidebar-search-row {
+  padding: 0 12px 8px;
+  flex-shrink: 0;
+}
+
+.list-search-box {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  background: var(--card);
+  box-shadow: inset 0 0 0 1px var(--input);
+  border-radius: 999px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 12px;
+  transition: box-shadow var(--duration-quick);
+}
+.list-search-box:focus-within {
+  box-shadow: inset 0 0 0 1px var(--primary),
+    0 0 0 3px color-mix(in oklch, var(--primary) 14%, transparent);
+}
+
+.list-search-icon {
+  color: var(--muted-foreground);
+}
+
+.list-search-input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  font-size: var(--text-body);
+}
+.list-search-input::placeholder {
+  color: var(--muted-foreground);
+}
+
+.list-search-clear {
+  border: 0;
+  background: transparent;
+  color: var(--muted-foreground);
+  font-size: 15px;
+  line-height: 1;
+  padding: 0 2px;
+}
+
+.list-plus-wrap {
+  position: relative;
+}
+
+.work-switcher-menu {
+  left: 0;
+  width: 248px;
+  top: calc(100% + 6px);
+}
+
+/* Cumora Pinned Circular Tiles */
+.nx-tiles {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  padding: 0 8px 8px;
+  flex-shrink: 0;
+}
+
+.nx-tile {
+  border: 0;
+  background: transparent;
+  border-radius: var(--radius);
+  padding: 8px 4px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  transition: background-color var(--duration-quick),
+    transform var(--duration-quick) var(--ease-smooth-out);
+}
+@media (hover: hover) {
+  .nx-tile:hover {
+    background: var(--accent);
+  }
+}
+.nx-tile:active {
+  transform: scale(0.95);
+}
+.nx-tile.active {
+  background: var(--selected);
+}
+
+.nx-tile-face {
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+}
+
+.nx-tile-avatar {
+  width: 40px;
+  height: 40px;
+  border-radius: 999px;
+  font-size: 15px;
+  font-weight: 600;
+  display: grid;
+  place-items: center;
+}
+
+.nx-tile-name {
+  max-width: 100%;
+  font-size: var(--text-caption);
+  color: var(--foreground);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ring-live {
+  box-shadow: 0 0 0 2px var(--sidebar), 0 0 0 4px var(--live);
+}
+
+/* Collapsible Group Header (Cumora .nx-group__toggle) */
+.nx-group-toggle {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  padding: 10px 8px 4px;
+  border: 0;
+  background: transparent;
+  color: var(--muted-foreground);
+  font-size: var(--text-caption);
+  font-weight: 500;
+  text-align: left;
+  transition: color var(--duration-quick);
+}
+@media (hover: hover) {
+  .nx-group-toggle:hover {
+    color: var(--foreground);
+  }
+}
+.nx-group-chev {
+  transition: transform var(--duration-fast) var(--ease-smooth-out);
+}
+.nx-group-toggle[data-collapsed] .nx-group-chev {
+  transform: rotate(-90deg);
+}
+
+/* Popover Menus (Cumora --shadow-float) */
+.im-popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  z-index: 50;
+  min-width: 180px;
+  background: var(--popover);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-float);
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  animation: nx-pop var(--duration-quick) var(--ease-smooth-out);
+}
+.im-popover.align-right {
+  right: 0;
+}
+
+.im-popover-header {
+  padding: 6px 10px 4px;
+  font-size: var(--text-micro);
+  font-weight: 500;
+  color: var(--muted-foreground);
+}
+
+.im-popover-empty {
+  padding: 8px 10px;
+  font-size: var(--text-caption);
+  color: var(--muted-foreground);
+}
+
+.im-popover-item {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  border-radius: var(--radius-sm);
+  padding: 7px 10px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--text-body);
+  text-align: left;
+  color: var(--foreground);
+  transition: background-color var(--duration-quick);
+}
+@media (hover: hover) {
+  .im-popover-item:hover {
+    background: var(--accent);
+  }
+}
+.im-popover-item.accent {
+  color: var(--primary-ink);
+  font-weight: 500;
+}
+.im-popover-item.danger {
+  color: var(--destructive);
+}
+
+.im-popover-section,
+.im-popover-footer {
+  border-top: 1px solid var(--border);
+  margin-top: 4px;
+  padding-top: 4px;
+}
+
+.im-popover-toggle {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  padding: 6px 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: var(--text-caption);
+  color: var(--muted-foreground);
+  border-radius: var(--radius-sm);
+}
+.im-popover-toggle:hover {
+  background: var(--accent);
+}
+
+.work-menu-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: var(--radius-sm);
+  padding: 2px 4px;
+}
+.work-menu-row:hover {
+  background: var(--accent);
+}
+.work-menu-row.active {
+  background: var(--selected);
+}
+.work-menu-row.archived {
+  justify-content: space-between;
+  padding: 6px 10px;
+  font-size: var(--text-caption);
+  color: var(--muted-foreground);
+}
+
+.work-menu-main {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  padding: 5px 6px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+}
+
+.work-menu-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.work-menu-name {
+  font-size: var(--text-body);
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.work-menu-dir {
+  font-size: var(--text-micro);
+  color: var(--muted-foreground);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.work-menu-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  opacity: 0;
+  transition: opacity var(--duration-quick);
+}
+.work-menu-row:hover .work-menu-actions,
+.work-menu-actions.always-show {
+  opacity: 1;
+}
+
+.mini-icon-btn {
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted-foreground);
+  display: inline-grid;
+  place-items: center;
+}
+.mini-icon-btn:hover {
+  background: var(--accent);
+  color: var(--foreground);
+}
+.mini-icon-btn.danger:hover {
+  background: var(--destructive-soft);
+  color: var(--destructive);
+}
+
+.mini-text-btn {
+  border: 0;
+  background: transparent;
+  color: var(--primary-ink);
+  font-size: var(--text-caption);
+  padding: 2px 6px;
+  border-radius: var(--radius-sm);
+}
+.mini-text-btn:hover {
+  background: var(--selected);
+}
