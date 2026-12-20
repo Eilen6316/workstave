@@ -428,3 +428,37 @@
 .mini-text-btn:hover {
   background: var(--selected);
 }
+
+.quick-results {
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--space-2);
+  flex: 1;
+}
+.quick-results ~ :is(.nx-tiles, .chat-list-scroll) { display: none; }
+.quick-results [role=option] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+.quick-results [role=option]:hover { background: var(--accent); }
+.quick-results [aria-selected=true] { background: var(--selected); }
+.quick-results span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.quick-results small {
+  flex: none;
+  color: var(--muted-foreground);
+  font-size: var(--text-caption);
+}
+.quick-results mark {
+  color: var(--primary-ink);
+  background: transparent;
+  font-weight: 650;
+}

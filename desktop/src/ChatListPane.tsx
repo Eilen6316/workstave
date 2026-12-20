@@ -1,3 +1,4 @@
+import { QuickResults } from './QuickResults';
 import { useEffect, useRef, useState } from 'react';
 import { WorkMenu, folderBase, type WorkMenuProps } from './WorkMenu';
 import { displayConversationName, formatHarnessName } from './i18n';
@@ -78,7 +79,6 @@ export function ChatListPane({
   onRequestDeleteConversation,
 }: ChatListPaneProps) {
   const [searchOpen, setSearchOpen] = useState(false);
-  const [query, setQuery] = useState('');
   const [workMenuOpen, setWorkMenuOpen] = useState(false);
   const [plusMenuOpen, setPlusMenuOpen] = useState(false);
   const [convMenuID, setConvMenuID] = useState('');
@@ -88,7 +88,7 @@ export function ChatListPane({
   const [showArchivedConvs, setShowArchivedConvs] = useState(false);
 
   const paneRef = useRef<HTMLDivElement | null>(null);
-  const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const searchButton = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     const onDocClick = (e: MouseEvent) => {
@@ -104,7 +104,7 @@ export function ChatListPane({
         setWorkMenuOpen(false);
         setConvMenuID('');
         setRenamingConvID('');
-        if (searchOpen && !query) setSearchOpen(false);
+        if (searchOpen && !e.isComposing) setSearchOpen(false);
       }
     };
     document.addEventListener('mousedown', onDocClick);
@@ -113,12 +113,6 @@ export function ChatListPane({
       document.removeEventListener('mousedown', onDocClick);
       document.removeEventListener('keydown', onKey);
     };
-  }, [searchOpen, query]);
-
-  useEffect(() => {
-    if (searchOpen) {
-      window.setTimeout(() => searchInputRef.current?.focus(), 20);
-    }
   }, [searchOpen]);
 
   const msgCountByConv = new Map<string, number>();
@@ -126,17 +120,7 @@ export function ChatListPane({
     msgCountByConv.set(c.id, c.message_count);
   }
 
-  const normalizedQuery = query.trim().toLowerCase();
-  const visibleConvs = conversations.filter((c) => {
-    if (!normalizedQuery) return true;
-    const label = displayConversationName(
-      selectedWork?.ID || '',
-      c.ID,
-      c.Title,
-      t.defaultConversationName
-    ).toLowerCase();
-    return label.includes(normalizedQuery) || c.ID.toLowerCase().includes(normalizedQuery);
-  });
+
 
   async function commitRename(convID: string) {
     const trimmed = renameDraft.trim();
@@ -197,12 +181,9 @@ export function ChatListPane({
             disabled={!connected}
             title={t.searchPlaceholder}
             aria-label={t.searchPlaceholder}
-            onClick={() => {
-              setSearchOpen((v) => {
-                if (v) setQuery('');
-                return !v;
-              });
-            }}
+            ref={searchButton}
+            aria-expanded={searchOpen}
+            onClick={() => setSearchOpen(v => !v)}
           >
             <SearchIcon size={15} />
           </button>
@@ -257,29 +238,27 @@ export function ChatListPane({
 
       {/* On-demand Search Pill (hidden at rest for airy Cumora cleanliness) */}
       {searchOpen && (
-        <div className="sidebar-search-row">
-          <div className="list-search-box">
-            <SearchIcon size={14} className="list-search-icon" />
-            <input
-              ref={searchInputRef}
-              type="text"
-              className="list-search-input"
-              placeholder={t.searchPlaceholder}
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-            />
-            {query && (
-              <button
-                type="button"
-                className="list-search-clear"
-                onClick={() => setQuery('')}
-                aria-label={t.close}
-              >
-                ×
-              </button>
-            )}
-          </div>
-        </div>
+        <QuickResults
+          placeholder={t.searchPlaceholder}
+          empty={t.noSearchResults}
+          close={() => { setSearchOpen(false); searchButton.current?.focus(); }}
+          items={[
+            ...conversations.map(c => ({
+              id: 'chat-' + c.ID,
+              label: displayConversationName(selectedWork?.ID || '', c.ID, c.Title, t.defaultConversationName),
+              keywords: c.ID,
+              hint: t.conversations,
+              run: () => onSelectConversation(c.ID),
+            })),
+            ...works.map(w => ({
+              id: 'work-' + w.ID,
+              label: w.ID,
+              keywords: w.WorkingDir,
+              hint: t.works,
+              run: () => onSelectWork(w.ID),
+            })),
+          ]}
+        />
       )}
 
       {/* Cumora-style Pinned Quick-Switch Circular Tiles when multiple Works exist */}
@@ -336,10 +315,9 @@ export function ChatListPane({
             </button>
 
             {!chatsCollapsed &&
-              (visibleConvs.length === 0 ? (
+              (conversations.length === 0 ? (
                 <div className="list-empty-hint">
-                  <p>{query ? t.noSearchResults : t.noConversations}</p>
-                  {!query && (
+                  <p>{t.noConversations}</p>
                     <button
                       type="button"
                       className="btn btn-primary btn-sm"
@@ -348,10 +326,9 @@ export function ChatListPane({
                       <PlusIcon size={14} />
                       {t.newConversation}
                     </button>
-                  )}
                 </div>
               ) : (
-                visibleConvs.map((c) => {
+                conversations.map((c) => {
                   const label = displayConversationName(
                     selectedWork.ID,
                     c.ID,

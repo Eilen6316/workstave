@@ -425,3 +425,26 @@ test('assistant tables and annotated code fences stay inside the bubble', async 
   assert.equal(await page.locator('.md-root img').count(), 0);
   assert.ok(await page.locator('.nx-bubble').evaluate(el => el.scrollWidth <= el.clientWidth + 1));
 });
+
+test('sidebar search navigates matches, clears and closes with Escape', async t => {
+  const page = await twoChats(t, () => ({messages:[]}));
+  await page.locator('.chat-row').first().waitFor();
+  const open = page.locator('.sidebar-ring-btn[aria-expanded]');
+  await open.click();
+  const input = page.locator('.list-search-input');
+  await input.fill('ALP');
+  assert.equal(await page.locator('.quick-results mark').textContent(), 'Alp');
+  await input.fill('w');
+  assert.equal(await page.locator('.quick-results [role=option] span').textContent(), 'w');
+  await input.fill('a');
+  await input.press('ArrowDown');
+  await input.press('Enter');
+  await page.locator('.chat-row.active').filter({hasText:'Beta'}).waitFor();
+  await open.click();
+  await input.fill('missing');
+  await page.locator('.quick-results [role=status]').waitFor();
+  await input.press('Escape');
+  assert.equal(await input.inputValue(), '');
+  await input.press('Escape');
+  await input.waitFor({state:'hidden'});
+});
