@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -14,6 +16,7 @@ import (
 
 	"workstave/internal/outcome"
 	"workstave/internal/store"
+	"workstave/internal/worktree"
 )
 
 func openTestAPI(t *testing.T) (*Server, *store.DB, *httptest.Server) {
@@ -373,5 +376,110 @@ func TestDelegationPolicyConcurrencyAndWorkerEventMessages(t *testing.T) {
 	}
 	if len(payload.Messages) != 2 || payload.Messages[1].SourceKind != "worker_event" {
 		t.Fatalf("messages=%+v, want 2 messages with second SourceKind=worker_event", payload.Messages)
+	}
+}
+
+func TestTaskDiffAndMergeEndpoints(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git binary not available")
+	}
+	ctx := context.Background()
+	srv, db, ts := openTestAPI(t)
+
+	repo := t.TempDir()
+	runGit := func(dir string, args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, string(out))
+		}
+	}
+	runGit(repo, "init")
+	runGit(repo, "config", "user.email", "test@workstave.local")
+	runGit(repo, "config", "user.name", "Workstave Test")
+	if err := os.WriteFile(filepath.Join(repo, "base.txt"), []byte("base\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	runGit(repo, "add", "base.txt")
+	runGit(repo, "commit", "-m", "Base commit")
+
+	if err := db.CreateWorkWithHarness(ctx, "work-merge-api", "main-m", "claude-code", repo); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := db.CreateTask(ctx, store.TaskSpec{
+		ID: "task-m1", WorkID: "work-merge-api", OpID: "op-m1", Title: "Add API feature", Goal: "Write api.go",
+		Harness: "codex", WorkingDir: repo, WorkerSessionID: "ws-m1", ControllerEpoch: 1,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	wtDir := filepath.Join(t.TempDir(), "wt-task-m1")
+	branch := "workstave/task-m1"
+	if _, _, err := worktree.EnsureWorktree(ctx, repo, wtDir, branch); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.SetTaskWorktree(ctx, "task-m1", wtDir, branch); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(wtDir, "api.go"), []byte("package api\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	runGit(wtDir, "add", "api.go")
+	runGit(wtDir, "commit", "-m", "Add api.go")
+
+	if _, err := db.BeginTaskRun(ctx, store.TaskRunStart{
+		TaskID: "task-m1", RunID: "r-m1", OpID: "op-r-m1", Harness: "codex", WorkingDir: wtDir, IntentHash: "ih-m1",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.CompleteTaskRun(ctx, "task-m1", "r-m1", outcome.Completed, "Added api.go"); err != nil {
+		t.Fatal(err)
+	}
+
+	// GET /v1/tasks/task-m1/diff
+	diffReq, err := http.NewRequestWithContext(ctx, http.MethodGet, ts.URL+"/v1/tasks/task-m1/diff", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	diffReq.Header.Set("Authorization", "Bearer "+srv.Token())
+	diffResp, err := http.DefaultClient.Do(diffReq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer diffResp.Body.Close()
+	if diffResp.StatusCode != http.StatusOK {
+		t.Fatalf("GET /diff status=%d, want 200", diffResp.StatusCode)
+	}
+	var diff worktree.DiffSummary
+	if err := json.NewDecoder(diffResp.Body).Decode(&diff); err != nil {
+		t.Fatal(err)
+	}
+	if !diff.HasWorktree || !diff.CanMerge || diff.CommitsAhead != 1 || !strings.Contains(diff.Patch, "package api") {
+		t.Fatalf("unexpected diff response: %+v", diff)
+	}
+
+	// POST /v1/tasks/task-m1/merge
+	mergeReq, err := http.NewRequestWithContext(ctx, http.MethodPost, ts.URL+"/v1/tasks/task-m1/merge", bytes.NewBufferString(`{"cleanup_worktree":true}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	mergeReq.Header.Set("Authorization", "Bearer "+srv.Token())
+	mergeReq.Header.Set("Content-Type", "application/json")
+	mergeResp, err := http.DefaultClient.Do(mergeReq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer mergeResp.Body.Close()
+	if mergeResp.StatusCode != http.StatusOK {
+		t.Fatalf("POST /merge status=%d, want 200", mergeResp.StatusCode)
+	}
+	var mergeRes worktree.MergeResult
+	if err := json.NewDecoder(mergeResp.Body).Decode(&mergeRes); err != nil {
+		t.Fatal(err)
+	}
+	if !mergeRes.Merged || !mergeRes.WorktreeRemoved {
+		t.Fatalf("unexpected merge result: %+v", mergeRes)
+	}
+	if _, err := os.Stat(filepath.Join(repo, "api.go")); err != nil {
+		t.Fatalf("merged api.go missing in repo: %v", err)
 	}
 }

@@ -193,3 +193,44 @@ func (s *Server) handleCancelTask(w http.ResponseWriter, r *http.Request) {
 		"signal_sent": signalSent,
 	})
 }
+
+func (s *Server) handleTaskDiff(w http.ResponseWriter, r *http.Request) {
+	taskID := r.PathValue("taskID")
+	diff, err := workflow.InspectTaskDiff(r.Context(), s.db, taskID)
+	if err != nil {
+		code := http.StatusInternalServerError
+		if errors.Is(err, sql.ErrNoRows) {
+			code = http.StatusNotFound
+		}
+		writeError(w, code, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, diff)
+}
+
+func (s *Server) handleMergeTaskWorktree(w http.ResponseWriter, r *http.Request) {
+	taskID := r.PathValue("taskID")
+	var req struct {
+		CleanupWorktree *bool `json:"cleanup_worktree"`
+	}
+	if r.Body != nil && r.ContentLength != 0 {
+		if err := decodeJSON(r, &req); err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+	}
+	cleanup := true
+	if req.CleanupWorktree != nil {
+		cleanup = *req.CleanupWorktree
+	}
+	res, err := workflow.MergeTaskWorktree(r.Context(), s.db, taskID, cleanup)
+	if err != nil {
+		code := http.StatusConflict
+		if errors.Is(err, sql.ErrNoRows) {
+			code = http.StatusNotFound
+		}
+		writeError(w, code, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}

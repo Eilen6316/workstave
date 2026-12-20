@@ -19,6 +19,7 @@ interface AppRailProps {
   startingDaemon: boolean;
   theme: 'light' | 'dark';
   activeNav: NavSection;
+  totalUnreadCount: number;
   attentionTaskCount: number;
   confirmedFactCount: number;
   hasRunningTask: boolean;
@@ -36,6 +37,7 @@ export function AppRail({
   startingDaemon,
   theme,
   activeNav,
+  totalUnreadCount,
   attentionTaskCount,
   confirmedFactCount,
   hasRunningTask,
@@ -77,6 +79,11 @@ export function AppRail({
             onClick={() => onSelectNav('chats')}
           >
             <ChatIcon size={20} />
+            {totalUnreadCount > 0 && (
+              <span className="rail-badge primary">
+                {totalUnreadCount > 99 ? '99+' : totalUnreadCount}
+              </span>
+            )}
           </button>
 
           <button

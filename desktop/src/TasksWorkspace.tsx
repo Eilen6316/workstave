@@ -2,7 +2,16 @@ import React, { useState } from 'react';
 import { HARNESS_OPTIONS, HarnessIcon, HarnessSelect, ModelSelect } from './HarnessSelect';
 import { formatHarnessName, formatTokens, formatUSD, type Messages } from './i18n';
 import { BranchIcon, PlusIcon } from './icons';
-import type { HarnessInfo, Task, TaskDetail, TaskInputRef, Work, WorkFact } from './types';
+import type {
+  HarnessInfo,
+  Task,
+  TaskDetail,
+  TaskDiffSummary,
+  TaskInputRef,
+  TaskMergeResult,
+  Work,
+  WorkFact,
+} from './types';
 
 interface TasksWorkspaceProps {
   t: Messages;
@@ -23,6 +32,8 @@ interface TasksWorkspaceProps {
     acceptance_criteria?: string;
   }) => Promise<void>;
   onLoadTaskDetail: (taskID: string) => Promise<TaskDetail | null>;
+  onLoadTaskDiff: (taskID: string) => Promise<TaskDiffSummary | null>;
+  onMergeTaskWorktree: (taskID: string) => Promise<TaskMergeResult | null>;
   onApproveTask: (taskID: string, harness?: string, model?: string) => Promise<void>;
   onAcceptTask: (taskID: string) => Promise<void>;
   onCancelTask: (taskID: string) => Promise<void>;
@@ -62,6 +73,8 @@ export function TasksWorkspace({
   onUpdateDelegationPolicy,
   onCreateTask,
   onLoadTaskDetail,
+  onLoadTaskDiff,
+  onMergeTaskWorktree,
   onApproveTask,
   onAcceptTask,
   onCancelTask,
@@ -77,6 +90,9 @@ export function TasksWorkspace({
   const [model, setModel] = useState('');
   const [approvalHarnessMap, setApprovalHarnessMap] = useState<Record<string, string>>({});
   const [details, setDetails] = useState<Record<string, TaskDetail>>({});
+  const [diffs, setDiffs] = useState<Record<string, TaskDiffSummary>>({});
+  const [mergingTaskID, setMergingTaskID] = useState('');
+  const [mergedInfo, setMergedInfo] = useState<Record<string, TaskMergeResult>>({});
 
   if (!selectedWork) {
     return (
@@ -125,6 +141,33 @@ export function TasksWorkspace({
     }
     const d = await onLoadTaskDetail(taskID);
     if (d) setDetails((prev) => ({ ...prev, [taskID]: d }));
+  }
+
+  async function toggleDiff(taskID: string) {
+    if (diffs[taskID]) {
+      setDiffs((prev) => {
+        const next = { ...prev };
+        delete next[taskID];
+        return next;
+      });
+      return;
+    }
+    const d = await onLoadTaskDiff(taskID);
+    if (d) setDiffs((prev) => ({ ...prev, [taskID]: d }));
+  }
+
+  async function handleMerge(taskID: string) {
+    setMergingTaskID(taskID);
+    try {
+      const res = await onMergeTaskWorktree(taskID);
+      if (res && res.merged) {
+        setMergedInfo((prev) => ({ ...prev, [taskID]: res }));
+        const refreshed = await onLoadTaskDiff(taskID);
+        if (refreshed) setDiffs((prev) => ({ ...prev, [taskID]: refreshed }));
+      }
+    } finally {
+      setMergingTaskID('');
+    }
   }
 
   async function handleRevalidate(task: Task) {
@@ -339,6 +382,8 @@ export function TasksWorkspace({
             <div className="card-stack">
               {tasks.map((task) => {
                 const detail = details[task.id];
+                const diff = diffs[task.id];
+                const merged = mergedInfo[task.id];
                 const tok = usageTotal(task.usage);
                 const awaiting =
                   !!task.approval_pending &&
@@ -366,10 +411,19 @@ export function TasksWorkspace({
 
                     <div className="task-meta-line">
                       {task.worktree_branch && (
-                        <span className="im-branch-chip">
-                          <BranchIcon size={12} />
-                          <span className="mono">{task.worktree_branch}</span>
-                        </span>
+                        <>
+                          <span className="im-branch-chip">
+                            <BranchIcon size={12} />
+                            <span className="mono">{task.worktree_branch}</span>
+                          </span>
+                          <button
+                            type="button"
+                            className="drawer-link-btn"
+                            onClick={() => void toggleDiff(task.id)}
+                          >
+                            {diff ? t.hideDiff : t.viewDiff}
+                          </button>
+                        </>
                       )}
                       {task.depends_on && task.depends_on.length > 0 && (
                         <span className="meta-text">
@@ -404,6 +458,88 @@ export function TasksWorkspace({
                     )}
                     {task.state === 'needs_reconciliation' && (
                       <div className="err-note">{t.reconcileHint}</div>
+                    )}
+
+                    {merged && (
+                      <div className="im-pill ok" style={{ alignSelf: 'flex-start' }}>
+                        {t.mergedNotice(merged.target_branch, merged.merge_commit)}
+                      </div>
+                    )}
+
+                    {diff && (
+                      <div className="diff-panel">
+                        <div className="diff-head">
+                          <span className="mono">
+                            {diff.branch} → {diff.target_branch || 'HEAD'}
+                          </span>
+                          <div className="actions-row">
+                            {diff.commits_ahead > 0 && (
+                              <span className="im-pill ok">
+                                {t.commitsAheadLabel(diff.commits_ahead)}
+                              </span>
+                            )}
+                            {diff.uncommitted_files && diff.uncommitted_files.length > 0 && (
+                              <span className="im-pill warn">
+                                {t.uncommittedFilesLabel(diff.uncommitted_files.length)}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+
+                        {diff.commit_summaries && diff.commit_summaries.length > 0 && (
+                          <div className="diff-commits mono">
+                            {diff.commit_summaries.map((line, idx) => (
+                              <div key={idx}>{line}</div>
+                            ))}
+                          </div>
+                        )}
+
+                        {diff.stat && <pre className="diff-stat mono">{diff.stat}</pre>}
+
+                        {diff.patch ? (
+                          <pre className="diff-patch mono">
+                            {diff.patch.split('\n').map((line, idx) => {
+                              const cls = line.startsWith('+') && !line.startsWith('+++')
+                                ? 'diff-add'
+                                : line.startsWith('-') && !line.startsWith('---')
+                                ? 'diff-del'
+                                : line.startsWith('@@')
+                                ? 'diff-hunk'
+                                : '';
+                              return (
+                                <span key={idx} className={cls}>
+                                  {line}
+                                  {'\n'}
+                                </span>
+                              );
+                            })}
+                          </pre>
+                        ) : (
+                          <div className="meta-text">{t.diffNoChanges}</div>
+                        )}
+
+                        {diff.patch_truncated && (
+                          <div className="meta-text">{t.diffTruncated}</div>
+                        )}
+
+                        {diff.merge_blocked_note && !diff.can_merge && (
+                          <div className="warn-note">{diff.merge_blocked_note}</div>
+                        )}
+
+                        {diff.can_merge &&
+                          (task.state === 'completed' || task.state === 'pending_acceptance') && (
+                            <div className="actions-row">
+                              <button
+                                type="button"
+                                className="btn btn-primary btn-sm"
+                                disabled={mergingTaskID === task.id}
+                                onClick={() => void handleMerge(task.id)}
+                              >
+                                {mergingTaskID === task.id ? t.merging : t.mergeToMain}
+                              </button>
+                            </div>
+                          )}
+                      </div>
                     )}
 
                     {detail && (

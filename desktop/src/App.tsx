@@ -94,14 +94,24 @@ export function App() {
   const [newWorkModel, setNewWorkModel] = useState('');
   const [prompt, setPrompt] = useState('');
   const [nowMS, setNowMS] = useState(() => Date.now());
+  const [seenCounts, setSeenCounts] = useState<Record<string, number>>(() => {
+    try {
+      const raw = window.localStorage.getItem('workstave.seenCounts');
+      return raw ? (JSON.parse(raw) as Record<string, number>) : {};
+    } catch {
+      return {};
+    }
+  });
 
   const composerRef = useRef<HTMLTextAreaElement | null>(null);
   const selectedConvIDRef = useRef('');
+  const activeNavRef = useRef<NavSection>('chats');
   const autoStartAttemptedRef = useRef(false);
   const lastCursorRef = useRef(0);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
 
   selectedConvIDRef.current = selectedConvID;
+  activeNavRef.current = activeNav;
 
   const toggleLocale = () => {
     const next: Locale = locale === 'zh-CN' ? 'en' : 'zh-CN';
@@ -577,6 +587,32 @@ export function App() {
     }
   }
 
+  useEffect(() => {
+    if (!topology) return;
+    setSeenCounts((prev) => {
+      let changed = false;
+      const next = { ...prev };
+      for (const c of topology.conversations || []) {
+        const isViewing = activeNavRef.current === 'chats' && selectedConvIDRef.current === c.id;
+        if (!(c.id in next)) {
+          // Initialize existing conversations on first discovery without false unread badges.
+          next[c.id] = c.message_count;
+          changed = true;
+        } else if (isViewing && next[c.id] < c.message_count) {
+          next[c.id] = c.message_count;
+          changed = true;
+        }
+      }
+      if (!changed) return prev;
+      try {
+        window.localStorage.setItem('workstave.seenCounts', JSON.stringify(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  }, [topology, selectedConvID, activeNav]);
+
   const works = allWorks.filter((w) => !w.ArchivedAt);
   const archivedWorks = allWorks.filter((w) => !!w.ArchivedAt);
   const conversations = allConversations.filter((c) => !c.ArchivedAt);
@@ -584,6 +620,17 @@ export function App() {
   const selectedWork = works.find((w) => w.ID === selectedWorkID) || null;
   const selectedConv = conversations.find((c) => c.ID === selectedConvID) || null;
   const confirmedFactCount = facts.filter((f) => f.Status === 'confirmed').length;
+  const unreadByConv: Record<string, number> = {};
+  let totalUnreadCount = 0;
+  for (const c of topology?.conversations || []) {
+    if (activeNav === 'chats' && selectedConvID === c.id) continue;
+    const seen = seenCounts[c.id];
+    if (typeof seen === 'number' && c.message_count > seen) {
+      const delta = c.message_count - seen;
+      unreadByConv[c.id] = delta;
+      totalUnreadCount += delta;
+    }
+  }
   const attentionTaskCount = tasks.filter(
     (tk) =>
       tk.state === 'pending_acceptance' ||
@@ -609,6 +656,7 @@ export function App() {
         startingDaemon={startingDaemon}
         theme={theme}
         activeNav={activeNav}
+        totalUnreadCount={totalUnreadCount}
         attentionTaskCount={attentionTaskCount}
         confirmedFactCount={confirmedFactCount}
         hasRunningTask={hasRunningTask}
@@ -632,6 +680,7 @@ export function App() {
         conversations={conversations}
         archivedConversations={archivedConversations}
         selectedConvID={selectedConvID}
+        unreadByConv={unreadByConv}
         status={status}
         topology={topology}
         onSelectWork={(id) => {
@@ -749,6 +798,24 @@ export function App() {
               onLoadTaskDetail={async (taskID) => {
                 try {
                   return await api.getTaskDetail(taskID);
+                } catch (err) {
+                  handleError(err);
+                  return null;
+                }
+              }}
+              onLoadTaskDiff={async (taskID) => {
+                try {
+                  return await api.getTaskDiff(taskID);
+                } catch (err) {
+                  handleError(err);
+                  return null;
+                }
+              }}
+              onMergeTaskWorktree={async (taskID) => {
+                try {
+                  const res = await api.mergeTaskWorktree(taskID, true);
+                  if (selectedWorkID) await refreshWorkDetail(selectedWorkID);
+                  return res;
                 } catch (err) {
                   handleError(err);
                   return null;

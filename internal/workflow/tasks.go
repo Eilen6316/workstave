@@ -234,6 +234,54 @@ func NotifyMainOfTaskCompletion(ctx context.Context, db *store.DB, taskID, runID
 	return db.EnqueueTaskCompletionReview(ctx, taskID, runID)
 }
 
+// InspectTaskDiff inspects committed and uncommitted changes on a Task's isolated Git worktree
+// branch relative to the Work repository's current HEAD.
+func InspectTaskDiff(ctx context.Context, db *store.DB, taskID string) (worktree.DiffSummary, error) {
+	task, err := db.Task(ctx, taskID)
+	if err != nil {
+		return worktree.DiffSummary{}, err
+	}
+	if task.WorktreeBranch == "" {
+		return worktree.DiffSummary{}, nil
+	}
+	repoDir := task.WorkingDir
+	if repoDir == "" {
+		if w, err := db.Work(ctx, task.WorkID); err == nil {
+			repoDir = w.WorkingDir
+		}
+	}
+	return worktree.InspectDiff(ctx, repoDir, task.WorktreePath, task.WorktreeBranch)
+}
+
+// MergeTaskWorktree safely merges a finished Task's isolated Git worktree branch into the Work
+// repository's current HEAD, aborting cleanly on conflict, and records a durable merge event.
+func MergeTaskWorktree(ctx context.Context, db *store.DB, taskID string, cleanupWorktree bool) (worktree.MergeResult, error) {
+	task, err := db.Task(ctx, taskID)
+	if err != nil {
+		return worktree.MergeResult{}, err
+	}
+	if task.State != store.TaskCompleted && task.State != store.TaskPendingAcceptance {
+		return worktree.MergeResult{}, fmt.Errorf("workflow: task %q must be completed or pending_acceptance to merge, got %s", taskID, task.State)
+	}
+	if task.WorktreeBranch == "" {
+		return worktree.MergeResult{}, fmt.Errorf("workflow: task %q has no isolated Git worktree branch", taskID)
+	}
+	repoDir := task.WorkingDir
+	if repoDir == "" {
+		if w, err := db.Work(ctx, task.WorkID); err == nil {
+			repoDir = w.WorkingDir
+		}
+	}
+	res, err := worktree.MergeBranch(ctx, repoDir, task.WorktreePath, task.WorktreeBranch, cleanupWorktree)
+	if err != nil {
+		return res, err
+	}
+	if err := db.RecordTaskWorktreeMerged(ctx, task.ID, res.Branch, res.TargetBranch, res.MergeCommit, res.WorktreeRemoved); err != nil {
+		return res, err
+	}
+	return res, nil
+}
+
 // DeleteTask deletes a non-running, reconciled Task record and removes its isolated Git worktree
 // directory if one was created for it. Any pinned git_commit artifacts remain verifiable via refs/.
 func DeleteTask(ctx context.Context, db *store.DB, taskID string) error {

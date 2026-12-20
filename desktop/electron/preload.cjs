@@ -85,6 +85,11 @@ contextBridge.exposeInMainWorld('workstave', {
     request('POST', `/v1/tasks/${encodeURIComponent(taskID)}/reconcile`, { resolution, note }),
   revalidateTask: (taskID, payload) =>
     request('POST', `/v1/tasks/${encodeURIComponent(taskID)}/revalidate`, payload),
+  getTaskDiff: (taskID) => request('GET', `/v1/tasks/${encodeURIComponent(taskID)}/diff`),
+  mergeTaskWorktree: (taskID, cleanupWorktree = true) =>
+    request('POST', `/v1/tasks/${encodeURIComponent(taskID)}/merge`, {
+      cleanup_worktree: cleanupWorktree,
+    }),
   listEvents: (workID, after = 0, limit = 100) =>
     request('GET', `/v1/works/${encodeURIComponent(workID)}/events?after=${after}&limit=${limit}`),
   subscribeEvents: (workID, afterCursor = 0) =>

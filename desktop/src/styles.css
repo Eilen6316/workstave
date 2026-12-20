@@ -271,6 +271,10 @@ button:disabled {
   background: var(--destructive);
   color: #ffffff;
 }
+.rail-badge.primary {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
 .rail-badge.neutral {
   background: var(--foreground);
   color: var(--background);
@@ -824,12 +828,43 @@ button:disabled {
   font-variant-numeric: tabular-nums;
 }
 
+.chat-row-sub-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
 .chat-row-sub {
+  flex: 1;
+  min-width: 0;
   font-size: var(--text-caption);
   color: var(--muted-foreground);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.chat-row.unread .chat-row-title {
+  font-weight: 600;
+}
+.chat-row.unread .chat-row-sub {
+  color: var(--foreground);
+}
+
+.unread-pill {
+  flex-shrink: 0;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 18px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
 }
 
 .chat-rename-input {
@@ -1964,6 +1999,60 @@ button:disabled {
   display: flex;
   flex-direction: column;
   gap: 4px;
+}
+
+.diff-panel {
+  background: var(--background);
+  border-radius: var(--radius);
+  box-shadow: 0 0 0 1px var(--border);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.diff-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: var(--text-caption);
+  color: var(--foreground);
+}
+
+.diff-commits {
+  font-size: var(--text-micro);
+  color: var(--muted-foreground);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.diff-stat,
+.diff-patch {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  box-shadow: inset 0 0 0 1px var(--border);
+  font-size: 11.5px;
+  line-height: 1.48;
+  overflow-x: auto;
+  max-height: 300px;
+  overflow-y: auto;
+}
+
+.diff-add {
+  color: var(--live);
+}
+
+.diff-del {
+  color: var(--destructive);
+}
+
+.diff-hunk {
+  color: var(--primary-ink);
 }
 
 .warn-note {

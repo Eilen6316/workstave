@@ -210,6 +210,15 @@ export interface Messages {
   noSearchResults: string;
   activeMembers: string;
   emptyChatGuide: string;
+  viewDiff: string;
+  hideDiff: string;
+  mergeToMain: string;
+  merging: string;
+  mergedNotice: (target: string, sha: string) => string;
+  diffNoChanges: string;
+  diffTruncated: string;
+  commitsAheadLabel: (n: number) => string;
+  uncommittedFilesLabel: (n: number) => string;
   consoleTitle: string;
   consoleAll: string;
   consoleEmpty: string;
@@ -409,6 +418,15 @@ const zh: Messages = {
   noSearchResults: '没有找到匹配的对话',
   activeMembers: '协作会话成员',
   emptyChatGuide: '在下方输入框直接发消息即可开始。所有对话自动共享当前工作区的共识与任务状态。',
+  viewDiff: '查看改动',
+  hideDiff: '收起改动',
+  mergeToMain: '合并到主分支',
+  merging: '合并中…',
+  mergedNotice: (target, sha) => `已合并到 ${target} (${sha.slice(0, 8)})`,
+  diffNoChanges: '该隔离分支暂无新增代码改动。',
+  diffTruncated: '（Diff 过长，已截断显示前 64KB）',
+  commitsAheadLabel: (n) => `领先 ${n} 个提交`,
+  uncommittedFilesLabel: (n) => `${n} 个未提交文件`,
   consoleTitle: '执行终端',
   consoleAll: '全部',
   consoleEmpty: '暂无实时执行输出。当主助手或 Worker 运行工具、Shell 命令或跨 Agent 委派时，这里会实时打印完整过程。',
@@ -644,6 +662,15 @@ const en: Messages = {
   noSearchResults: 'No matching chats',
   activeMembers: 'Session Members',
   emptyChatGuide: 'Type a message below to start. All chats in this Work share confirmed facts and delegated tasks automatically.',
+  viewDiff: 'View Diff',
+  hideDiff: 'Hide Diff',
+  mergeToMain: 'Merge to Main',
+  merging: 'Merging…',
+  mergedNotice: (target, sha) => `Merged into ${target} (${sha.slice(0, 8)})`,
+  diffNoChanges: 'No code changes on this isolated branch yet.',
+  diffTruncated: '(Diff truncated at 64KB)',
+  commitsAheadLabel: (n) => `${n} commit${n === 1 ? '' : 's'} ahead`,
+  uncommittedFilesLabel: (n) => `${n} uncommitted file${n === 1 ? '' : 's'}`,
   consoleTitle: 'Console',
   consoleAll: 'All',
   consoleEmpty: 'No live execution output yet. Commands, tool calls, and agent handoffs stream here in real time.',

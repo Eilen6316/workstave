@@ -38,6 +38,32 @@ func (d *DB) SetTaskWorktree(ctx context.Context, taskID, worktreePath, worktree
 	return nil
 }
 
+// RecordTaskWorktreeMerged appends a durable task.worktree_merged event after a Worker's
+// isolated Git worktree branch has been merged into the Work's main repository.
+func (d *DB) RecordTaskWorktreeMerged(ctx context.Context, taskID, branch, targetBranch, mergeCommit string, worktreeRemoved bool) error {
+	tx, err := d.sql.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("store: begin worktree merge event for task %q: %w", taskID, err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	var workID string
+	if err := tx.QueryRowContext(ctx, `SELECT work_id FROM tasks WHERE id = ?`, taskID).Scan(&workID); err != nil {
+		return fmt.Errorf("store: task %q: %w", taskID, err)
+	}
+	if err := appendWorkEventTx(ctx, tx, workID, "", taskID, "", "task.worktree_merged", map[string]any{
+		"branch":           branch,
+		"target_branch":    targetBranch,
+		"merge_commit":     mergeCommit,
+		"worktree_removed": worktreeRemoved,
+	}); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("store: commit worktree merge event for task %q: %w", taskID, err)
+	}
+	return nil
+}
+
 // DispatchableTasks returns pending runnable tasks that fit within each Work's
 // max_concurrent_workers cap and the optional globalLimit across all Works (0 = no global cap).
 func (d *DB) DispatchableTasks(ctx context.Context, workID string, globalLimit int) ([]Task, error) {

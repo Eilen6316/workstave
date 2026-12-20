@@ -176,6 +176,8 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("POST /v1/tasks/{taskID}/cancel", s.handleCancelTask)
 	s.mux.HandleFunc("POST /v1/tasks/{taskID}/reconcile", s.handleReconcileTask)
 	s.mux.HandleFunc("POST /v1/tasks/{taskID}/revalidate", s.handleRevalidateTask)
+	s.mux.HandleFunc("GET /v1/tasks/{taskID}/diff", s.handleTaskDiff)
+	s.mux.HandleFunc("POST /v1/tasks/{taskID}/merge", s.handleMergeTaskWorktree)
 }
 
 func writeJSON(w http.ResponseWriter, status int, value any) {

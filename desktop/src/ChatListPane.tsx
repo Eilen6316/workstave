@@ -22,6 +22,7 @@ interface ChatListPaneProps {
   conversations: Conversation[];
   archivedConversations: Conversation[];
   selectedConvID: string;
+  unreadByConv: Record<string, number>;
   status: WorkQueueStatus | null;
   topology: WorkTopology | null;
   onSelectWork: (workID: string) => void;
@@ -73,6 +74,7 @@ export function ChatListPane({
   conversations,
   archivedConversations,
   selectedConvID,
+  unreadByConv,
   status,
   topology,
   onSelectWork,
@@ -470,13 +472,14 @@ export function ChatListPane({
                   const isQueued =
                     status?.pending_items?.some((item) => item.conversation_id === c.ID) ?? false;
                   const count = msgCountByConv.get(c.ID) ?? 0;
+                  const unread = unreadByConv[c.ID] ?? 0;
                   const tone = avatarToneFor(c.ID);
                   const isRenaming = renamingConvID === c.ID;
 
                   return (
                     <div
                       key={c.ID}
-                      className={`chat-row ${active ? 'active' : ''}`}
+                      className={`chat-row ${active ? 'active' : ''} ${unread > 0 ? 'unread' : ''}`}
                       onClick={() => {
                         if (!isRenaming) onSelectConversation(c.ID);
                       }}
@@ -520,14 +523,19 @@ export function ChatListPane({
                           </span>
                         </div>
 
-                        <div className="chat-row-sub">
-                          {isProcessing
-                            ? t.mainProcessing
-                            : isQueued
-                            ? t.queuedHint
-                            : `${formatHarnessName(selectedWork.MainHarness)} · ${
-                                folderBase(selectedWork.WorkingDir) || selectedWork.ID
-                              }`}
+                        <div className="chat-row-sub-row">
+                          <span className="chat-row-sub">
+                            {isProcessing
+                              ? t.mainProcessing
+                              : isQueued
+                              ? t.queuedHint
+                              : `${formatHarnessName(selectedWork.MainHarness)} · ${
+                                  folderBase(selectedWork.WorkingDir) || selectedWork.ID
+                                }`}
+                          </span>
+                          {unread > 0 && (
+                            <span className="unread-pill">{unread > 99 ? '99+' : unread}</span>
+                          )}
                         </div>
                       </div>
 

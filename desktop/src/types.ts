@@ -184,6 +184,30 @@ export interface TaskDetail {
   runs: TaskRunRecord[];
 }
 
+export interface TaskDiffSummary {
+  has_worktree: boolean;
+  branch: string;
+  target_branch: string;
+  target_dirty: boolean;
+  branch_head?: string;
+  commits_ahead: number;
+  commit_summaries?: string[];
+  uncommitted_files?: string[];
+  stat?: string;
+  patch?: string;
+  patch_truncated?: boolean;
+  can_merge: boolean;
+  merge_blocked_note?: string;
+}
+
+export interface TaskMergeResult {
+  merged: boolean;
+  branch: string;
+  target_branch: string;
+  merge_commit: string;
+  worktree_removed: boolean;
+}
+
 export interface WorkNotification {
   kind: string;
   work_id: string;
@@ -361,6 +385,8 @@ export interface WorkstaveAPI {
     taskID: string,
     payload: { input_refs: TaskInputRef[]; reset_to_pending: boolean }
   ): Promise<Task>;
+  getTaskDiff(taskID: string): Promise<TaskDiffSummary>;
+  mergeTaskWorktree(taskID: string, cleanupWorktree?: boolean): Promise<TaskMergeResult>;
   listEvents(workID: string, after?: number, limit?: number): Promise<{ work_id: string; events: WorkEvent[] }>;
   subscribeEvents(workID: string, afterCursor?: number): Promise<{ subscribed: boolean }>;
   unsubscribeEvents(): Promise<{ subscribed: boolean }>;
