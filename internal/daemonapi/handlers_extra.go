@@ -6,6 +6,7 @@ import (
 	"net/http"
 
 	"workstave/internal/store"
+	"workstave/internal/workflow"
 )
 
 func (s *Server) handleListWorks(w http.ResponseWriter, r *http.Request) {
@@ -195,8 +196,9 @@ func (s *Server) handleWorkConsole(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleUpdateDelegationPolicy(w http.ResponseWriter, r *http.Request) {
 	workID := r.PathValue("workID")
 	var req struct {
-		WorkerHarnesses []string `json:"worker_harnesses"`
-		DelegationMode  string   `json:"delegation_mode"`
+		WorkerHarnesses      []string `json:"worker_harnesses"`
+		DelegationMode       string   `json:"delegation_mode"`
+		MaxConcurrentWorkers *int     `json:"max_concurrent_workers,omitempty"`
 	}
 	if err := decodeJSON(r, &req); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
@@ -206,6 +208,13 @@ func (s *Server) handleUpdateDelegationPolicy(w http.ResponseWriter, r *http.Req
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
+	}
+	if req.MaxConcurrentWorkers != nil {
+		updated, err = s.db.SetWorkMaxConcurrentWorkers(r.Context(), workID, *req.MaxConcurrentWorkers)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
 	}
 	writeJSON(w, http.StatusOK, updated)
 }
@@ -236,7 +245,7 @@ func (s *Server) handleApproveTask(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleDeleteTask(w http.ResponseWriter, r *http.Request) {
 	taskID := r.PathValue("taskID")
-	if err := s.db.DeleteTask(r.Context(), taskID); err != nil {
+	if err := workflow.DeleteTask(r.Context(), s.db, taskID); err != nil {
 		code := http.StatusConflict
 		if errors.Is(err, sql.ErrNoRows) {
 			code = http.StatusNotFound

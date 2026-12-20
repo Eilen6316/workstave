@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"workstave/internal/outcome"
 	"workstave/internal/store"
 )
 
@@ -282,4 +283,95 @@ func readOneSSEEvent(t *testing.T, scanner *bufio.Scanner) (string, string) {
 	}
 	t.Fatal("SSE stream ended before an event arrived")
 	return "", ""
+}
+
+func TestDelegationPolicyConcurrencyAndWorkerEventMessages(t *testing.T) {
+	ctx := context.Background()
+	srv, db, ts := openTestAPI(t)
+
+	if err := db.CreateWorkWithHarness(ctx, "work-api-pol", "main-pol", "claude-code", t.TempDir()); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.CreateConversation(ctx, "conv-pol", "work-api-pol"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.AcceptUserMessage(ctx, "msg-origin-pol", "conv-pol", "Delegate task", nil); err != nil {
+		t.Fatal(err)
+	}
+
+	// Update delegation policy including max_concurrent_workers=3.
+	body := `{"worker_harnesses":["codex"],"delegation_mode":"auto","max_concurrent_workers":3}`
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, ts.URL+"/v1/works/work-api-pol/delegation-policy", bytes.NewBufferString(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer "+srv.Token())
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("delegation-policy status=%d, want 200", resp.StatusCode)
+	}
+	var updated store.Work
+	if err := json.NewDecoder(resp.Body).Decode(&updated); err != nil {
+		t.Fatal(err)
+	}
+	if updated.MaxConcurrentWorkers != 3 {
+		t.Fatalf("MaxConcurrentWorkers=%d, want 3", updated.MaxConcurrentWorkers)
+	}
+
+	// Status endpoint reflects max_concurrent_workers.
+	client := NewClient(RuntimeInfo{URL: ts.URL, Token: srv.Token()})
+	status, err := client.WorkStatus(ctx, "work-api-pol")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if status.MaxConcurrentWorkers != 3 {
+		t.Fatalf("WorkStatus.MaxConcurrentWorkers=%d, want 3", status.MaxConcurrentWorkers)
+	}
+
+	// Enqueue a worker_event completion review and verify messages endpoint exposes SourceKind.
+	if _, _, err := db.CreateTask(ctx, store.TaskSpec{
+		ID: "task-pol-1", WorkID: "work-api-pol", OpID: "op-pol-1", Title: "Check API", Goal: "Verify endpoint",
+		Harness: "codex", WorkerSessionID: "ws-pol-1", ControllerEpoch: 1, SourceMessageID: "msg-origin-pol",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.BeginTaskRun(ctx, store.TaskRunStart{
+		TaskID: "task-pol-1", RunID: "r-pol-1", OpID: "op-r-pol-1", Harness: "codex", WorkingDir: t.TempDir(), IntentHash: "ih-pol-1",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.CompleteTaskRun(ctx, "task-pol-1", "r-pol-1", outcome.Completed, "API verified."); err != nil {
+		t.Fatal(err)
+	}
+	if _, enqueued, err := db.EnqueueTaskCompletionReview(ctx, "task-pol-1", "r-pol-1"); err != nil || !enqueued {
+		t.Fatalf("EnqueueTaskCompletionReview=(%v,%v)", enqueued, err)
+	}
+
+	msgReq, err := http.NewRequestWithContext(ctx, http.MethodGet, ts.URL+"/v1/conversations/conv-pol/messages", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	msgReq.Header.Set("Authorization", "Bearer "+srv.Token())
+	msgResp, err := http.DefaultClient.Do(msgReq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer msgResp.Body.Close()
+	if msgResp.StatusCode != http.StatusOK {
+		t.Fatalf("messages status=%d, want 200", msgResp.StatusCode)
+	}
+	var payload struct {
+		Messages []store.Message `json:"messages"`
+	}
+	if err := json.NewDecoder(msgResp.Body).Decode(&payload); err != nil {
+		t.Fatal(err)
+	}
+	if len(payload.Messages) != 2 || payload.Messages[1].SourceKind != "worker_event" {
+		t.Fatalf("messages=%+v, want 2 messages with second SourceKind=worker_event", payload.Messages)
+	}
 }

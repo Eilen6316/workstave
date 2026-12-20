@@ -36,17 +36,18 @@ type QueueItem struct {
 // WorkQueueStatus is a consistent Fast Path snapshot of Main activity, queue depth, pause state,
 // and Task counts for one Work.
 type WorkQueueStatus struct {
-	WorkID             string         `json:"work_id"`
-	Revision           int64          `json:"revision"`
-	ControllerEpoch    int64          `json:"controller_epoch"`
-	MainHarness        string         `json:"main_harness"`
-	Paused             bool           `json:"paused"`
-	MainState          string         `json:"main_state"` // idle, processing, blocked_unknown
-	PendingCount       int            `json:"pending_count"`
-	UnresolvedRunCount int            `json:"unresolved_run_count"`
-	ActiveItem         *QueueItem     `json:"active_item,omitempty"`
-	PendingItems       []QueueItem    `json:"pending_items"`
-	TaskCounts         map[string]int `json:"task_counts"`
+	WorkID               string         `json:"work_id"`
+	Revision             int64          `json:"revision"`
+	ControllerEpoch      int64          `json:"controller_epoch"`
+	MainHarness          string         `json:"main_harness"`
+	Paused               bool           `json:"paused"`
+	MaxConcurrentWorkers int            `json:"max_concurrent_workers"`
+	MainState            string         `json:"main_state"` // idle, processing, blocked_unknown
+	PendingCount         int            `json:"pending_count"`
+	UnresolvedRunCount   int            `json:"unresolved_run_count"`
+	ActiveItem           *QueueItem     `json:"active_item,omitempty"`
+	PendingItems         []QueueItem    `json:"pending_items"`
+	TaskCounts           map[string]int `json:"task_counts"`
 }
 
 func appendWorkEventTx(ctx context.Context, tx *sql.Tx, workID, conversationID, taskID, runID, eventType string, payload any) error {
@@ -112,13 +113,17 @@ func (d *DB) WorkQueueStatus(ctx context.Context, workID string) (WorkQueueStatu
 		PendingItems: make([]QueueItem, 0),
 		TaskCounts:   make(map[string]int),
 	}
-	var paused int
-	if err := tx.QueryRowContext(ctx, `SELECT w.revision, w.controller_epoch, w.main_harness, COALESCE(p.paused, 0)
+	var paused, maxWorkers int
+	if err := tx.QueryRowContext(ctx, `SELECT w.revision, w.controller_epoch, w.main_harness, w.max_concurrent_workers, COALESCE(p.paused, 0)
 		FROM works w LEFT JOIN work_pause p ON p.work_id = w.id WHERE w.id = ?`, workID).
-		Scan(&status.Revision, &status.ControllerEpoch, &status.MainHarness, &paused); err != nil {
+		Scan(&status.Revision, &status.ControllerEpoch, &status.MainHarness, &maxWorkers, &paused); err != nil {
 		return WorkQueueStatus{}, fmt.Errorf("store: read Work %q status: %w", workID, err)
 	}
 	status.Paused = paused == 1
+	if maxWorkers <= 0 {
+		maxWorkers = DefaultMaxConcurrentWorkers
+	}
+	status.MaxConcurrentWorkers = maxWorkers
 
 	var unknownRuns, inFlightRuns int
 	if err := tx.QueryRowContext(ctx, `SELECT

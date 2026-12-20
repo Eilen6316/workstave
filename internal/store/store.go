@@ -7,6 +7,8 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"path/filepath"
+	"strings"
 
 	_ "modernc.org/sqlite"
 )
@@ -29,6 +31,7 @@ CREATE TABLE IF NOT EXISTS works (
 	main_model      TEXT NOT NULL DEFAULT '',
 	worker_harnesses TEXT NOT NULL DEFAULT '',
 	delegation_mode TEXT NOT NULL DEFAULT 'auto' CHECK (delegation_mode IN ('auto','manual')),
+	max_concurrent_workers INTEGER NOT NULL DEFAULT 0,
 	working_dir     TEXT NOT NULL DEFAULT '',
 	revision        INTEGER NOT NULL DEFAULT 0,
 	controller_epoch INTEGER NOT NULL DEFAULT 1,
@@ -51,6 +54,7 @@ CREATE TABLE IF NOT EXISTS messages (
 	work_id         TEXT NOT NULL REFERENCES works(id),
 	conversation_id TEXT NOT NULL REFERENCES conversations(id),
 	role            TEXT NOT NULL CHECK (role IN ('user','assistant')),
+	source_kind     TEXT NOT NULL DEFAULT 'user',
 	body            TEXT NOT NULL,
 	reply_to        TEXT REFERENCES messages(id),
 	created_at      INTEGER NOT NULL
@@ -167,6 +171,8 @@ CREATE TABLE IF NOT EXISTS tasks (
 	harness             TEXT NOT NULL CHECK (length(trim(harness)) > 0),
 	model               TEXT NOT NULL DEFAULT '',
 	working_dir         TEXT NOT NULL DEFAULT '',
+	worktree_path       TEXT NOT NULL DEFAULT '',
+	worktree_branch     TEXT NOT NULL DEFAULT '',
 	worker_session_id   TEXT NOT NULL UNIQUE REFERENCES sessions(id),
 	current_run_id      TEXT REFERENCES runs(id),
 	state               TEXT NOT NULL CHECK (state IN ('pending','waiting_deps','running','pending_acceptance','completed','failed','cancelled','needs_reconciliation')),
@@ -217,13 +223,23 @@ CREATE INDEX IF NOT EXISTS task_artifacts_by_task ON task_artifacts(task_id, cre
 
 // DB is an open store.
 type DB struct {
-	sql *sql.DB
+	sql  *sql.DB
+	path string
+}
+
+// Dir returns the directory containing the SQLite database file, or an empty string for
+// in-memory databases.
+func (d *DB) Dir() string {
+	if d == nil || d.path == "" || d.path == ":memory:" || strings.HasPrefix(d.path, "file::memory:") {
+		return ""
+	}
+	return filepath.Dir(d.path)
 }
 
 // schemaVersion is stored in PRAGMA user_version. Open refuses a database whose version is
 // newer than this, so an older binary never writes into a schema it does not understand.
 // Databases created before versioning have user_version 0 and are stamped on first open.
-const schemaVersion = 16
+const schemaVersion = 17
 
 // IsSupportedHarness reports whether name is a recognized Harness identifier accepted at
 // store boundaries. Adding a Harness requires updating only this boundary and the adapter,
@@ -289,7 +305,7 @@ func Open(ctx context.Context, path string) (*DB, error) {
 		_ = db.Close()
 		return nil, fmt.Errorf("store: stamp schema version: %w", err)
 	}
-	return &DB{sql: db}, nil
+	return &DB{sql: db, path: path}, nil
 }
 
 // OpenControl opens an existing current-schema database for a short control or message
@@ -319,7 +335,7 @@ func OpenControl(ctx context.Context, path string) (*DB, error) {
 	if n != 1 {
 		return closeOnError(fmt.Errorf("store: control pause state is unavailable"))
 	}
-	return &DB{sql: db}, nil
+	return &DB{sql: db, path: path}, nil
 }
 
 // checkVersion refuses a database written by a newer schema before anything is changed.

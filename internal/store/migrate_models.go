@@ -14,9 +14,13 @@ func migrateModels(ctx context.Context, db *sql.DB) error {
 		{"works", "main_model", "main_model TEXT NOT NULL DEFAULT ''"},
 		{"works", "worker_harnesses", "worker_harnesses TEXT NOT NULL DEFAULT ''"},
 		{"works", "delegation_mode", "delegation_mode TEXT NOT NULL DEFAULT 'auto'"},
+		{"works", "max_concurrent_workers", "max_concurrent_workers INTEGER NOT NULL DEFAULT 0"},
 		{"tasks", "model", "model TEXT NOT NULL DEFAULT ''"},
+		{"tasks", "worktree_path", "worktree_path TEXT NOT NULL DEFAULT ''"},
+		{"tasks", "worktree_branch", "worktree_branch TEXT NOT NULL DEFAULT ''"},
 		{"tasks", "approval_pending", "approval_pending INTEGER NOT NULL DEFAULT 0"},
 		{"conversations", "title", "title TEXT NOT NULL DEFAULT ''"},
+		{"messages", "source_kind", "source_kind TEXT NOT NULL DEFAULT 'user'"},
 		{"works", "archived_at", "archived_at INTEGER"},
 		{"conversations", "archived_at", "archived_at INTEGER"},
 		{"runs", "reconciled_at", "reconciled_at INTEGER"},
@@ -190,12 +194,14 @@ func (d *DB) SwitchWorkMainHarness(ctx context.Context, workID, harness, model s
 	}
 
 	var updated Work
-	if err := tx.QueryRowContext(ctx, `SELECT id, main_session_id, main_harness, main_model, working_dir, revision, controller_epoch, created_at
+	var rawWorkers string
+	if err := tx.QueryRowContext(ctx, `SELECT id, main_session_id, main_harness, main_model, worker_harnesses, delegation_mode, max_concurrent_workers, working_dir, revision, controller_epoch, created_at
 		FROM works WHERE id = ?`, workID).
-		Scan(&updated.ID, &updated.MainSessionID, &updated.MainHarness, &updated.MainModel,
+		Scan(&updated.ID, &updated.MainSessionID, &updated.MainHarness, &updated.MainModel, &rawWorkers, &updated.DelegationMode, &updated.MaxConcurrentWorkers,
 			&updated.WorkingDir, &updated.Revision, &updated.ControllerEpoch, &updated.CreatedAt); err != nil {
 		return Work{}, fmt.Errorf("store: reload Work %q after Harness switch: %w", workID, err)
 	}
+	updated.WorkerHarnesses = parseWorkerHarnesses(rawWorkers)
 	if err := tx.Commit(); err != nil {
 		return Work{}, fmt.Errorf("store: commit Main Harness switch for Work %q: %w", workID, err)
 	}

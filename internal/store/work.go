@@ -7,19 +7,32 @@ import (
 	"fmt"
 )
 
+// DefaultMaxConcurrentWorkers is the per-Work concurrent Worker limit applied when
+// Work.MaxConcurrentWorkers is 0 (unset).
+const DefaultMaxConcurrentWorkers = 2
+
 // Work is the authority boundary and owns one logical Main session.
 type Work struct {
-	ID              string
-	MainSessionID   string
-	MainHarness     string
-	MainModel       string
-	WorkerHarnesses []string
-	DelegationMode  string // auto or manual
-	WorkingDir      string
-	Revision        int64
-	ControllerEpoch int64
-	CreatedAt       int64
-	ArchivedAt      int64
+	ID                   string
+	MainSessionID        string
+	MainHarness          string
+	MainModel            string
+	WorkerHarnesses      []string
+	DelegationMode       string // auto or manual
+	MaxConcurrentWorkers int
+	WorkingDir           string
+	Revision             int64
+	ControllerEpoch      int64
+	CreatedAt            int64
+	ArchivedAt           int64
+}
+
+// EffectiveMaxConcurrentWorkers returns the enforced per-Work concurrent Worker limit.
+func (w Work) EffectiveMaxConcurrentWorkers() int {
+	if w.MaxConcurrentWorkers <= 0 {
+		return DefaultMaxConcurrentWorkers
+	}
+	return w.MaxConcurrentWorkers
 }
 
 // Conversation has its own message history and belongs to exactly one Work.
@@ -118,8 +131,8 @@ func (d *DB) CreateWorkWithHarness(ctx context.Context, workID, mainSessionID, m
 func (d *DB) Work(ctx context.Context, workID string) (Work, error) {
 	var w Work
 	var rawWorkers string
-	err := d.sql.QueryRowContext(ctx, `SELECT id, main_session_id, main_harness, main_model, worker_harnesses, delegation_mode, working_dir, revision, controller_epoch, created_at, COALESCE(archived_at, 0) FROM works WHERE id = ?`, workID).
-		Scan(&w.ID, &w.MainSessionID, &w.MainHarness, &w.MainModel, &rawWorkers, &w.DelegationMode, &w.WorkingDir, &w.Revision, &w.ControllerEpoch, &w.CreatedAt, &w.ArchivedAt)
+	err := d.sql.QueryRowContext(ctx, `SELECT id, main_session_id, main_harness, main_model, worker_harnesses, delegation_mode, max_concurrent_workers, working_dir, revision, controller_epoch, created_at, COALESCE(archived_at, 0) FROM works WHERE id = ?`, workID).
+		Scan(&w.ID, &w.MainSessionID, &w.MainHarness, &w.MainModel, &rawWorkers, &w.DelegationMode, &w.MaxConcurrentWorkers, &w.WorkingDir, &w.Revision, &w.ControllerEpoch, &w.CreatedAt, &w.ArchivedAt)
 	if err != nil {
 		return Work{}, fmt.Errorf("store: work %q: %w", workID, err)
 	}
@@ -134,7 +147,7 @@ func (d *DB) Works(ctx context.Context) ([]Work, error) {
 
 // WorksList lists persisted Works, optionally including archived Works.
 func (d *DB) WorksList(ctx context.Context, includeArchived bool) ([]Work, error) {
-	query := `SELECT id, main_session_id, main_harness, main_model, worker_harnesses, delegation_mode, working_dir, revision, controller_epoch, created_at, COALESCE(archived_at, 0) FROM works`
+	query := `SELECT id, main_session_id, main_harness, main_model, worker_harnesses, delegation_mode, max_concurrent_workers, working_dir, revision, controller_epoch, created_at, COALESCE(archived_at, 0) FROM works`
 	if !includeArchived {
 		query += ` WHERE archived_at IS NULL`
 	}
@@ -148,7 +161,7 @@ func (d *DB) WorksList(ctx context.Context, includeArchived bool) ([]Work, error
 	for rows.Next() {
 		var w Work
 		var rawWorkers string
-		if err := rows.Scan(&w.ID, &w.MainSessionID, &w.MainHarness, &w.MainModel, &rawWorkers, &w.DelegationMode, &w.WorkingDir, &w.Revision, &w.ControllerEpoch, &w.CreatedAt, &w.ArchivedAt); err != nil {
+		if err := rows.Scan(&w.ID, &w.MainSessionID, &w.MainHarness, &w.MainModel, &rawWorkers, &w.DelegationMode, &w.MaxConcurrentWorkers, &w.WorkingDir, &w.Revision, &w.ControllerEpoch, &w.CreatedAt, &w.ArchivedAt); err != nil {
 			return nil, fmt.Errorf("store: scan work: %w", err)
 		}
 		w.WorkerHarnesses = parseWorkerHarnesses(rawWorkers)
@@ -391,7 +404,7 @@ func (d *DB) WorkFactHistory(ctx context.Context, workID, kind, key string) ([]W
 // ConversationMessages returns one Conversation's messages in submission order, including
 // the mailbox state of each user input.
 func (d *DB) ConversationMessages(ctx context.Context, conversationID string) ([]Message, error) {
-	rows, err := d.sql.QueryContext(ctx, `SELECT m.id, m.work_id, m.conversation_id, m.role, m.body,
+	rows, err := d.sql.QueryContext(ctx, `SELECT m.id, m.work_id, m.conversation_id, m.role, m.source_kind, m.body,
 		COALESCE(m.reply_to,''), m.created_at, COALESCE(b.state,'completed'), COALESCE(b.result,''), COALESCE(b.result_detail,'')
 		FROM messages m LEFT JOIN mailbox b ON b.message_id = CASE WHEN m.role = 'user' THEN m.id ELSE m.reply_to END
 	WHERE m.conversation_id = ? ORDER BY COALESCE(b.sequence, 0), CASE m.role WHEN 'assistant' THEN 1 ELSE 0 END, m.id`, conversationID)
@@ -402,7 +415,7 @@ func (d *DB) ConversationMessages(ctx context.Context, conversationID string) ([
 	var messages []Message
 	for rows.Next() {
 		var m Message
-		if err := rows.Scan(&m.ID, &m.WorkID, &m.ConversationID, &m.Role, &m.Body, &m.ReplyTo, &m.CreatedAt,
+		if err := rows.Scan(&m.ID, &m.WorkID, &m.ConversationID, &m.Role, &m.SourceKind, &m.Body, &m.ReplyTo, &m.CreatedAt,
 			&m.MailboxState, &m.MailboxResult, &m.MailboxResultDetail); err != nil {
 			return nil, fmt.Errorf("store: scan Conversation message: %w", err)
 		}
@@ -420,6 +433,7 @@ type Message struct {
 	WorkID              string
 	ConversationID      string
 	Role                string
+	SourceKind          string
 	Body                string
 	ReplyTo             string
 	CreatedAt           int64

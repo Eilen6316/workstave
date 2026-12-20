@@ -22,6 +22,7 @@ type MailboxItem struct {
 	State                  string
 	Result                 string
 	ResultDetail           string
+	SourceKind             string
 	Body                   string
 }
 
@@ -182,7 +183,7 @@ func (d *DB) acceptUserMessage(ctx context.Context, messageID, conversationID, r
 		return MailboxItem{}, fmt.Errorf("store: commit user message acceptance %q: %w", messageID, err)
 	}
 	return MailboxItem{Sequence: sequence, WorkID: workID, ConversationID: conversationID, MessageID: messageID, OpID: opID, Harness: harness,
-		CrossHarnessExperiment: experiment, State: "pending", Body: body}, nil
+		CrossHarnessExperiment: experiment, State: "pending", SourceKind: "user", Body: body}, nil
 }
 
 // ClaimNextMailbox moves the oldest pending input to processing and applies its explicitly
@@ -215,7 +216,7 @@ func (d *DB) ClaimNextMailbox(ctx context.Context, workID string) (MailboxItem, 
 	if err != nil {
 		return MailboxItem{}, false, fmt.Errorf("store: claim next Mailbox input for Work %q: %w", workID, err)
 	}
-	if err := tx.QueryRowContext(ctx, `SELECT body FROM messages WHERE id = ?`, item.MessageID).Scan(&item.Body); err != nil {
+	if err := tx.QueryRowContext(ctx, `SELECT source_kind, body FROM messages WHERE id = ?`, item.MessageID).Scan(&item.SourceKind, &item.Body); err != nil {
 		return MailboxItem{}, false, fmt.Errorf("store: read claimed Mailbox message %q: %w", item.MessageID, err)
 	}
 	if err := applyMessageFacts(ctx, tx, item.WorkID, item.MessageID); err != nil {
@@ -351,10 +352,10 @@ func (d *DB) RecoverMailboxOnStart(ctx context.Context) error {
 func (d *DB) MailboxByMessage(ctx context.Context, messageID string) (MailboxItem, error) {
 	var item MailboxItem
 	err := d.sql.QueryRowContext(ctx, `SELECT b.sequence, b.work_id, b.conversation_id, b.message_id, b.op_id, b.harness, b.harness_experiment, b.state,
-		COALESCE(b.result,''), COALESCE(b.result_detail,''), m.body
+		COALESCE(b.result,''), COALESCE(b.result_detail,''), m.source_kind, m.body
 		FROM mailbox b JOIN messages m ON m.id = b.message_id WHERE b.message_id = ?`, messageID).
 		Scan(&item.Sequence, &item.WorkID, &item.ConversationID, &item.MessageID, &item.OpID, &item.Harness, &item.CrossHarnessExperiment, &item.State,
-			&item.Result, &item.ResultDetail, &item.Body)
+			&item.Result, &item.ResultDetail, &item.SourceKind, &item.Body)
 	if err != nil {
 		return MailboxItem{}, fmt.Errorf("store: Mailbox message %q: %w", messageID, err)
 	}
@@ -381,9 +382,9 @@ func (d *DB) ReturnMailboxToPending(ctx context.Context, sequence int64) error {
 // MessageByID returns a persisted message for one Conversation response.
 func (d *DB) MessageByID(ctx context.Context, messageID string) (Message, error) {
 	var m Message
-	err := d.sql.QueryRowContext(ctx, `SELECT id, work_id, conversation_id, role, body, COALESCE(reply_to,''), created_at
+	err := d.sql.QueryRowContext(ctx, `SELECT id, work_id, conversation_id, role, source_kind, body, COALESCE(reply_to,''), created_at
 		FROM messages WHERE id = ?`, messageID).
-		Scan(&m.ID, &m.WorkID, &m.ConversationID, &m.Role, &m.Body, &m.ReplyTo, &m.CreatedAt)
+		Scan(&m.ID, &m.WorkID, &m.ConversationID, &m.Role, &m.SourceKind, &m.Body, &m.ReplyTo, &m.CreatedAt)
 	if err != nil {
 		return Message{}, fmt.Errorf("store: message %q: %w", messageID, err)
 	}

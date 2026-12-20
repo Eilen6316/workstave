@@ -78,3 +78,51 @@ func TestWorktreeCreatePinVerifyAndRemove(t *testing.T) {
 		t.Fatalf("pinned commit unreadable after worktree removal: %v", err)
 	}
 }
+
+func TestEnsureWorktreeAndRepoDetection(t *testing.T) {
+	ctx := context.Background()
+	nonGit := t.TempDir()
+	if _, err := RepoRoot(ctx, nonGit); err == nil {
+		t.Fatal("RepoRoot succeeded on non-git directory")
+	}
+
+	repo := initTestRepo(t)
+	subDir := filepath.Join(repo, "sub")
+	if err := os.MkdirAll(subDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	root, err := RepoRoot(ctx, subDir)
+	if err != nil {
+		t.Fatalf("RepoRoot(subDir): %v", err)
+	}
+	if filepath.Clean(root) != filepath.Clean(repo) {
+		t.Fatalf("RepoRoot=%q, want %q", root, repo)
+	}
+	head, ok := HasHeadCommit(ctx, repo)
+	if !ok || len(head) != 40 {
+		t.Fatalf("HasHeadCommit=(%q,%v), want valid 40-char SHA", head, ok)
+	}
+
+	wtDir := filepath.Join(t.TempDir(), "nested", "wt-task-a")
+	branch := "workstave/task-" + SanitizeName("task/a:1")
+	base1, created1, err := EnsureWorktree(ctx, repo, wtDir, branch)
+	if err != nil || !created1 || base1 != head {
+		t.Fatalf("first EnsureWorktree=(%q,%v,%v), want (%q,true,nil)", base1, created1, err, head)
+	}
+	// Reusing existing worktree succeeds without recreating.
+	base2, created2, err := EnsureWorktree(ctx, repo, wtDir, branch)
+	if err != nil || created2 || base2 != head {
+		t.Fatalf("second EnsureWorktree=(%q,%v,%v), want (%q,false,nil)", base2, created2, err, head)
+	}
+	// Removing worktree while keeping branch, then calling EnsureWorktree reattaches the branch.
+	if err := Remove(ctx, repo, wtDir); err != nil {
+		t.Fatalf("Remove: %v", err)
+	}
+	base3, created3, err := EnsureWorktree(ctx, repo, wtDir, branch)
+	if err != nil || !created3 || base3 != head {
+		t.Fatalf("reattach EnsureWorktree=(%q,%v,%v), want (%q,true,nil)", base3, created3, err, head)
+	}
+	if err := Remove(ctx, repo, wtDir); err != nil {
+		t.Fatalf("final Remove: %v", err)
+	}
+}

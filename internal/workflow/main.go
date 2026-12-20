@@ -19,6 +19,7 @@ var factLine = regexp.MustCompile(`(?im)^\s*(Confirmed|Candidate)\s+(requirement
 type inputSnapshot struct {
 	Context        store.MainContext `json:"context"`
 	SourceMessage  string            `json:"source_message_id"`
+	SourceKind     string            `json:"source_kind,omitempty"`
 	ConversationID string            `json:"conversation_id"`
 	CurrentInput   string            `json:"current_input"`
 }
@@ -114,7 +115,7 @@ func ProcessPendingWithStream(ctx context.Context, db *store.DB, workID, working
 			return errorsReturnPending(ctx, db, item.Sequence, err)
 		}
 		snapshot := inputSnapshot{
-			Context: state, SourceMessage: item.MessageID, ConversationID: item.ConversationID, CurrentInput: item.Body,
+			Context: state, SourceMessage: item.MessageID, SourceKind: item.SourceKind, ConversationID: item.ConversationID, CurrentInput: item.Body,
 		}
 		encoded, err := json.Marshal(snapshot)
 		if err != nil {
@@ -270,12 +271,17 @@ func compilePrompt(input inputSnapshot) string {
 			fmt.Fprintf(&b, "Message %s from %s, Kernel processing result %s, detail %s\n%s\n", message.ID, message.Role, message.MailboxResult, message.MailboxResultDetail, message.Body)
 		}
 	}
-	fmt.Fprintf(&b, "Current user message from Conversation %s:\n%s\n", input.ConversationID, input.CurrentInput)
-	b.WriteString("The reply field must contain only a direct answer to the current user message, grounded in relevant Work facts. Begin with the answer itself. Do not include a self-introduction, role confirmation, preface, or meta-commentary. Return only JSON matching the requested shape. Do not use tools for this request.")
-	b.WriteString("\nUse normalized canonical Work fact keys. Use requirement/auth_method for an authentication method, requirement/export_format for an export format, and decision/access_token_ttl for an access-token lifetime. For revisions, preserve the existing fact key exactly.")
-	b.WriteString("\nWhen the user delegates a decision, choose and record one concrete value. For access-token lifetime, use a specific duration such as 30 minutes or 60 minutes. Do not confirm vague placeholders such as standard_convention or an unspecified range.")
-	if len(input.Context.History) == 0 {
-		b.WriteString("\nAlso include conversation_title: a concise 4-14 character title in the same language as the user message that summarizes the user's intent for this conversation (no quotes or trailing punctuation).")
+	if input.SourceKind == "worker_event" {
+		fmt.Fprintf(&b, "Kernel Worker completion event for Conversation %s:\n%s\n", input.ConversationID, input.CurrentInput)
+		b.WriteString("Review this finished Worker Task against the authoritative task list and acceptance criteria. If the task state is pending_acceptance, needs_revalidation is false, and the Worker output satisfies the acceptance criteria, propose task_actions [{\"action\":\"accept\",\"task_id\":\"<id>\"}]. If state is failed, explain the failure and propose retry only when safe. If state is needs_reconciliation, NEVER accept or retry it; clearly inform the user that manual reconciliation is required. Keep changes empty unless grounded in verified facts, set input_assessment to \"other\", and write a concise user-facing progress report in reply. Return only JSON matching the requested shape. Do not use tools for this request.")
+	} else {
+		fmt.Fprintf(&b, "Current user message from Conversation %s:\n%s\n", input.ConversationID, input.CurrentInput)
+		b.WriteString("The reply field must contain only a direct answer to the current user message, grounded in relevant Work facts. Begin with the answer itself. Do not include a self-introduction, role confirmation, preface, or meta-commentary. Return only JSON matching the requested shape. Do not use tools for this request.")
+		b.WriteString("\nUse normalized canonical Work fact keys. Use requirement/auth_method for an authentication method, requirement/export_format for an export format, and decision/access_token_ttl for an access-token lifetime. For revisions, preserve the existing fact key exactly.")
+		b.WriteString("\nWhen the user delegates a decision, choose and record one concrete value. For access-token lifetime, use a specific duration such as 30 minutes or 60 minutes. Do not confirm vague placeholders such as standard_convention or an unspecified range.")
+		if len(input.Context.History) == 0 {
+			b.WriteString("\nAlso include conversation_title: a concise 4-14 character title in the same language as the user message that summarizes the user's intent for this conversation (no quotes or trailing punctuation).")
+		}
 	}
 	return b.String()
 }

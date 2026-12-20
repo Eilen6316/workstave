@@ -7,9 +7,94 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 )
+
+// SanitizeName turns an arbitrary Work, Task, or Run identifier into a safe path/branch token.
+func SanitizeName(id string) string {
+	var b strings.Builder
+	b.Grow(len(id))
+	for _, r := range id {
+		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '-' || r == '_' || r == '.' {
+			b.WriteRune(r)
+		} else {
+			b.WriteByte('-')
+		}
+	}
+	out := strings.Trim(b.String(), ".-")
+	if out == "" {
+		return "work"
+	}
+	return out
+}
+
+// RepoRoot returns the top-level Git repository directory containing dir.
+func RepoRoot(ctx context.Context, dir string) (string, error) {
+	if strings.TrimSpace(dir) == "" {
+		return "", fmt.Errorf("worktree: dir is required")
+	}
+	out, err := runGit(ctx, dir, "rev-parse", "--show-toplevel")
+	if err != nil {
+		return "", fmt.Errorf("worktree: inspect git root for %q: %w", dir, err)
+	}
+	root := strings.TrimSpace(out)
+	if root == "" {
+		return "", fmt.Errorf("worktree: empty git root for %q", dir)
+	}
+	return filepath.Clean(root), nil
+}
+
+// HasHeadCommit reports whether repoDir has a valid HEAD commit and returns its SHA.
+func HasHeadCommit(ctx context.Context, repoDir string) (string, bool) {
+	sha, err := HeadCommit(ctx, repoDir)
+	if err != nil || sha == "" {
+		return "", false
+	}
+	return sha, true
+}
+
+// EnsureWorktree creates or reuses an isolated Git worktree at worktreeDir on branchName.
+// If worktreeDir is already a valid Git work tree, it is reused without recreating it.
+// If branchName already exists in repoDir, the worktree attaches to that branch; otherwise
+// a new branch is created from HEAD.
+func EnsureWorktree(ctx context.Context, repoDir, worktreeDir, branchName string) (baseCommit string, created bool, err error) {
+	if repoDir == "" || worktreeDir == "" || branchName == "" {
+		return "", false, fmt.Errorf("worktree: repoDir, worktreeDir, and branchName are required")
+	}
+	if info, statErr := os.Stat(worktreeDir); statErr == nil && info.IsDir() {
+		if out, gitErr := runGit(ctx, worktreeDir, "rev-parse", "--is-inside-work-tree"); gitErr == nil && strings.TrimSpace(out) == "true" {
+			sha, err := HeadCommit(ctx, worktreeDir)
+			if err != nil {
+				return "", false, err
+			}
+			return sha, false, nil
+		}
+	}
+	baseCommit, err = HeadCommit(ctx, repoDir)
+	if err != nil {
+		return "", false, err
+	}
+	if err := os.MkdirAll(filepath.Dir(worktreeDir), 0o755); err != nil {
+		return "", false, fmt.Errorf("worktree: create parent directory for %q: %w", worktreeDir, err)
+	}
+	if _, branchErr := runGit(ctx, repoDir, "show-ref", "--verify", "--quiet", "refs/heads/"+branchName); branchErr == nil {
+		if _, err := runGit(ctx, repoDir, "worktree", "add", worktreeDir, branchName); err != nil {
+			return "", false, fmt.Errorf("worktree: attach %q to existing branch %q: %w", worktreeDir, branchName, err)
+		}
+		sha, err := HeadCommit(ctx, worktreeDir)
+		if err != nil {
+			return "", false, err
+		}
+		return sha, true, nil
+	}
+	if err := Create(ctx, repoDir, worktreeDir, branchName, baseCommit); err != nil {
+		return "", false, err
+	}
+	return baseCommit, true, nil
+}
 
 // Create adds a new Git worktree at worktreeDir on a new branch created from startPoint
 // (defaulting to HEAD when startPoint is empty).
