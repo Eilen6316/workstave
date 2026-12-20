@@ -1,3 +1,4 @@
+import { useProjectMarks } from './useProjectMarks';
 import { ResizeHandle } from './ResizeHandle';
 import { QuickResults } from './QuickResults';
 import { useEffect, useRef, useState } from 'react';
@@ -15,7 +16,8 @@ import {
 } from './icons';
 import type { Conversation, WorkQueueStatus, WorkTopology } from './types';
 
-interface ChatListPaneProps extends Omit<WorkMenuProps, 'onClose'> {
+interface ChatListPaneProps extends Omit<WorkMenuProps, 'onClose' | 'marks'> {
+  stateDir: string;
   onSearchMessages: () => void;
   searchRequest: number;
   connected: boolean;
@@ -62,7 +64,8 @@ export function ChatListPane({
   searchRequest,
   t,
   connected,
-  works,
+  stateDir,
+  works: projects,
   archivedWorks,
   selectedWork,
   conversations,
@@ -83,6 +86,8 @@ export function ChatListPane({
   onArchiveConversation,
   onRequestDeleteConversation,
 }: ChatListPaneProps) {
+  const marks = useProjectMarks(stateDir,projects);
+  const {works,tiles}=marks;
   const [searchOpen, setSearchOpen] = useState(false);
   const [workMenuOpen, setWorkMenuOpen] = useState(false);
   const [plusMenuOpen, setPlusMenuOpen] = useState(false);
@@ -176,6 +181,7 @@ export function ChatListPane({
 
           {workMenuOpen && (
             <WorkMenu
+              marks={marks}
               t={t}
               works={works}
               archivedWorks={archivedWorks}
@@ -281,7 +287,7 @@ export function ChatListPane({
       {/* Cumora-style Pinned Quick-Switch Circular Tiles when multiple Works exist */}
       {connected && works.length > 1 && (
         <div className="nx-tiles">
-          {works.slice(0, 4).map((w) => {
+          {tiles.map((w) => {
             const tone = avatarToneFor(w.ID);
             const active = selectedWork?.ID === w.ID;
             return (
@@ -300,7 +306,7 @@ export function ChatListPane({
                     {avatarChar(w.ID)}
                   </span>
                 </span>
-                <span className="nx-tile-name">{w.ID}</span>
+                <span className="nx-tile-name">{marks.pins.has(w.ID) ? '↑ ' : marks.favorites.has(w.ID) ? '★ ' : ''}{w.ID}</span>
               </button>
             );
           })}

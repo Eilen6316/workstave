@@ -1,3 +1,4 @@
+import type { useProjectMarks } from './useProjectMarks';
 import { useState } from 'react';
 import { HarnessIcon } from './HarnessSelect';
 import { ArchiveIcon, ChevronDownIcon, PlusIcon, TrashIcon } from './icons';
@@ -5,6 +6,7 @@ import type { Messages } from './i18n';
 import type { Work } from './types';
 
 export interface WorkMenuProps {
+  marks: ReturnType<typeof useProjectMarks>;
   t: Messages;
   works: Work[];
   archivedWorks: Work[];
@@ -22,6 +24,7 @@ export function folderBase(dir: string): string {
 }
 
 export function WorkMenu({
+  marks,
   t,
   works,
   archivedWorks,
@@ -32,12 +35,28 @@ export function WorkMenu({
   onRequestDeleteWork,
   onClose,
 }: WorkMenuProps) {
+  const [favoritesOnly, setFavoritesOnly] = useState(false);
+  const visible = favoritesOnly ? works.filter((w) => marks.favorites.has(w.ID)) : works;
   const [showArchivedWorks, setShowArchivedWorks] = useState(false);
   return (
     <div className="im-popover work-switcher-menu">
       <div className="im-popover-header">{t.works}</div>
+      <label className="favorite-filter">
+        <input
+          type="checkbox"
+          checked={favoritesOnly}
+          onChange={(e) => setFavoritesOnly(e.target.checked)}
+        />
+        {t.onlyFavorites}
+      </label>
+      {marks.error && (
+        <div className="meta-text" role="status">
+          {t.marksError}
+        </div>
+      )}
+      {favoritesOnly && !visible.length && <div className="im-popover-empty">{t.noSearchResults}</div>}
       {works.length === 0 && <div className="im-popover-empty">{t.noWorksSidebar}</div>}
-      {works.map((w) => (
+      {visible.map((w) => (
         <div key={w.ID} className={`work-menu-row ${selectedWork?.ID === w.ID ? 'active' : ''}`}>
           <button
             type="button"
@@ -52,6 +71,26 @@ export function WorkMenu({
               <span className="work-menu-name">{w.ID}</span>
               {w.WorkingDir && <span className="work-menu-dir">{folderBase(w.WorkingDir)}</span>}
             </span>
+          </button>
+          <button
+            className="mini-icon-btn mark-favorite"
+            type="button"
+            aria-pressed={marks.favorites.has(w.ID)}
+            title={marks.favorites.has(w.ID) ? t.unfavorite : t.favorite}
+            aria-label={(marks.favorites.has(w.ID) ? t.unfavorite : t.favorite) + ' ' + w.ID}
+            onClick={() => marks.toggle('favorites', w.ID)}
+          >
+            {marks.favorites.has(w.ID) ? '★' : '☆'}
+          </button>
+          <button
+            className="mini-icon-btn mark-pin"
+            type="button"
+            aria-pressed={marks.pins.has(w.ID)}
+            title={marks.pins.has(w.ID) ? t.unpinProject : t.pinProject}
+            aria-label={(marks.pins.has(w.ID) ? t.unpinProject : t.pinProject) + ' ' + w.ID}
+            onClick={() => marks.toggle('pins', w.ID)}
+          >
+            ↑
           </button>
           <div className="work-menu-actions">
             <button
@@ -80,7 +119,7 @@ export function WorkMenu({
         </div>
       ))}
 
-      {archivedWorks.length > 0 && (
+      {!favoritesOnly && archivedWorks.length > 0 && (
         <div className="im-popover-section">
           <button
             type="button"

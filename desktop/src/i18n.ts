@@ -115,6 +115,12 @@ export interface Messages {
   searchMessages: string;
   moreHits: string;
   searchFailed: string;
+  favorite: string;
+  unfavorite: string;
+  pinProject: string;
+  unpinProject: string;
+  onlyFavorites: string;
+  marksError: string;
   teamActivity: string;
   draft: string;
   clearDraft: string;
@@ -360,6 +366,12 @@ const zh: Messages = {
   searchMessages: '搜索',
   moreHits: '更多结果',
   searchFailed: '搜索失败，请检查本地服务版本或重试',
+  favorite: '收藏项目',
+  unfavorite: '取消收藏',
+  pinProject: '置顶项目',
+  unpinProject: '取消置顶',
+  onlyFavorites: '仅看收藏',
+  marksError: '偏好仅在本次运行中保留',
   teamActivity: '实时协作',
   draft: '草稿',
   clearDraft: '清空草稿',
@@ -643,6 +655,12 @@ const en: Messages = {
   searchMessages: 'Search',
   moreHits: 'More results',
   searchFailed: 'Search unavailable. Check the service version or retry.',
+  favorite: 'Favorite project',
+  unfavorite: 'Remove favorite',
+  pinProject: 'Pin project',
+  unpinProject: 'Unpin project',
+  onlyFavorites: 'Favorites only',
+  marksError: 'Preferences saved for this session only',
   teamActivity: 'Team activity',
   draft: 'Draft',
   clearDraft: 'Clear draft',

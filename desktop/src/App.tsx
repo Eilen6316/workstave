@@ -249,6 +249,8 @@ export function App() {
       />
 
       <ChatListPane
+        key={runtimeMeta?.stateDir || ''}
+        stateDir={runtimeMeta?.stateDir || ''}
         onSearchMessages={() => openSearch(true)}
         searchRequest={searchRequest}
         t={t}

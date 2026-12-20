@@ -723,3 +723,22 @@ test('workbench searches older messages across projects and opens the matching c
  await page.locator('.chat-row.active').filter({hasText:'Gamma'}).waitFor();
  assert.equal(await page.locator('.search-excerpt span').textContent(),'📎 报告');
 });
+
+test('workbench favorites and pins remain independent and survive reload',async t=>{
+ const page=await launch(t,path=>path==='/v1/works'?{works:['Alpha','Beta','Gamma','Delta','Extra'].map(ID=>({ID,MainHarness:'codex'}))}:undefined);
+ const menu=page.locator('.sidebar-self-btn');
+ await page.locator('.nx-tile').first().waitFor();
+ await menu.click();
+ const row=name=>page.locator('.work-menu-row').filter({hasText:name});
+ await row('Extra').locator('.mark-favorite').click();
+ await row('Beta').locator('.mark-pin').click();
+ await page.locator('.favorite-filter input').check();
+ assert.equal(await page.locator('.work-menu-row').count(),1);
+ assert.equal(await page.locator('.work-menu-name').textContent(),'Extra');
+ await page.reload();
+ await page.locator('.nx-tile').first().waitFor();
+ assert.match(await page.locator('.nx-tile-name').first().textContent(),/Beta/);
+ await menu.click();
+ await row('Beta').locator('.mark-pin').click();
+ assert.match(await page.locator('.nx-tile-name').first().textContent(),/Extra/);
+});
