@@ -1,3 +1,4 @@
+import { ResizeHandle } from './ResizeHandle';
 import { QuickResults } from './QuickResults';
 import { useEffect, useRef, useState } from 'react';
 import { WorkMenu, folderBase, type WorkMenuProps } from './WorkMenu';
@@ -144,6 +145,7 @@ export function ChatListPane({
 
   return (
     <aside className="im-list-pane" ref={paneRef} aria-label={t.conversations}>
+      <ResizeHandle panel="list" label={t.conversations + ' · ' + t.resize} />
       {/* Cumora-style borderless 56px top row: circular Work avatar left, circular ring buttons right */}
       <div className="sidebar-head">
         <div className="sidebar-work-anchor">

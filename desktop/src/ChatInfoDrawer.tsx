@@ -1,3 +1,4 @@
+import { ResizeHandle } from './ResizeHandle';
 import type { LiveReply } from './liveReplies';
 import { useState } from 'react';
 import { TeamActivity } from './TeamActivity';
@@ -74,6 +75,7 @@ export function ChatInfoDrawer({
   const confirmedFacts = facts.filter((f) => f.Status === 'confirmed');
   return (
     <aside className="im-info-drawer" aria-label={t.chatInfoTitle}>
+      <ResizeHandle panel="drawer" label={t.chatInfoTitle + ' · ' + t.resize} />
       <div className="drawer-head">
         <h2>{t.chatInfoTitle}</h2>
         <button

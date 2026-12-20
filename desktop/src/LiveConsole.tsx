@@ -1,3 +1,4 @@
+import { ResizeHandle } from './ResizeHandle';
 import { useEffect, useRef, useState } from 'react';
 import { HarnessIcon } from './HarnessSelect';
 import { formatHarnessName, type Messages } from './i18n';
@@ -46,6 +47,7 @@ export function LiveConsole({
 
   return (
     <section className="console-drawer" aria-label={t.consoleTitle}>
+      <ResizeHandle panel="console" label={t.consoleTitle + ' · ' + t.resize} />
       <div className="console-head">
         <div className="console-tabs">
           <span className="console-title-label">{t.consoleTitle}</span>

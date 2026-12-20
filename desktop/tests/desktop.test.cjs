@@ -677,3 +677,27 @@ test('workbench tabs switch by keyboard and close without discarding drafts',asy
  await page.locator('.chat-row').filter({hasText:'Alpha'}).click();
  assert.equal(await input.inputValue(),'saved draft');
 });
+
+test('workbench separators drag, persist, resize by keyboard and reset',async t=>{
+ const page=await twoChats(t,()=>({messages:[]}));
+ await page.locator('.chat-row.active').waitFor();
+ const pane=page.locator('.im-list-pane');
+ const width=()=>pane.evaluate(el=>el.offsetWidth);
+ const before=await width();
+ const handle=page.locator('.resize-list');
+ const box=await handle.boundingBox();
+ await page.mouse.move(box.x+2,box.y+100);
+ await page.mouse.down();
+ await page.mouse.move(box.x-30,box.y+100,{steps:4});
+ await page.mouse.up();
+ assert.equal(await width(),before-32);
+ await page.reload();
+ await page.locator('.chat-row.active').waitFor();
+ assert.equal(await width(),before-32);
+ await handle.press('ArrowRight');
+ assert.equal(await width(),before-16);
+ await handle.press('Enter');
+ assert.equal(await width(),before);
+ await page.locator('.nx-chat-side.end button').last().click();
+ await page.locator('.resize-drawer').waitFor();
+});

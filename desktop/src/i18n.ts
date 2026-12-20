@@ -110,6 +110,7 @@ export interface Messages {
   splitDiff: string;
   closeTab: string;
   openChats: string;
+  resize: string;
   teamActivity: string;
   draft: string;
   clearDraft: string;
@@ -350,6 +351,7 @@ const zh: Messages = {
   splitDiff: '并排对比',
   closeTab: '关闭标签',
   openChats: '打开的对话',
+  resize: '调整大小，双击重置',
   teamActivity: '实时协作',
   draft: '草稿',
   clearDraft: '清空草稿',
@@ -628,6 +630,7 @@ const en: Messages = {
   splitDiff: 'Side by side',
   closeTab: 'Close tab',
   openChats: 'Open chats',
+  resize: 'Resize, double-click to reset',
   teamActivity: 'Team activity',
   draft: 'Draft',
   clearDraft: 'Clear draft',
