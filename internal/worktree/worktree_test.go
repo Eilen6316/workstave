@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
@@ -95,9 +96,7 @@ func TestEnsureWorktreeAndRepoDetection(t *testing.T) {
 	if err != nil {
 		t.Fatalf("RepoRoot(subDir): %v", err)
 	}
-	if filepath.Clean(root) != filepath.Clean(repo) {
-		t.Fatalf("RepoRoot=%q, want %q", root, repo)
-	}
+	assertRepoRoot(t, root, repo)
 	head, ok := HasHeadCommit(ctx, repo)
 	if !ok || len(head) != 40 {
 		t.Fatalf("HasHeadCommit=(%q,%v), want valid 40-char SHA", head, ok)
@@ -125,4 +124,36 @@ func TestEnsureWorktreeAndRepoDetection(t *testing.T) {
 	if err := Remove(ctx, repo, wtDir); err != nil {
 		t.Fatalf("final Remove: %v", err)
 	}
+}
+
+func assertRepoRoot(t *testing.T, root, repo string) {
+	t.Helper()
+	got, err := os.Stat(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := os.Stat(repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Git can expand macOS /var and Windows short names to the physical path.
+	if !filepath.IsAbs(root) || !got.IsDir() || !os.SameFile(got, want) {
+		t.Fatalf("RepoRoot=%q, want directory %q", root, repo)
+	}
+}
+
+func TestRepoRootThroughDirectoryAlias(t *testing.T) {
+	repo := initTestRepo(t)
+	alias := filepath.Join(t.TempDir(), "linked project")
+	if err := os.Symlink(repo, alias); err != nil {
+		if runtime.GOOS == "windows" {
+			t.Skipf("directory symlinks unavailable: %v", err)
+		}
+		t.Fatal(err)
+	}
+	root, err := RepoRoot(context.Background(), alias)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertRepoRoot(t, root, repo)
 }

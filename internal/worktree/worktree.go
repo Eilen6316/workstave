@@ -40,11 +40,16 @@ func RepoRoot(ctx context.Context, dir string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("worktree: inspect git root for %q: %w", dir, err)
 	}
-	root := strings.TrimSpace(out)
+	// Git prints slash-separated paths even on Windows. Preserve spaces in names.
+	root := filepath.FromSlash(strings.TrimSuffix(strings.TrimSuffix(out, "\n"), "\r"))
 	if root == "" {
 		return "", fmt.Errorf("worktree: empty git root for %q", dir)
 	}
-	return filepath.Clean(root), nil
+	physical, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		return "", fmt.Errorf("worktree: resolve git root %q: %w", root, err)
+	}
+	return physical, nil
 }
 
 // HasHeadCommit reports whether repoDir has a valid HEAD commit and returns its SHA.
