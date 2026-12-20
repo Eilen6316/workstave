@@ -324,7 +324,6 @@ export function App() {
               onChangeNewWorkModel={setNewWorkModel}
               onApproveTask={actions.onApproveTask}
               onAcceptTask={actions.onAcceptTask}
-              onReconcileRetry={(id) => void actions.onReconcileTask(id, 'retry', 'Retried from chat')}
             />
           )}
 

@@ -260,6 +260,9 @@ export interface Messages {
   topoJoinAfter: string;
   topoNoWorkers: string;
   topoOpenTaskPanel: string;
+  reviewResult: string;
+  recordChanged: string;
+  reviewNote: string;
   reconcileHint: string;
   reconcileRetry: string;
   reconcileAccept: string;
@@ -465,6 +468,9 @@ const zh: Messages = {
   topoJoinAfter: '等待前置任务',
   topoNoWorkers: '尚未委派子任务。委派给 Codex、Claude Code 或 Pi 后，对应的助手对话和任务依赖会实时显示在这里。',
   topoOpenTaskPanel: '前往委派任务',
+  reviewResult: '核对执行结果',
+  recordChanged: '执行记录有变化，请刷新并重新核对。',
+  reviewNote: '请检查文件和进程，说明核对结果。重试可能重复写入。',
   reconcileHint: '上次执行未收到结束信号。请核对本地文件或结果后再决定下一步：',
   reconcileRetry: '重新执行',
   reconcileAccept: '标记待验收',
@@ -707,6 +713,9 @@ const en: Messages = {
   topoNoWorkers:
     'Assigned tasks and their dependencies will appear here.',
   topoOpenTaskPanel: 'Delegate a Task',
+  reviewResult: 'Review uncertain results',
+  recordChanged: 'The execution record changed. Refresh and review it again.',
+  reviewNote: 'Check files and processes, then record your findings. Retrying may repeat writes.',
   reconcileHint: 'We could not confirm the result. Check the files before deciding what to do.',
   reconcileRetry: 'Try again',
   reconcileAccept: 'Mark Pending Accept',

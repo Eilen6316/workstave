@@ -156,3 +156,34 @@ test(
     );
   }
 );
+
+test('uncertain tasks require a note and recheck the attempt before retry', {timeout:30000}, async t => {
+  const task = {id:'job',state:'needs_reconciliation',work_id:'w',title:'Review',harness:'codex',run_count:1};
+  const decisions = [];
+  const page = await launch(t, (path, body) => {
+    if (path === '/v1/works') return {works:[{ID:'w',MainHarness:'codex'}]};
+    if (path.endsWith('/tasks')) return {tasks:[task]};
+    if (path.endsWith('/tasks/job')) return {task,runs:[],artifacts:[]};
+    if (path.endsWith('/reconcile')) {
+      decisions.push(body);
+      task.state='pending';
+      return task;
+    }
+  });
+  await page.locator('textarea').waitFor();
+  await page.locator('nav').getByRole('button',{name:/^(Tasks|任务)$/}).click();
+  const card = page.locator('.task-recovery');
+  await card.locator('button').click();
+  const retry = card.getByRole('button',{name:/^(Try again|重新执行)$/});
+  assert.ok(await retry.isDisabled());
+  await card.locator('input').fill('Checked files');
+  task.run_count++;
+  await retry.click();
+  await card.getByRole('alert').waitFor();
+  assert.deepEqual(decisions,[]);
+  await card.locator('button').click();
+  await card.locator('input').fill('No writes or live process');
+  await retry.click();
+  await card.waitFor({state:'detached'});
+  assert.deepEqual(decisions,[{resolution:'retry',note:'No writes or live process'}]);
+});

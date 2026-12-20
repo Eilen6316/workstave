@@ -1,3 +1,4 @@
+import { TaskRecovery } from './TaskRecovery';
 import { TaskForm, type TaskFormProps } from './TaskForm';
 import { useState } from 'react';
 import { HARNESS_OPTIONS, HarnessIcon, HarnessSelect } from './HarnessSelect';
@@ -38,7 +39,7 @@ interface TasksWorkspaceProps {
     taskID: string,
     resolution: 'retry' | 'cancel' | 'pending_acceptance',
     note: string
-  ) => Promise<void>;
+  ) => Promise<boolean>;
   onRevalidateTask: (taskID: string, inputRefs: TaskInputRef[]) => Promise<void>;
 }
 
@@ -99,6 +100,7 @@ export function TasksWorkspace({
     );
   }
 
+  const pendingReview = tasks.filter(task => task.state === 'needs_reconciliation');
   const confirmedFacts = facts.filter((f) => f.Status === 'confirmed');
   const effectiveWorkers =
     selectedWork.MaxConcurrentWorkers && selectedWork.MaxConcurrentWorkers > 0
@@ -179,6 +181,7 @@ export function TasksWorkspace({
       <div className="panel-scroll">
         <div className="panel-container">
           {error && <p role="alert">{error}</p>}
+          {pendingReview.length > 0 && <strong role="status">{t.reviewResult} · {pendingReview.length}</strong>}
           {/* Delegate Task Form */}
           {showCreate && (
             <TaskForm
@@ -302,7 +305,7 @@ export function TasksWorkspace({
             <div className="surface-card empty-card">{t.noTasks}</div>
           ) : (
             <div className="card-stack">
-              {tasks.map((task) => {
+              {[...pendingReview, ...tasks.filter(task => task.state !== 'needs_reconciliation')].map((task) => {
                 const detail = details[task.id];
                 const diff = diffs[task.id];
                 const merged = mergedInfo[task.id];
@@ -379,7 +382,8 @@ export function TasksWorkspace({
                       <div className="task-summary-box">{task.result_summary}</div>
                     )}
                     {task.state === 'needs_reconciliation' && (
-                      <div className="err-note">{t.reconcileHint}</div>
+                      <TaskRecovery key={task.current_run_id || task.id} task={task} t={t}
+                        load={onLoadTaskDetail} resolve={onReconcileTask} />
                     )}
 
                     {merged && (
@@ -467,9 +471,9 @@ export function TasksWorkspace({
                     {detail && (
                       <div className="detail-inset">
                         <div className="meta-text">
-                          <strong>{t.taskRunsLabel}</strong> ({detail.runs.length})
+                          <strong>{t.taskRunsLabel}</strong> ({(detail.runs || []).length})
                         </div>
-                        {detail.runs.map((r) => (
+                        {(detail.runs || []).map((r) => (
                           <div key={r.run_id} className="meta-text mono">
                             #{r.attempt} · {r.outcome || r.dispatch}
                             {r.usage.reported
@@ -477,10 +481,10 @@ export function TasksWorkspace({
                               : ` · ${t.usageUnreported}`}
                           </div>
                         ))}
-                        {detail.artifacts.length > 0 && (
+                        {(detail.artifacts || []).length > 0 && (
                           <>
                             <div className="meta-text" style={{ marginTop: 6 }}>
-                              <strong>{t.taskArtifactsLabel}</strong> ({detail.artifacts.length})
+                              <strong>{t.taskArtifactsLabel}</strong> ({(detail.artifacts || []).length})
                             </div>
                             {detail.artifacts.map((a) => (
                               <div key={a.id} className="meta-text mono">
@@ -532,45 +536,6 @@ export function TasksWorkspace({
                         >
                           {t.accept}
                         </button>
-                      )}
-                      {task.state === 'needs_reconciliation' && (
-                        <>
-                          <button
-                            type="button"
-                            className="btn btn-primary btn-sm"
-                            onClick={() =>
-                              void onReconcileTask(task.id, 'retry', 'Reconciled via desktop')
-                            }
-                          >
-                            {t.reconcileRetry}
-                          </button>
-                          <button
-                            type="button"
-                            className="btn btn-sm"
-                            onClick={() =>
-                              void onReconcileTask(
-                                task.id,
-                                'pending_acceptance',
-                                'Verified externally'
-                              )
-                            }
-                          >
-                            {t.reconcileAccept}
-                          </button>
-                          <button
-                            type="button"
-                            className="btn btn-danger btn-sm"
-                            onClick={() =>
-                              void onReconcileTask(
-                                task.id,
-                                'cancel',
-                                'Cancelled via reconciliation'
-                              )
-                            }
-                          >
-                            {t.reconcileCancel}
-                          </button>
-                        </>
                       )}
                       {task.state !== 'completed' &&
                         task.state !== 'cancelled' &&

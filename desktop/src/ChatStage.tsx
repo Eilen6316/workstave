@@ -94,7 +94,6 @@ interface ChatStageProps {
   onChangeNewWorkModel: (m: string) => void;
   onApproveTask: (taskID: string, harness: string) => void;
   onAcceptTask: (taskID: string) => void;
-  onReconcileRetry: (taskID: string) => void;
 }
 
 function formatMessageTime(ms: number): string {
@@ -195,7 +194,6 @@ export function ChatStage({
   onChangeNewWorkModel,
   onApproveTask,
   onAcceptTask,
-  onReconcileRetry,
 }: ChatStageProps) {
   const [copiedMsgID, setCopiedMsgID] = useState('');
   const confirmedFacts = facts.filter((f) => f.Status === 'confirmed');
@@ -661,9 +659,9 @@ export function ChatStage({
                                   <button
                                     type="button"
                                     className="nx-pill-action primary"
-                                    onClick={() => onReconcileRetry(task.id)}
+                                    onClick={onOpenTasksView}
                                   >
-                                    {t.reconcileRetry}
+                                    {t.reviewResult}
                                   </button>
                                 )}
                                 <button

@@ -50,7 +50,13 @@ export function taskActions(
     onAcceptTask: (id) => update(api.acceptTask(id)),
     onCancelTask: (id) => update(api.cancelTask(id)),
     onDeleteTask: (id) => update(api.deleteTask(id)),
-    onReconcileTask: (id, resolution, note) => update(api.reconcileTask(id, resolution, note)),
+    onReconcileTask: async (id, resolution, note) => {
+      clearError();
+      const result = await load(api.reconcileTask(id, resolution, note));
+      if (!result) return false;
+      await refresh(workID);
+      return true;
+    },
     onRevalidateTask: (id, refs) =>
       update(api.revalidateTask(id, { input_refs: refs, reset_to_pending: true })),
   };
