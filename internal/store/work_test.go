@@ -7,7 +7,7 @@ import (
 	"sync"
 	"testing"
 
-	"workstave/internal/outcome"
+	"github.com/Eilen6316/workstave/internal/outcome"
 )
 
 func TestWorkConversationsMailboxAndMainRunAssociations(t *testing.T) {

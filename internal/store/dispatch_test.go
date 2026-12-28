@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"workstave/internal/outcome"
+	"github.com/Eilen6316/workstave/internal/outcome"
 )
 
 // These tests exercise dispatch states and start-up recovery against a real SQLite file. They say

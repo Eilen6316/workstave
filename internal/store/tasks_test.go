@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"workstave/internal/outcome"
+	"github.com/Eilen6316/workstave/internal/outcome"
 )
 
 func seedConfirmedFact(t *testing.T, db *DB, workID, convID, msgID, kind, key, value string, expectedRev int64) int64 {

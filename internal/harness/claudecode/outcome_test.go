@@ -3,7 +3,7 @@ package claudecode
 import (
 	"testing"
 
-	"workstave/internal/outcome"
+	"github.com/Eilen6316/workstave/internal/outcome"
 )
 
 // These tests classify hand-built event lists. They check the classification rules only;

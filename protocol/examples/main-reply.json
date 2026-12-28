@@ -1,0 +1,33 @@
+{
+  "reply": "已记录 CSV 格式要求，并提交了表头检查任务，等待批准。",
+  "conversation_title": "导出格式检查",
+  "changes": [
+    {
+      "kind": "requirement",
+      "key": "export_format",
+      "value": "CSV",
+      "status": "confirmed",
+      "basis": "explicit_user_statement",
+      "evidence": "导出格式必须为 CSV",
+      "target": null
+    }
+  ],
+  "input_assessment": "explicit_requirement",
+  "delegations": [
+    {
+      "id": "t-export",
+      "title": "检查 CSV 表头",
+      "goal": "核对示例文件首行的字段顺序。",
+      "acceptance_criteria": "报告实际表头及不一致项。",
+      "harness": "codex",
+      "depends_on": [],
+      "input_refs": [
+        {
+          "kind": "requirement",
+          "key": "export_format"
+        }
+      ]
+    }
+  ],
+  "task_actions": []
+}

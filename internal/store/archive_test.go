@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"workstave/internal/outcome"
+	"github.com/Eilen6316/workstave/internal/outcome"
 )
 
 func TestConversationArchiveAndDeleteProvenanceGuard(t *testing.T) {

@@ -10,9 +10,9 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"workstave/internal/outcome"
-	"workstave/internal/redact"
-	"workstave/internal/runner"
+	"github.com/Eilen6316/workstave/internal/outcome"
+	"github.com/Eilen6316/workstave/internal/redact"
+	"github.com/Eilen6316/workstave/internal/runner"
 )
 
 type labeledMessage struct {

@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"os"
 
-	"workstave/internal/outcome"
-	"workstave/internal/store"
+	"github.com/Eilen6316/workstave/internal/outcome"
+	"github.com/Eilen6316/workstave/internal/store"
 )
 
 // TaskParams identifies one Worker execution attempt for a persisted Task Contract.

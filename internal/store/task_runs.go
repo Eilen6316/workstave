@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"strings"
 
-	"workstave/internal/outcome"
+	"github.com/Eilen6316/workstave/internal/outcome"
 )
 
 // TaskRunStart holds the persisted authorization fields for one Worker execution attempt.

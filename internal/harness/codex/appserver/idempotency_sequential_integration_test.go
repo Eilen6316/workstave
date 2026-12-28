@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"workstave/internal/redact"
+	"github.com/Eilen6316/workstave/internal/redact"
 )
 
 // Real-harness test: repeats turn/start with the same clientUserMessageId after the first turn

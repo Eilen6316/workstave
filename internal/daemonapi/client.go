@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"workstave/internal/store"
+	"github.com/Eilen6316/workstave/internal/store"
 )
 
 // Client is a thin authenticated HTTP/JSON and SSE client for a local Workstave Daemon.

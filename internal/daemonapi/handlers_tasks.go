@@ -5,8 +5,8 @@ import (
 	"errors"
 	"net/http"
 
-	"workstave/internal/store"
-	"workstave/internal/workflow"
+	"github.com/Eilen6316/workstave/internal/store"
+	"github.com/Eilen6316/workstave/internal/workflow"
 )
 
 func (s *Server) handleCreateTask(w http.ResponseWriter, r *http.Request) {

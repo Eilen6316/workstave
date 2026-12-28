@@ -1,0 +1,370 @@
+[
+  {
+    "description": "验证已认证的服务连接。",
+    "operationId": "health",
+    "method": "GET",
+    "path": "/v1/health",
+    "status": 200,
+    "response": {
+      "status": "ok"
+    }
+  },
+  {
+    "description": "创建工作，要求主助手委派的任务先经审批。",
+    "operationId": "createWork",
+    "method": "POST",
+    "path": "/v1/works",
+    "body": {
+      "id": "w-export",
+      "harness": "codex",
+      "worker_harnesses": [
+        "codex"
+      ],
+      "delegation_mode": "manual",
+      "working_dir": "/example/project"
+    },
+    "status": 201,
+    "response": {
+      "ID": "w-export",
+      "MainSessionID": "main-export",
+      "MainHarness": "codex",
+      "MainModel": "",
+      "WorkerHarnesses": [
+        "codex"
+      ],
+      "DelegationMode": "manual",
+      "MaxConcurrentWorkers": 0,
+      "WorkingDir": "/example/project",
+      "Revision": 0,
+      "ControllerEpoch": 1,
+      "CreatedAt": 1782892800000,
+      "ArchivedAt": 0
+    }
+  },
+  {
+    "description": "创建独立对话。",
+    "operationId": "createConversation",
+    "method": "POST",
+    "path": "/v1/works/w-export/conversations",
+    "body": {
+      "id": "c-export"
+    },
+    "status": 201,
+    "response": {
+      "ID": "c-export",
+      "WorkID": "w-export",
+      "Title": "",
+      "CreatedAt": 1782892800001,
+      "ArchivedAt": 0
+    }
+  },
+  {
+    "description": "将输入持久化。重放时复用原消息 ID。",
+    "operationId": "acceptMessage",
+    "method": "POST",
+    "path": "/v1/conversations/c-export/messages",
+    "body": {
+      "message_id": "m-export",
+      "body": "导出格式必须为 CSV。请安排检查示例表头。"
+    },
+    "status": 202,
+    "response": {
+      "Sequence": 1,
+      "WorkID": "w-export",
+      "ConversationID": "c-export",
+      "MessageID": "m-export",
+      "OpID": "op-msg-export",
+      "Harness": "codex",
+      "CrossHarnessExperiment": false,
+      "State": "pending",
+      "Result": "",
+      "ResultDetail": "",
+      "SourceKind": "user",
+      "Body": "导出格式必须为 CSV。请安排检查示例表头。"
+    }
+  },
+  {
+    "description": "假设主助手返回 main-reply.json，且提案通过校验。等待处理完成后读取回复。",
+    "operationId": "mailboxStatus",
+    "method": "GET",
+    "path": "/v1/mailbox/m-export",
+    "status": 200,
+    "response": {
+      "item": {
+        "Sequence": 1,
+        "WorkID": "w-export",
+        "ConversationID": "c-export",
+        "MessageID": "m-export",
+        "OpID": "op-msg-export",
+        "Harness": "codex",
+        "CrossHarnessExperiment": false,
+        "State": "completed",
+        "Result": "completed",
+        "ResultDetail": "",
+        "SourceKind": "user",
+        "Body": "导出格式必须为 CSV。请安排检查示例表头。"
+      },
+      "reply": {
+        "ID": "msg-reply",
+        "WorkID": "w-export",
+        "ConversationID": "c-export",
+        "Role": "assistant",
+        "SourceKind": "user",
+        "Body": "已记录 CSV 格式要求，并提交了表头检查任务，等待批准。",
+        "ReplyTo": "m-export",
+        "CreatedAt": 1782892801500,
+        "MailboxState": "",
+        "MailboxResult": "",
+        "MailboxResultDetail": ""
+      }
+    }
+  },
+  {
+    "description": "读取持久事实，检查来源和版本。",
+    "operationId": "getWork",
+    "method": "GET",
+    "path": "/v1/works/w-export",
+    "status": 200,
+    "response": {
+      "work": {
+        "ID": "w-export",
+        "MainSessionID": "main-export",
+        "MainHarness": "codex",
+        "MainModel": "",
+        "WorkerHarnesses": [
+          "codex"
+        ],
+        "DelegationMode": "manual",
+        "MaxConcurrentWorkers": 0,
+        "WorkingDir": "/example/project",
+        "Revision": 1,
+        "ControllerEpoch": 1,
+        "CreatedAt": 1782892800000,
+        "ArchivedAt": 0
+      },
+      "facts": [
+        {
+          "Kind": "requirement",
+          "Key": "export_format",
+          "Value": "CSV",
+          "Status": "confirmed",
+          "Revision": 1,
+          "SourceMessageID": "m-export",
+          "ConfirmationBasis": "explicit_user_statement"
+        }
+      ]
+    }
+  },
+  {
+    "description": "读取由主助手提议、控制器创建的任务。",
+    "operationId": "listTasks",
+    "method": "GET",
+    "path": "/v1/works/w-export/tasks",
+    "status": 200,
+    "response": {
+      "work_id": "w-export",
+      "tasks": [
+        {
+          "id": "t-export",
+          "work_id": "w-export",
+          "op_id": "op-task-export",
+          "title": "检查 CSV 表头",
+          "goal": "核对示例文件首行的字段顺序。",
+          "acceptance_criteria": "报告实际表头及不一致项。",
+          "harness": "codex",
+          "working_dir": "/example/project",
+          "worker_session_id": "worker-export",
+          "state": "pending",
+          "needs_revalidation": false,
+          "cancel_requested": false,
+          "approval_pending": true,
+          "controller_epoch": 1,
+          "source_message_id": "m-export",
+          "created_at": 1782892801499,
+          "updated_at": 1782892801499,
+          "depends_on": [],
+          "input_refs": [
+            {
+              "kind": "requirement",
+              "key": "export_format",
+              "fact_revision": 1
+            }
+          ],
+          "usage": {
+            "reported": false,
+            "input_tokens": 0,
+            "output_tokens": 0,
+            "cache_read_tokens": 0,
+            "cache_write_tokens": 0,
+            "has_cost": false
+          },
+          "run_count": 0
+        }
+      ]
+    }
+  },
+  {
+    "description": "经用户授权后批准派发。",
+    "operationId": "approveTask",
+    "method": "POST",
+    "path": "/v1/tasks/t-export/approve",
+    "body": {},
+    "status": 200,
+    "response": {
+      "id": "t-export",
+      "work_id": "w-export",
+      "op_id": "op-task-export",
+      "title": "检查 CSV 表头",
+      "goal": "核对示例文件首行的字段顺序。",
+      "acceptance_criteria": "报告实际表头及不一致项。",
+      "harness": "codex",
+      "working_dir": "/example/project",
+      "worker_session_id": "worker-export",
+      "state": "pending",
+      "needs_revalidation": false,
+      "cancel_requested": false,
+      "approval_pending": false,
+      "controller_epoch": 1,
+      "source_message_id": "m-export",
+      "created_at": 1782892801499,
+      "updated_at": 1782892802000,
+      "depends_on": [],
+      "input_refs": [
+        {
+          "kind": "requirement",
+          "key": "export_format",
+          "fact_revision": 1
+        }
+      ],
+      "usage": {
+        "reported": false,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "has_cost": false
+      },
+      "run_count": 0
+    }
+  },
+  {
+    "description": "假设执行已结束，且还没有其他人验收。对照验收条件检查产物。",
+    "operationId": "getTask",
+    "method": "GET",
+    "path": "/v1/tasks/t-export",
+    "status": 200,
+    "response": {
+      "task": {
+        "id": "t-export",
+        "work_id": "w-export",
+        "op_id": "op-task-export",
+        "title": "检查 CSV 表头",
+        "goal": "核对示例文件首行的字段顺序。",
+        "acceptance_criteria": "报告实际表头及不一致项。",
+        "harness": "codex",
+        "working_dir": "/example/project",
+        "worker_session_id": "worker-export",
+        "state": "pending_acceptance",
+        "needs_revalidation": false,
+        "cancel_requested": false,
+        "approval_pending": false,
+        "controller_epoch": 1,
+        "source_message_id": "m-export",
+        "created_at": 1782892801499,
+        "updated_at": 1782892805000,
+        "depends_on": [],
+        "input_refs": [
+          {
+            "kind": "requirement",
+            "key": "export_format",
+            "fact_revision": 1
+          }
+        ],
+        "usage": {
+          "reported": false,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cache_read_tokens": 0,
+          "cache_write_tokens": 0,
+          "has_cost": false
+        },
+        "run_count": 1,
+        "current_run_id": "r-export",
+        "result_summary": "实际表头为 id,name，与要求一致。"
+      },
+      "dependency": {
+        "status": "valid"
+      },
+      "artifacts": [],
+      "runs": [
+        {
+          "run_id": "r-export",
+          "task_id": "t-export",
+          "attempt": 1,
+          "dispatch": "acknowledged",
+          "outcome": "completed",
+          "output_text": "实际表头为 id,name，与要求一致。",
+          "started_at": 1782892802010,
+          "ended_at": 1782892805000,
+          "usage": {
+            "reported": false,
+            "input_tokens": 0,
+            "output_tokens": 0,
+            "cache_read_tokens": 0,
+            "cache_write_tokens": 0,
+            "has_cost": false
+          }
+        }
+      ]
+    }
+  },
+  {
+    "description": "通过验收后记录完成。",
+    "operationId": "acceptTask",
+    "method": "POST",
+    "path": "/v1/tasks/t-export/accept",
+    "body": {
+      "controller_epoch": 1
+    },
+    "status": 200,
+    "response": {
+      "id": "t-export",
+      "work_id": "w-export",
+      "op_id": "op-task-export",
+      "title": "检查 CSV 表头",
+      "goal": "核对示例文件首行的字段顺序。",
+      "acceptance_criteria": "报告实际表头及不一致项。",
+      "harness": "codex",
+      "working_dir": "/example/project",
+      "worker_session_id": "worker-export",
+      "state": "completed",
+      "needs_revalidation": false,
+      "cancel_requested": false,
+      "approval_pending": false,
+      "controller_epoch": 1,
+      "source_message_id": "m-export",
+      "created_at": 1782892801499,
+      "updated_at": 1782892806000,
+      "depends_on": [],
+      "input_refs": [
+        {
+          "kind": "requirement",
+          "key": "export_format",
+          "fact_revision": 1
+        }
+      ],
+      "usage": {
+        "reported": false,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "has_cost": false
+      },
+      "run_count": 1,
+      "current_run_id": "r-export",
+      "result_summary": "实际表头为 id,name，与要求一致。",
+      "completed_at": 1782892806000
+    }
+  }
+]

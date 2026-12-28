@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"workstave/internal/procgroup"
+	"github.com/Eilen6316/workstave/internal/procgroup"
 )
 
 // TestRealResumeAfterKilledSideEffectTool kills Claude Code while a tool call with a real

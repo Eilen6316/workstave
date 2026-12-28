@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"workstave/internal/outcome"
-	"workstave/internal/runner"
-	"workstave/internal/store"
+	"github.com/Eilen6316/workstave/internal/outcome"
+	"github.com/Eilen6316/workstave/internal/runner"
+	"github.com/Eilen6316/workstave/internal/store"
 )
 
 func TestWorkerCompletionWakesMainToAcceptAndUnblockJoin(t *testing.T) {

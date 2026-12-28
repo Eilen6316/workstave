@@ -10,7 +10,7 @@ import (
 	"os"
 	"strings"
 
-	"workstave/internal/worktree"
+	"github.com/Eilen6316/workstave/internal/worktree"
 )
 
 // ArtifactSpec registers an artifact produced by a Task Run.

@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"workstave/internal/outcome"
-	"workstave/internal/procgroup"
-	"workstave/internal/store"
+	"github.com/Eilen6316/workstave/internal/outcome"
+	"github.com/Eilen6316/workstave/internal/procgroup"
+	"github.com/Eilen6316/workstave/internal/store"
 )
 
 // The executable fixture emits Claude's stream shape after observing its persisted process

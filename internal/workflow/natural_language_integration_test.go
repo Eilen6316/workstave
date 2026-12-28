@@ -7,10 +7,10 @@ import (
 	"testing"
 	"time"
 
-	"workstave/internal/outcome"
-	"workstave/internal/redact"
-	"workstave/internal/runner"
-	"workstave/internal/store"
+	"github.com/Eilen6316/workstave/internal/outcome"
+	"github.com/Eilen6316/workstave/internal/redact"
+	"github.com/Eilen6316/workstave/internal/runner"
+	"github.com/Eilen6316/workstave/internal/store"
 )
 
 // TestRealNaturalLanguageSharedWork checks source, version, ownership and binding invariants

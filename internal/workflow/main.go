@@ -10,8 +10,9 @@ import (
 	"regexp"
 	"strings"
 
-	"workstave/internal/runner"
-	"workstave/internal/store"
+	"github.com/Eilen6316/workstave/internal/runner"
+	"github.com/Eilen6316/workstave/internal/store"
+	"github.com/Eilen6316/workstave/protocol"
 )
 
 var factLine = regexp.MustCompile(`(?im)^\s*(Confirmed|Candidate)\s+(requirement|decision)\s+([a-zA-Z][a-zA-Z0-9_.-]{0,63})\s*:\s*(\S.*)$`)
@@ -293,7 +294,7 @@ const mainAppendPrompt = "For this request only: return one JSON object with key
 // mainOutputSchema describes the structured Main response. A Harness that supports schema-
 // validated output returns the answer in this shape instead of free text; decodeMainReply still
 // validates it, because the Kernel does not trust the Harness to have enforced the schema.
-const mainOutputSchema = `{"type":"object","additionalProperties":false,"properties":{"reply":{"type":"string","description":"Only the direct answer to the current user message, grounded in relevant Work facts. Do not include a self-introduction, role confirmation, or meta-commentary."},"conversation_title":{"type":"string","description":"On the first message of a conversation, a concise 4-14 character intent title in the user's language; empty string otherwise."},"changes":{"type":"array","items":{"type":"object","additionalProperties":false,"properties":{"kind":{"type":"string","enum":["requirement","decision"]},"key":{"type":"string"},"value":{"type":"string"},"status":{"type":"string"},"basis":{"type":"string"},"evidence":{"type":"string"},"target":{"anyOf":[{"type":"object","additionalProperties":false,"properties":{"kind":{"type":"string","enum":["requirement","decision"]},"key":{"type":"string"}},"required":["kind","key"]},{"type":"null"}]}},"required":["kind","key","value","status","basis","evidence","target"]}},"input_assessment":{"type":"string","enum":["explicit_requirement","ambiguous","discussion","question","other"],"description":"Assess the current user message independently of changes extraction."},"delegations":{"type":"array","items":{"type":"object","additionalProperties":false,"properties":{"id":{"type":"string"},"title":{"type":"string"},"goal":{"type":"string"},"acceptance_criteria":{"type":"string"},"harness":{"type":"string","enum":["codex","claude-code","pi"]},"depends_on":{"type":"array","items":{"type":"string"}},"input_refs":{"type":"array","items":{"type":"object","additionalProperties":false,"properties":{"kind":{"type":"string","enum":["requirement","decision"]},"key":{"type":"string"}},"required":["kind","key"]}}},"required":["id","title","goal","acceptance_criteria","harness","depends_on","input_refs"]}},"task_actions":{"type":"array","items":{"type":"object","additionalProperties":false,"properties":{"action":{"type":"string","enum":["accept","cancel","retry"]},"task_id":{"type":"string"}},"required":["action","task_id"]}}},"required":["reply","conversation_title","changes","input_assessment","delegations","task_actions"]}`
+var mainOutputSchema = protocol.MainReplySchema()
 
 func decodeMainReply(text string) (store.MainCompletion, error) {
 	text = strings.TrimSpace(text)

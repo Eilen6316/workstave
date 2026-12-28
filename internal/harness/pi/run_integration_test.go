@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"workstave/internal/outcome"
+	"github.com/Eilen6316/workstave/internal/outcome"
 )
 
 // TestRealCreateThenResume exercises a real `pi --mode json` session Create followed by Resume.

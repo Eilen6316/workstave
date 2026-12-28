@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
-	"workstave/internal/procgroup"
-	"workstave/internal/store"
+	"github.com/Eilen6316/workstave/internal/procgroup"
+	"github.com/Eilen6316/workstave/internal/store"
 )
 
 // RecoverOnStart observes persisted OS identities before the Store reconciles unfinished Runs.

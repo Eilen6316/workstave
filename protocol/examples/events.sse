@@ -1,0 +1,18 @@
+: connected
+
+id: 10
+event: task.dispatched
+data: {"cursor":10,"work_id":"w-export","task_id":"t-export","run_id":"r-export","event_type":"task.dispatched","payload":"{\"attempt\":1,\"harness\":\"codex\"}","created_at":1782892802010}
+
+event: live.delta
+data: {"event_type":"live.delta","work_id":"w-export","task_id":"t-export","run_id":"r-export","role":"worker","delta":"实际表头","timestamp":1782892803000}
+
+id: 12
+event: task.run_finished
+data: {"cursor":12,"work_id":"w-export","task_id":"t-export","run_id":"r-export","event_type":"task.run_finished","payload":"{\"is_current_run\":true,\"needs_revalidation\":false,\"outcome\":\"completed\",\"task_state\":\"pending_acceptance\"}","created_at":1782892805000}
+
+id: 15
+event: task.accepted
+data: {"cursor":15,"work_id":"w-export","task_id":"t-export","run_id":"r-export","event_type":"task.accepted","payload":"{\"state\":\"completed\"}","created_at":1782892806000}
+
+: keepalive

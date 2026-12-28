@@ -1,6 +1,6 @@
 package claudecode
 
-import "workstave/internal/outcome"
+import "github.com/Eilen6316/workstave/internal/outcome"
 
 // Outcome classifies the invocation from its terminal result event. A result event with
 // subtype success and no error is Completed, any other result event is Failed, and a stream

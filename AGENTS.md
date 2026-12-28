@@ -70,7 +70,7 @@ go test ./...
 
 ## Structure
 
-Entry points are under `cmd/`, modules under `internal/`. Each package states its single responsibility in its package comment; read the tree rather than relying on a list here. Do not add scheduler, context compiler, router, UI or other large subsystems without a real, current need and the maintainers' agreement.
+The root Go package is the public embedding API. The protocol lives in `protocol/` and implementation details live under `internal/`. Keep the library independent of user interfaces and command-line entry points. Each package states its single responsibility in its package comment; read the tree rather than relying on a list here. Do not add scheduler, context compiler, router, UI or other large subsystems without a real, current need and the maintainers' agreement.
 
 ## Git and secrets
 

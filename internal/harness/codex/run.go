@@ -12,8 +12,8 @@ import (
 	"os/exec"
 	"strings"
 
-	"workstave/internal/procgroup"
-	"workstave/internal/redact"
+	"github.com/Eilen6316/workstave/internal/procgroup"
+	"github.com/Eilen6316/workstave/internal/redact"
 )
 
 // Event is one JSONL line from stdout. Raw is redacted before it is stored.

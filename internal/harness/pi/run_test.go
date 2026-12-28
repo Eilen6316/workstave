@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"workstave/internal/outcome"
+	"github.com/Eilen6316/workstave/internal/outcome"
 )
 
 func TestMain(m *testing.M) {

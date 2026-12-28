@@ -13,8 +13,8 @@ import (
 	"strconv"
 	"strings"
 
-	"workstave/internal/procgroup"
-	"workstave/internal/redact"
+	"github.com/Eilen6316/workstave/internal/procgroup"
+	"github.com/Eilen6316/workstave/internal/redact"
 )
 
 // Msg is one JSON-RPC line. The app-server protocol omits the jsonrpc field.

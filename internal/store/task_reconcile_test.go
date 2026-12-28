@@ -7,8 +7,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"workstave/internal/outcome"
-	"workstave/internal/worktree"
+	"github.com/Eilen6316/workstave/internal/outcome"
+	"github.com/Eilen6316/workstave/internal/worktree"
 )
 
 func TestTaskReconcileRevalidateAndNotifications(t *testing.T) {

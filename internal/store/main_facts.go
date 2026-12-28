@@ -130,7 +130,7 @@ func (d *DB) ApplyUserWorkChanges(ctx context.Context, workID, sourceMessageID s
 }
 
 // ApplyDirectUserFact lets the user create or revise a single Work fact directly from a
-// Fast Path control surface (CLI or desktop), recording a traceable audit message without
+// Fast Path control surface, recording a traceable audit message without
 // queueing an extra Main LLM Run. Affected Tasks are automatically flagged for revalidation.
 func (d *DB) ApplyDirectUserFact(ctx context.Context, workID, conversationID, kind, key, value, status string, expectedRevision int64) (WorkFact, error) {
 	value = strings.TrimSpace(value)

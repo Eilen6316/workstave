@@ -1,0 +1,122 @@
+[
+  {
+    "id": "message-replay",
+    "given": "同一对话已受理 m1，正文为“整理表头”。",
+    "when": "再次发送相同 ID 和相同正文。",
+    "then": "返回原队列项，不新增执行或排队记录。"
+  },
+  {
+    "id": "message-conflict",
+    "given": "已受理消息 m1。",
+    "when": "复用 m1，但更改正文。",
+    "then": "拒绝该输入，原记录不变。"
+  },
+  {
+    "id": "task-replay",
+    "given": "已通过 HTTP 创建任务，op_id 为 op1。",
+    "when": "保持所有输入不变，再次提交 op1。",
+    "then": "返回 HTTP 200 和 created=false，任务 ID 不变。"
+  },
+  {
+    "id": "task-conflict",
+    "given": "op1 的目标为检查表头。",
+    "when": "复用 op1，改为改写文件。",
+    "then": "HTTP 400，原任务保持不变。"
+  },
+  {
+    "id": "epoch",
+    "given": "控制器已切换到第 3 代。",
+    "when": "第 2 代的 Main 提交变更。",
+    "then": "拒绝变更并记录 stale_controller_epoch。"
+  },
+  {
+    "id": "atomic-batch",
+    "given": "提案包含一条合法新事实和对不存在任务的验收。",
+    "when": "提交整批变更。",
+    "then": "处理失败，两项均不写入业务状态。"
+  },
+  {
+    "id": "fact-authority",
+    "given": "当前消息是询问，input_assessment 为 question。",
+    "when": "提案把模型推测保存为 confirmed。",
+    "then": "拒绝确认，保留失败原因。"
+  },
+  {
+    "id": "candidate",
+    "given": "格式的当前确认值为 CSV。",
+    "when": "写入候选值 JSON。",
+    "then": "已确认值仍为 CSV，候选值单独存在。"
+  },
+  {
+    "id": "stale-input",
+    "given": "任务引用格式事实第 2 版，当前为第 4 版。",
+    "when": "尝试验收仍引用旧版本的结果。",
+    "then": "拒绝验收，要求重新验证。"
+  },
+  {
+    "id": "independent-input",
+    "given": "任务只引用格式事实。",
+    "when": "更新另一条完全无关的事实。",
+    "then": "格式引用仍有效，不因 Work 总修订号变化而阻塞。"
+  },
+  {
+    "id": "approval",
+    "given": "手动委派模式，Main 新建无依赖任务。",
+    "when": "未批准前尝试派发。",
+    "then": "任务为 pending 且 approval_pending=true，不能派发。"
+  },
+  {
+    "id": "pause",
+    "given": "执行 A 已获授权，执行 B 尚未获授权。",
+    "when": "暂停 Work。",
+    "then": "A 的授权保留，B 不能取得新授权。"
+  },
+  {
+    "id": "join",
+    "given": "B 等待 A，A 的当前 Run 已成功。",
+    "when": "先读取 B，再验收 A，B 无其他依赖。",
+    "then": "验收前 B 保持 waiting_deps，验收后 B 可转入 pending。"
+  },
+  {
+    "id": "artifact",
+    "given": "待验收任务的已登记文件被替换为不同内容。",
+    "when": "执行验收。",
+    "then": "拒绝验收，任务不能变成 completed。"
+  },
+  {
+    "id": "cancel",
+    "given": "任务正在运行。",
+    "when": "发送取消请求，收到 signal_sent=true，但还没有执行终态。",
+    "then": "保留 cancel_requested=true，不把发送信号认定为进程已停止。"
+  },
+  {
+    "id": "lost",
+    "given": "当前 Worker 已派发，无取消请求。",
+    "when": "失去观察能力且没有可核实的终态。",
+    "then": "Run 为 unknown，任务需核对，禁止自动重试。"
+  },
+  {
+    "id": "resolution",
+    "given": "任务需要核对，已有可审查的外部产物。",
+    "when": "提交 pending_acceptance 结论和证据说明。",
+    "then": "任务进入待验收状态，历史 Run 的 unknown 结论保留。"
+  },
+  {
+    "id": "late-run",
+    "given": "任务已经有新的当前 Run。",
+    "when": "收到旧尝试的迟到结果。",
+    "then": "当前任务状态与当前 Run 标识不被覆盖。"
+  },
+  {
+    "id": "mailbox-result",
+    "given": "执行器返回成功，但业务提案违反约束。",
+    "when": "查询结果。",
+    "then": "允许 Run 为 completed、队列 State 为 completed、Result 为 failed。调用方必须检查 Result。"
+  },
+  {
+    "id": "resume",
+    "given": "已消费游标 10，随后只收到一个实时片段。",
+    "when": "断线后使用 Last-Event-ID=10 和 after=0 重连。",
+    "then": "从大于 10 的持久事件续读，无须重放实时片段。"
+  }
+]

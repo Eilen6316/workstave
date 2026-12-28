@@ -1,9 +1,7 @@
-﻿# build output
+# build output
 *.exe
 /bin/
 /dist/
-desktop/dist/
-node_modules/
 # local scratch and experiment evidence
 /.scratch/
 # tool state
@@ -12,6 +10,8 @@ node_modules/
 *.db
 *.db-wal
 *.db-shm
+daemon.json
+workstave.lock
 .env
 *.log
 /design

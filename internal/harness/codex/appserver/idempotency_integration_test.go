@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"workstave/internal/redact"
+	"github.com/Eilen6316/workstave/internal/redact"
 )
 
 // Real-harness test: starts `codex app-server` with the user's own configuration and makes

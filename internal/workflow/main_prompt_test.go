@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"workstave/internal/outcome"
-	"workstave/internal/runner"
+	"github.com/Eilen6316/workstave/internal/outcome"
+	"github.com/Eilen6316/workstave/internal/runner"
 )
 
 // These fixed expectations make the probe's success criteria explicit to the model. The

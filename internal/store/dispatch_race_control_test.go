@@ -12,7 +12,7 @@ import (
 
 // TestConcurrentControlPauseAndRuntimeDispatch races Pause on an OpenControl connection against a
 // dispatch authorization on the Runtime's connection, both on one SQLite file (Engineering
-// Contracts C3.5). The two handles have separate connection pools, as the CLI and the Runtime do.
+// Contracts C3.5). The two handles have separate connection pools, as an external controller and the Runtime do.
 // They still live in one process, so this does not cover a second OS process. Pause is delayed by
 // a varying amount so that both commit orders occur; the test asserts what must hold for either
 // order and logs how often each was observed.

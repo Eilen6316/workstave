@@ -1,6 +1,6 @@
 package codex
 
-import "workstave/internal/outcome"
+import "github.com/Eilen6316/workstave/internal/outcome"
 
 // Outcome classifies the invocation from terminal events only: turn.failed is Failed,
 // turn.completed is Completed, and a stream with neither is Unknown. Item-level error events

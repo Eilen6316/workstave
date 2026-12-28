@@ -1,0 +1,191 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "reply": {
+      "type": "string",
+      "description": "Only the direct answer to the current user message, grounded in relevant Work facts. Do not include a self-introduction, role confirmation, or meta-commentary."
+    },
+    "conversation_title": {
+      "type": "string",
+      "description": "On the first message of a conversation, a concise 4-14 character intent title in the user's language; empty string otherwise."
+    },
+    "changes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "requirement",
+              "decision"
+            ]
+          },
+          "key": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "basis": {
+            "type": "string"
+          },
+          "evidence": {
+            "type": "string"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "requirement",
+                      "decision"
+                    ]
+                  },
+                  "key": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "key"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "key",
+          "value",
+          "status",
+          "basis",
+          "evidence",
+          "target"
+        ]
+      }
+    },
+    "input_assessment": {
+      "type": "string",
+      "enum": [
+        "explicit_requirement",
+        "ambiguous",
+        "discussion",
+        "question",
+        "other"
+      ],
+      "description": "Assess the current user message independently of changes extraction."
+    },
+    "delegations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "goal": {
+            "type": "string"
+          },
+          "acceptance_criteria": {
+            "type": "string"
+          },
+          "harness": {
+            "type": "string",
+            "enum": [
+              "codex",
+              "claude-code",
+              "pi"
+            ]
+          },
+          "depends_on": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "input_refs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "requirement",
+                    "decision"
+                  ]
+                },
+                "key": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "key"
+              ]
+            }
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "goal",
+          "acceptance_criteria",
+          "harness",
+          "depends_on",
+          "input_refs"
+        ]
+      }
+    },
+    "task_actions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "accept",
+              "cancel",
+              "retry"
+            ]
+          },
+          "task_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "task_id"
+        ]
+      }
+    }
+  },
+  "required": [
+    "reply",
+    "conversation_title",
+    "changes",
+    "input_assessment",
+    "delegations",
+    "task_actions"
+  ]
+}

@@ -3,7 +3,7 @@ package codex
 import (
 	"testing"
 
-	"workstave/internal/outcome"
+	"github.com/Eilen6316/workstave/internal/outcome"
 )
 
 // These tests check the classification rules on hand-built results; they are not evidence

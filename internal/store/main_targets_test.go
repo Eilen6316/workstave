@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	"workstave/internal/outcome"
+	"github.com/Eilen6316/workstave/internal/outcome"
 )
 
 func TestMainRevisionRequiresSnapshotTarget(t *testing.T) {

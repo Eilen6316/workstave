@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"workstave/internal/outcome"
-	"workstave/internal/runner"
-	"workstave/internal/store"
+	"github.com/Eilen6316/workstave/internal/outcome"
+	"github.com/Eilen6316/workstave/internal/runner"
+	"github.com/Eilen6316/workstave/internal/store"
 )
 
 // TestRealM06AmbiguousClarification verifies the real Claude Main path on the M06 ambiguous

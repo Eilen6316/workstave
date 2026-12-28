@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"workstave/internal/outcome"
+	"github.com/Eilen6316/workstave/internal/outcome"
 )
 
 // WorkChange is a Main proposal tied to the source Message and fact version in its input snapshot.

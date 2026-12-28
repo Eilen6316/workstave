@@ -11,8 +11,8 @@ import (
 	"os/exec"
 	"strings"
 
-	"workstave/internal/procgroup"
-	"workstave/internal/redact"
+	"github.com/Eilen6316/workstave/internal/procgroup"
+	"github.com/Eilen6316/workstave/internal/redact"
 )
 
 // Usage holds token and optional cost metrics reported on the Claude Code stream.

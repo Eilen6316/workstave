@@ -14,9 +14,9 @@ import (
 	"testing"
 	"time"
 
-	"workstave/internal/outcome"
-	"workstave/internal/store"
-	"workstave/internal/worktree"
+	"github.com/Eilen6316/workstave/internal/outcome"
+	"github.com/Eilen6316/workstave/internal/store"
+	"github.com/Eilen6316/workstave/internal/worktree"
 )
 
 func openTestAPI(t *testing.T) (*Server, *store.DB, *httptest.Server) {

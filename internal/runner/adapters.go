@@ -8,12 +8,12 @@ import (
 	"os"
 	"strings"
 
-	"workstave/internal/harness/claudecode"
-	"workstave/internal/harness/codex"
-	"workstave/internal/harness/pi"
-	"workstave/internal/outcome"
-	"workstave/internal/redact"
-	"workstave/internal/store"
+	"github.com/Eilen6316/workstave/internal/harness/claudecode"
+	"github.com/Eilen6316/workstave/internal/harness/codex"
+	"github.com/Eilen6316/workstave/internal/harness/pi"
+	"github.com/Eilen6316/workstave/internal/outcome"
+	"github.com/Eilen6316/workstave/internal/redact"
+	"github.com/Eilen6316/workstave/internal/store"
 )
 
 // Claude adapts the Claude Code driver. It pre-assigns the session id before launch.

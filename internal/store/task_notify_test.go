@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"workstave/internal/outcome"
+	"github.com/Eilen6316/workstave/internal/outcome"
 )
 
 func TestEnqueueTaskCompletionReviewIdempotencyAndFilters(t *testing.T) {
@@ -60,7 +60,7 @@ func TestEnqueueTaskCompletionReviewIdempotencyAndFilters(t *testing.T) {
 
 	// Standalone task with empty SourceMessageID is skipped cleanly.
 	if _, _, err := db.CreateTask(ctx, TaskSpec{
-		ID: "task-standalone", WorkID: "w-notify", OpID: "op-t2", Title: "CLI task", Goal: "Run CLI task",
+		ID: "task-standalone", WorkID: "w-notify", OpID: "op-t2", Title: "Direct task", Goal: "Run direct task",
 		Harness: "codex", WorkerSessionID: "ws-2", ControllerEpoch: 1,
 	}); err != nil {
 		t.Fatal(err)

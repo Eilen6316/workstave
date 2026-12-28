@@ -14,7 +14,7 @@ import (
 
 // TestHelperCrossProcessPause is the Pause side of TestConcurrentPauseAcrossOSProcesses. It does
 // nothing unless the parent test asks for it through the environment. It opens the state through
-// OpenControl like the CLI, signals readiness, and commits Pause as soon as the start file exists.
+// OpenControl as an external controller, signals readiness, and commits Pause as soon as the start file exists.
 func TestHelperCrossProcessPause(t *testing.T) {
 	dbPath := os.Getenv("WORKSTAVE_RACE_DB")
 	if dbPath == "" {

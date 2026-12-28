@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"time"
 
-	"workstave/internal/outcome"
+	"github.com/Eilen6316/workstave/internal/outcome"
 )
 
 // Run is one stored execution attempt. Outcome is NULL until a terminal state was recorded.

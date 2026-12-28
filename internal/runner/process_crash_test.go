@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"workstave/internal/procgroup"
-	"workstave/internal/store"
+	"github.com/Eilen6316/workstave/internal/procgroup"
+	"github.com/Eilen6316/workstave/internal/store"
 )
 
 func TestHelperProcessDiscoveryOwner(t *testing.T) {

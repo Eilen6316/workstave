@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"workstave/internal/procgroup"
+	"github.com/Eilen6316/workstave/internal/procgroup"
 )
 
 func codexHome() string {

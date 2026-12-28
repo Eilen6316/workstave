@@ -5,7 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 
-	"workstave/internal/outcome"
+	"github.com/Eilen6316/workstave/internal/outcome"
 )
 
 // CheckTaskDependencies evaluates declared input references against current confirmed Work facts.

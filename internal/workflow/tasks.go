@@ -8,10 +8,10 @@ import (
 	"strings"
 	"sync"
 
-	"workstave/internal/outcome"
-	"workstave/internal/runner"
-	"workstave/internal/store"
-	"workstave/internal/worktree"
+	"github.com/Eilen6316/workstave/internal/outcome"
+	"github.com/Eilen6316/workstave/internal/runner"
+	"github.com/Eilen6316/workstave/internal/store"
+	"github.com/Eilen6316/workstave/internal/worktree"
 )
 
 // DelegateRequest defines the caller-supplied fields to create a Worker Task under a Work.

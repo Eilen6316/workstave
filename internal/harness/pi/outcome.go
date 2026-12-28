@@ -1,6 +1,6 @@
 package pi
 
-import "workstave/internal/outcome"
+import "github.com/Eilen6316/workstave/internal/outcome"
 
 // Outcome classifies a Pi JSON-mode invocation from its observed wire events only.
 // Exit codes are not trusted: Pi documents that a failed or aborted assistant response in

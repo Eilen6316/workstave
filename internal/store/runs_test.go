@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"workstave/internal/outcome"
+	"github.com/Eilen6316/workstave/internal/outcome"
 )
 
 // These tests exercise the store against a real SQLite file. They say nothing about harness behaviour.

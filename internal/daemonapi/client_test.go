@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"workstave/internal/outcome"
-	"workstave/internal/store"
+	"github.com/Eilen6316/workstave/internal/outcome"
+	"github.com/Eilen6316/workstave/internal/store"
 )
 
 func TestRuntimeDiscoveryFileRoundTrip(t *testing.T) {

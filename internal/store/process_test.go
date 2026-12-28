@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"workstave/internal/outcome"
+	"github.com/Eilen6316/workstave/internal/outcome"
 )
 
 func TestRunProcessIdentityIsImmutableAndRequiresDispatch(t *testing.T) {

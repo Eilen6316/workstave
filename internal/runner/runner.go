@@ -10,10 +10,10 @@ import (
 	"errors"
 	"fmt"
 
-	"workstave/internal/outcome"
-	"workstave/internal/procgroup"
-	"workstave/internal/redact"
-	"workstave/internal/store"
+	"github.com/Eilen6316/workstave/internal/outcome"
+	"github.com/Eilen6316/workstave/internal/procgroup"
+	"github.com/Eilen6316/workstave/internal/redact"
+	"github.com/Eilen6316/workstave/internal/store"
 )
 
 // ActivityEvent describes one redacted, ephemeral execution step observed from a Harness

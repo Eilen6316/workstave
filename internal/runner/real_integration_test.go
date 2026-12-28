@@ -9,13 +9,13 @@ import (
 	"testing"
 	"time"
 
-	"workstave/internal/outcome"
-	"workstave/internal/redact"
-	"workstave/internal/store"
+	"github.com/Eilen6316/workstave/internal/outcome"
+	"github.com/Eilen6316/workstave/internal/redact"
+	"github.com/Eilen6316/workstave/internal/store"
 )
 
 // TestRealManualContextSyncBaseline scripts the same seven user interactions as the
-// Daemon/CLI shared-Work experiment using two independent native Sessions. It makes seven
+// shared-Work experiment using two independent native Sessions. It makes seven
 // billable calls per Harness and inserts copied context into B's three recall messages.
 // Logged replies require semantic review. Script duration does not measure human effort.
 func TestRealManualContextSyncBaseline(t *testing.T) {

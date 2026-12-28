@@ -1,4 +1,4 @@
-module workstave
+module github.com/Eilen6316/workstave
 
 go 1.26.11
 

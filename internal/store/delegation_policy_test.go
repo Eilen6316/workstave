@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"workstave/internal/outcome"
+	"github.com/Eilen6316/workstave/internal/outcome"
 )
 
 func TestDelegationPolicyEnforcesWorkerPoolAndManualApproval(t *testing.T) {

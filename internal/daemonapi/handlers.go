@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"workstave/internal/workflow"
+	"github.com/Eilen6316/workstave/internal/workflow"
 )
 
 func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {

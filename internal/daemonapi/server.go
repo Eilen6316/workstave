@@ -1,5 +1,4 @@
-// Package daemonapi serves the local loopback HTTP/JSON and SSE API shared by CLI and future
-// desktop clients (Engineering Contracts C5.1).
+// Package daemonapi serves the local loopback HTTP/JSON and SSE API for host applications.
 //
 // All endpoints require a local bearer token and bind strictly to loopback addresses.
 // Structured queries, pause/unpause, event subscriptions, and task controls run on the Fast
@@ -12,13 +11,14 @@ import (
 	"crypto/subtle"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
 	"strings"
 	"time"
 
-	"workstave/internal/store"
+	"github.com/Eilen6316/workstave/internal/store"
 )
 
 // Server exposes the Workstave Daemon over local loopback HTTP/JSON and SSE.
@@ -102,28 +102,34 @@ func ListenLoopback(addr string) (net.Listener, error) {
 
 // Serve runs the HTTP server on ln until ctx is cancelled, then performs a bounded graceful shutdown.
 func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
+	requests, cancel := context.WithCancel(ctx)
+	defer cancel()
 	srv := &http.Server{
 		Handler:           s.Handler(),
+		BaseContext:       func(net.Listener) context.Context { return requests },
 		ReadHeaderTimeout: 10 * time.Second,
 	}
-	errCh := make(chan error, 1)
-	go func() {
-		err := srv.Serve(ln)
-		if err != nil && err != http.ErrServerClosed {
-			errCh <- err
-			return
-		}
-		errCh <- nil
-	}()
+	served := make(chan error, 1)
+	go func() { served <- srv.Serve(ln) }()
+	var serveErr error
 	select {
+	case serveErr = <-served:
+		cancel()
 	case <-ctx.Done():
-		shutCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		_ = srv.Shutdown(shutCtx)
-		return <-errCh
-	case err := <-errCh:
-		return err
 	}
+	shutdown, stop := context.WithTimeout(context.Background(), 5*time.Second)
+	defer stop()
+	shutdownErr := srv.Shutdown(shutdown)
+	if shutdownErr != nil {
+		shutdownErr = errors.Join(shutdownErr, srv.Close())
+	}
+	if serveErr == nil {
+		serveErr = <-served
+	}
+	if errors.Is(serveErr, http.ErrServerClosed) {
+		serveErr = nil
+	}
+	return errors.Join(serveErr, shutdownErr)
 }
 
 func (s *Server) authorized(r *http.Request) bool {

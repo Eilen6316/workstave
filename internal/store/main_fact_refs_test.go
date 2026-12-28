@@ -6,7 +6,7 @@ import (
 	"reflect"
 	"testing"
 
-	"workstave/internal/outcome"
+	"github.com/Eilen6316/workstave/internal/outcome"
 )
 
 func TestMainFactRefsLinkConversationBToConversationAFacts(t *testing.T) {
