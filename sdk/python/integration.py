@@ -1,4 +1,6 @@
 """Run only under the host in examples/sdk."""
+import asyncio
+import json
 import os
 from contextlib import closing
 
@@ -35,3 +37,26 @@ events = api.events(w)
 assert len(events) > 1
 with closing(api.stream(w, after=events[0]["cursor"], idle_timeout=5)) as stream:
     assert next(stream) == events[1]
+
+
+async def check_mcp():
+    from mcp.shared.memory import create_connected_server_and_client_session
+    from workstave_mcp import create_server
+
+    async with create_connected_server_and_client_session(create_server(api, w)) as client:
+        for name in ("status", "tasks", "events"):
+            result = await client.call_tool("workstave_" + name, {})
+            assert not result.isError, result
+            data = json.loads(result.content[0].text)
+            if name == "status":
+                assert data["paused"] is False
+            elif name == "tasks":
+                assert data["tasks"][0]["state"] == "completed"
+                assert "working_dir" not in data["tasks"][0]
+            else:
+                assert data["events"][0]["cursor"] == events[0]["cursor"]
+                assert "payload" not in data["events"][0]
+
+
+if os.environ.get("WORKSTAVE_MCP_TEST") == "1":
+    asyncio.run(check_mcp())

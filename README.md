@@ -1,6 +1,6 @@
 # Workstave
 
-[简体中文](#简体中文) · [Protocol](protocol/PROTOCOL.md) · [OpenAPI](protocol/openapi.json) · [Main reply schema](protocol/schemas/main-reply.schema.json)
+[简体中文](#简体中文) · [SDKs and MCP](sdk/README.md) · [发布说明](CHANGELOG.md) · [Protocol](protocol/PROTOCOL.md) · [OpenAPI](protocol/openapi.json) · [Main reply schema](protocol/schemas/main-reply.schema.json)
 
 Workstave is an experimental collaboration protocol and embeddable Go runtime for agents. Independent conversations share a durable Work. A controller checks proposals against versioned facts, delegates tasks, and tracks execution separately from acceptance. Your application owns the interface and the process lifecycle.
 
@@ -41,7 +41,9 @@ func StartProject(ctx context.Context, dbPath, projectDir string) (*workstave.Ru
 
 Pass a long-lived application context to `Start`. Use a dedicated directory for the SQLite file. A second owner of that directory is rejected. To resume an existing Work, call `Start` with the original database and use `rt.Work(ctx, "review")`. Startup recovers interrupted runs and resumes eligible queued work. Call `Close` to cancel and drain, or `Wait` to observe termination.
 
-To submit a message, use `rt.Send(ctx, "requirements", "msg-1", "Review the export requirements")`. Reuse the message ID and body on retry. Read `rt.Mailbox(ctx, "msg-1")` for the processing result and `rt.History(ctx, "requirements")` for replies. The [embedding tests](runtime_test.go) exercise the full flow with an injected harness.
+Use `rt.Ask(ctx, conversationID, messageID, body)` for a single request and reply. A timeout stops the wait. Call `WaitMessage` with the same message ID to resume. `WaitTask` returns a task when it needs a decision or reaches a terminal state. Check the returned state before acting.
+
+To submit a message asynchronously, use `rt.Send(ctx, "requirements", "msg-1", "Review the export requirements")`. Reuse the message ID and body on retry. Read `rt.Mailbox(ctx, "msg-1")` for the processing result and `rt.History(ctx, "requirements")` for replies. The [embedding tests](runtime_test.go) exercise the full flow with an injected harness.
 
 ### Execution and controls
 
@@ -54,7 +56,7 @@ To submit a message, use `rt.Send(ctx, "requirements", "msg-1", "Review the expo
 
 Set `Config.ListenAddr` to `"127.0.0.1:0"` to enable loopback HTTP/JSON and SSE. Retrieve the URL and bearer token with `rt.Endpoint()`. The runtime also writes `daemon.json` in the state directory while serving. Keep the token private. With the default empty address, there is no listener or discovery file.
 
-The [protocol directory](protocol/) contains the independent specification, [example exchange](protocol/examples/http-flow.json), [SSE frames](protocol/examples/events.sse) and [conformance scenarios](protocol/conformance.json). Non-Go consumers can generate clients from [OpenAPI](protocol/openapi.json) and connect to a running host. Go integrations can import `github.com/Eilen6316/workstave/protocol` for `OpenAPI()` and `MainReplySchema()` without importing the runtime.
+The [protocol directory](protocol/) contains the independent specification, [example exchange](protocol/examples/http-flow.json), [SSE frames](protocol/examples/events.sse) and [conformance scenarios](protocol/conformance.json). The [TypeScript and Python SDKs](sdk/README.md) implement common message, task and event flows. The optional Python MCP server exposes read-only metadata for one Work. For other operations, generate clients from [OpenAPI](protocol/openapi.json) and connect to a running host. Go integrations can import `github.com/Eilen6316/workstave/protocol` for `OpenAPI()` and `MainReplySchema()` without importing the runtime.
 
 ## 简体中文
 
@@ -69,8 +71,11 @@ Workstave 是一套实验性的多助手协作协议和可嵌入的 Go 内核。
 ### 接入方式
 
 - **Go 应用**可直接导入根包。上面的示例展示如何创建工作和对话。`Start` 接收应用生命周期上下文，默认只在进程内运行。每个状态目录只能有一个运行实例，释放前调用 `Close` 并检查返回错误。
+- **TypeScript 和 Python** 可按[客户端指南](sdk/README.md)连接本机 Go 宿主。可选的 Python MCP 服务只读取指定 Work 的状态、任务和事件摘要。
 - **其他语言**可从 [OpenAPI](protocol/openapi.json) 生成客户端。由 Go 宿主设置 `ListenAddr: "127.0.0.1:0"` 并通过 `Endpoint()` 获取本地地址和令牌。接入示例见[协议指南](protocol/README.md)。
 - **独立实现协议**可从[核心规范](protocol/PROTOCOL.md)、[主助手提案格式](protocol/schemas/main-reply.schema.json)和[一致性用例](protocol/conformance.json)开始。
+
+当前为 [v0.1.0 Developer Preview 开发版](CHANGELOG.md)，从源码接入。
 
 ### 从旧版迁移
 

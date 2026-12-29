@@ -4,7 +4,7 @@
 
 Workstave 让多个对话围绕同一项工作协作。主助手提议变更，控制器核对依据、版本和权限，执行者交付结果。即使切换模型或重启进程，接手方仍能知道哪些事实已确认、哪些任务待验收、哪些操作必须先核对。
 
-本目录包含协议定义、示例与一致性用例，Go 宿主可通过[根包](../README.md)启动服务。接入现有服务时需要服务地址和访问令牌。独立实现协议时，可自行选择语言、存储和执行器。
+本目录包含协议定义、示例与一致性用例，Go 宿主可通过[根包](../README.md)启动服务。接入现有服务时需要服务地址和访问令牌。TypeScript 和 Python 应用可使用[仓库中的客户端](../sdk/README.md)。独立实现协议时，可自行选择语言、存储和执行器。
 
 ## 从哪里开始
 
@@ -50,6 +50,6 @@ async function readTask(baseURL, token, taskID) {
 本草案根据 [Workstave 9abd555](https://github.com/Eilen6316/workstave/tree/9abd555e699cd5ec7e7bf35b8e776fd07051f5a3) 提取。草案编号仅用于标识本包，未代表上游发布。接口定义覆盖该快照注册的 42 个 HTTP 操作，包括可选的 Git 和用量查询。接入方可以只实现需要的部分，并标明支持范围。
 
 - 按原始 JSON 字段大小写读写。创建工作返回 `ID`，任务和事件使用 `work_id`。部分空列表可返回 `null`。
-- `schemas/main-reply.schema.json` 与内核共用同一份严格输出约束。它与 HTTP 创建任务的请求格式不同。
+- `schemas/main-reply.schema.json` 与内核共用同一份严格输出约束。它与 HTTP 创建任务的请求格式不同。宿主注册自定义执行器时，会在本实例的提案格式中扩展 `delegations[].harness` 枚举。执行器可从 `Request.OutputSchema` 读取当次约束。静态文件只列出内置名称。
 - [行为用例](conformance.json) 的 `given`、`when`、`then` 是测试场景，不是可发送的请求。在仓库根目录运行 `go test -v -count=1 ./conformance` 可验证全部场景，测试不调用付费执行器。
 - [Apache License 2.0](../LICENSE)

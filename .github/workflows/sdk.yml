@@ -39,13 +39,15 @@ jobs:
           npm test
       - name: Test Python and import the installed package
         run: |
-          python3 -m unittest discover -s sdk/python -v
           python3 -m venv "$RUNNER_TEMP/consumer"
-          "$RUNNER_TEMP/consumer/bin/python" -m pip install ./sdk/python
-          "$RUNNER_TEMP/consumer/bin/python" -c "from workstave import Workstave"
-      - name: Run both clients against isolated Go hosts
+          "$RUNNER_TEMP/consumer/bin/python" -m pip install "./sdk/python[mcp]"
+          "$RUNNER_TEMP/consumer/bin/python" -c "from workstave_mcp import create_server"
+          "$RUNNER_TEMP/consumer/bin/python" -m unittest discover -s sdk/python -v
+          echo "$RUNNER_TEMP/consumer/bin" >> "$GITHUB_PATH"
+      - name: Run both clients and MCP against isolated Go hosts
         env:
           WORKSTAVE_SDK_TEST: '1'
+          WORKSTAVE_MCP_TEST: '1'
         run: go test -count=1 -v ./examples/sdk
       - name: Exercise the public API from an external Go module
         run: |
