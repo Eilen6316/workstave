@@ -16,3 +16,12 @@ workstave.lock
 *.log
 /design
 /docs
+
+# SDK build and test output
+/sdk/typescript/node_modules/
+/sdk/typescript/dist/
+__pycache__/
+*.py[cod]
+*.egg-info/
+/sdk/python/build/
+/sdk/python/dist/

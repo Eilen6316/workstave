@@ -1,0 +1,66 @@
+name: SDK integration
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  clients:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      WORKSTAVE_REAL_HARNESS: '0'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Check generated types against OpenAPI
+        run: |
+          python3 sdk/typescript/generate_types.py
+          git diff --exit-code -- sdk/typescript/src/types.ts
+      - name: Build TypeScript and test the protocol fixtures
+        working-directory: sdk/typescript
+        run: |
+          npm install --ignore-scripts --no-package-lock --no-audit --no-fund
+          npm test
+      - name: Test Python and import the installed package
+        run: |
+          python3 -m unittest discover -s sdk/python -v
+          python3 -m venv "$RUNNER_TEMP/consumer"
+          "$RUNNER_TEMP/consumer/bin/python" -m pip install ./sdk/python
+          "$RUNNER_TEMP/consumer/bin/python" -c "from workstave import Workstave"
+      - name: Run both clients against isolated Go hosts
+        env:
+          WORKSTAVE_SDK_TEST: '1'
+        run: go test -count=1 -v ./examples/sdk
+      - name: Exercise the public API from an external Go module
+        run: |
+          cd "$(mktemp -d)"
+          cp "$GITHUB_WORKSPACE/examples/custom-harness/example_test.go" .
+          go mod init example.com/consumer
+          go mod edit -replace "github.com/Eilen6316/workstave=$GITHUB_WORKSPACE"
+          go mod tidy
+          go test -count=1 -v .
+      - name: Vet Linux and Darwin targets without CGO
+        env:
+          CGO_ENABLED: '0'
+        run: |
+          for os in linux darwin; do
+            for arch in amd64 arm64; do
+              GOOS="$os" GOARCH="$arch" go vet ./...
+            done
+          done
