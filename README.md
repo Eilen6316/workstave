@@ -4,6 +4,10 @@
 
 Workstave is an experimental collaboration protocol and embeddable Go runtime for agents. Independent conversations share a durable Work. A controller checks proposals against versioned facts, delegates tasks, and tracks execution separately from acceptance. Your application owns the interface and the process lifecycle.
 
+## Offline quick start
+
+From this checkout, run `go test -v -count=1 ./examples/...`. The [five examples](examples/) run the actual kernel with local scripted adapters and temporary databases. No model account is needed. Run `go test -v -count=1 ./conformance` for the protocol scenarios.
+
 ## Embed in Go
 
 Use a 64-bit Go 1.26.11 toolchain. Add the module to your host project with `go get github.com/Eilen6316/workstave@main`. Pin the resolved version in your module. No separate Workstave process is required.
@@ -41,7 +45,7 @@ To submit a message, use `rt.Send(ctx, "requirements", "msg-1", "Review the expo
 
 ### Execution and controls
 
-- Built-in adapters use the locally configured `codex`, `claude-code` or `pi` harness. Install and sign in to the corresponding tool before dispatching real work. Real runs may cost money. For a host-supplied adapter, set `Config.NewHarness` for the supported names.
+- Built-in adapters use the locally configured `codex`, `claude-code` or `pi` harness. Install and sign in to the corresponding tool before dispatching real work. Real runs may cost money. Set `Config.AdditionalHarnesses` to register extra names in this instance. Provide `Config.NewHarness` for all names you use, including any built-ins. The factory must return an adapter matching the requested name.
 - Use `SetDelegationPolicy` with `"manual"` to require approval for Main's proposals. `CreateTask` is a direct authorization by the host. Set a stable `OpID` for retries. Check `Tasks`, `Runs` and `Artifacts` before `AcceptTask`.
 - `SetPaused` stops new dispatch authorizations. `CancelTask` requests termination. Wait for the recorded outcome. An unobserved terminal event means `unknown` and requires reconciliation before retrying.
 - Eligible Git-backed tasks use isolated worktrees. SQLite state, native bindings, event cursors and task records persist across restarts. Reattaching to a live stdio process is unsupported.
@@ -55,6 +59,12 @@ The [protocol directory](protocol/) contains the independent specification, [exa
 ## 简体中文
 
 Workstave 是一套实验性的多助手协作协议和可嵌入的 Go 内核。多个对话可以共享同一个 Work 下的事实和任务，各自保留独立历史。控制器校验提案、版本与权限，执行成功后还要单独验收。
+
+### 快速体验
+
+在仓库根目录运行 `go test -v -count=1 ./examples/...`，可在没有 API Key 的情况下体验[五个示例](examples/)。第一次使用需要下载 Go 依赖。运行 `go test -v -count=1 ./conformance` 验证 [20 个协议场景](protocol/conformance.json)。
+
+`rt.Ask(ctx, conversationID, messageID, body)` 把提交与等待合并为一次调用。超时只结束等待，可凭原 ID 调用 `WaitMessage`。`WaitTask` 在任务需要批准、重验、验收、核对或已经结束时返回，宿主仍需核对具体状态。建议为等待操作设置截止时间。
 
 ### 接入方式
 

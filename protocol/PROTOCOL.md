@@ -86,4 +86,4 @@
 - 发送消息返回 `202` 只代表已受理。通过 `GET /v1/mailbox/{messageID}` 查看处理结果。任务首次创建返回 `201` 和 `created=true`，同意图重放返回 `200` 和 `created=false`。
 - `GET /v1/works/{workID}/events` 支持 `after` 和 `limit`。在路径后追加 `/stream` 订阅 SSE。重连时非空 `Last-Event-ID` 优先于 `after`。持久帧的 `id` 等于正文的 `cursor`。实时帧不带 `id`。冒号开头的注释行无需处理。
 - `approve` 控制派发，`accept` 控制验收。`cancel` 返回的 `signal_sent` 只表示是否发送信号。Main 提案可以包含 `retry`，原 HTTP 路由没有单独的任务重试端点。
-- v1 严格主助手提案中的执行器标识为 `codex`、`claude-code` 和 `pi`。这是兼容格式的取值范围。核心状态规则不依赖任何特定执行器。
+- v1 严格主助手提案中的执行器标识为 `codex`、`claude-code` 和 `pi`。宿主可以在启动时注册额外名称，将它们加入本实例的委派枚举和执行器列表。工作级委派策略仍然生效。

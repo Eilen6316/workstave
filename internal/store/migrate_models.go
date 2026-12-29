@@ -137,7 +137,7 @@ func (d *DB) SetWorkMainModel(ctx context.Context, workID, model string) error {
 // message histories, confirmed Work facts, historical Native Bindings, and Worker tasks are
 // preserved, and controller_epoch is bumped to fence any stale controller (C1.2, C2.4).
 func (d *DB) SwitchWorkMainHarness(ctx context.Context, workID, harness, model string) (Work, error) {
-	if !IsSupportedHarness(harness) {
+	if !d.supportsHarness(harness) {
 		return Work{}, fmt.Errorf("store: unsupported Main harness %q", harness)
 	}
 	model = strings.TrimSpace(model)

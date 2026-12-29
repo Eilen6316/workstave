@@ -23,7 +23,7 @@ func parseWorkerHarnesses(raw string) []string {
 	return out
 }
 
-func formatWorkerHarnesses(list []string) (string, error) {
+func (d *DB) formatWorkerHarnesses(list []string) (string, error) {
 	seen := make(map[string]bool)
 	var clean []string
 	for _, h := range list {
@@ -31,7 +31,7 @@ func formatWorkerHarnesses(list []string) (string, error) {
 		if h == "" {
 			continue
 		}
-		if !IsSupportedHarness(h) {
+		if !d.supportsHarness(h) {
 			return "", fmt.Errorf("store: unsupported worker harness %q in delegation policy", h)
 		}
 		if !seen[h] {
@@ -52,7 +52,7 @@ func (d *DB) SetWorkDelegationPolicy(ctx context.Context, workID string, workerH
 	if delegationMode != "auto" && delegationMode != "manual" {
 		return Work{}, fmt.Errorf("store: unsupported delegation_mode %q (want auto or manual)", delegationMode)
 	}
-	encoded, err := formatWorkerHarnesses(workerHarnesses)
+	encoded, err := d.formatWorkerHarnesses(workerHarnesses)
 	if err != nil {
 		return Work{}, err
 	}
@@ -86,7 +86,7 @@ func (d *DB) SetWorkDelegationPolicy(ctx context.Context, workID string, workerH
 func (d *DB) ApproveTask(ctx context.Context, taskID, harnessOverride, modelOverride string) (Task, error) {
 	harnessOverride = strings.TrimSpace(harnessOverride)
 	modelOverride = strings.TrimSpace(modelOverride)
-	if harnessOverride != "" && !IsSupportedHarness(harnessOverride) {
+	if harnessOverride != "" && !d.supportsHarness(harnessOverride) {
 		return Task{}, fmt.Errorf("store: unsupported worker harness %q", harnessOverride)
 	}
 	tx, err := d.sql.BeginTx(ctx, nil)

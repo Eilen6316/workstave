@@ -106,6 +106,11 @@ func ProcessPendingWithStream(ctx context.Context, db *store.DB, workID, working
 	if work.WorkingDir != "" {
 		workingDir = work.WorkingDir
 	}
+	custom := db.CustomHarnesses()
+	schema, err := schemaForHarnesses(custom)
+	if err != nil {
+		return err
+	}
 	for {
 		item, found, err := db.ClaimNextMailbox(ctx, workID)
 		if err != nil || !found {
@@ -133,11 +138,13 @@ func ProcessPendingWithStream(ctx context.Context, db *store.DB, workID, working
 		prompt := compilePrompt(snapshot)
 		outputSchema := ""
 		appendSystemPrompt := ""
-		if item.Harness == "codex" {
-			outputSchema = mainOutputSchema
-		} else if item.Harness == "claude-code" || item.Harness == "pi" {
-			// Supply the Main output constraints through appended system prompt.
+		if len(custom) > 0 {
+			prompt += "\nAdditional host harnesses (subject to delegation policy): " + strings.Join(custom, ", ") + "."
+		}
+		if item.Harness == "claude-code" || item.Harness == "pi" {
 			appendSystemPrompt = mainAppendPrompt
+		} else {
+			outputSchema = schema
 		}
 		var deltaFn func(string)
 		var activityFn func(runner.ActivityEvent)
@@ -295,6 +302,38 @@ const mainAppendPrompt = "For this request only: return one JSON object with key
 // validated output returns the answer in this shape instead of free text; decodeMainReply still
 // validates it, because the Kernel does not trust the Harness to have enforced the schema.
 var mainOutputSchema = protocol.MainReplySchema()
+
+// Extend only this owner's delegation enum. The public base schema remains immutable.
+func schemaForHarnesses(custom []string) (string, error) {
+	if len(custom) == 0 {
+		return mainOutputSchema, nil
+	}
+	var doc map[string]any
+	if err := json.Unmarshal([]byte(mainOutputSchema), &doc); err != nil {
+		return "", fmt.Errorf("workflow: parse Main schema: %w", err)
+	}
+	node := doc
+	for _, key := range []string{"properties", "delegations", "items", "properties", "harness"} {
+		child, ok := node[key].(map[string]any)
+		if !ok {
+			return "", fmt.Errorf("workflow: missing %q in Main delegation schema", key)
+		}
+		node = child
+	}
+	names, ok := node["enum"].([]any)
+	if !ok {
+		return "", fmt.Errorf("workflow: missing harness enum")
+	}
+	for _, name := range custom {
+		names = append(names, name)
+	}
+	node["enum"] = names
+	raw, err := json.Marshal(doc)
+	if err != nil {
+		return "", fmt.Errorf("workflow: encode extended schema: %w", err)
+	}
+	return string(raw), nil
+}
 
 func decodeMainReply(text string) (store.MainCompletion, error) {
 	text = strings.TrimSpace(text)

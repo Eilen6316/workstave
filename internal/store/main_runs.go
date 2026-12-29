@@ -248,7 +248,7 @@ func (d *DB) CompleteMainRun(ctx context.Context, runID string, completion MainC
 				}
 			}
 			if detail == "" && (len(completion.Delegations) != 0 || len(completion.TaskActions) != 0) {
-				detail, err = applyMainTaskProposalsTx(ctx, tx, workID, sourceMessageID, controllerEpoch,
+				detail, err = d.applyMainTaskProposalsTx(ctx, tx, workID, sourceMessageID, controllerEpoch,
 					snapshot.Context.Facts, completion.Delegations, completion.TaskActions, artifactFailures)
 				if err != nil {
 					return err

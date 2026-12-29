@@ -152,7 +152,7 @@ func (d *DB) CreateTask(ctx context.Context, spec TaskSpec) (Task, bool, error) 
 	if spec.ID == "" || spec.WorkID == "" || spec.OpID == "" || spec.Title == "" || spec.Goal == "" || spec.WorkerSessionID == "" {
 		return Task{}, false, fmt.Errorf("store: task id, work, op_id, worker session, title and goal are required")
 	}
-	if !IsSupportedHarness(spec.Harness) {
+	if !d.supportsHarness(spec.Harness) {
 		return Task{}, false, fmt.Errorf("store: unsupported worker harness %q", spec.Harness)
 	}
 	if spec.ControllerEpoch <= 0 {

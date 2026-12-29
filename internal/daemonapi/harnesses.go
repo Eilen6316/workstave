@@ -31,6 +31,9 @@ func (s *Server) handleListHarnesses(w http.ResponseWriter, r *http.Request) {
 		inspectCodexHarness(home),
 		inspectPiHarness(ctx),
 	}
+	for _, id := range s.db.CustomHarnesses() {
+		harnesses = append(harnesses, HarnessInfo{ID: id, Installed: true, Models: []string{}})
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"harnesses": harnesses})
 }
 

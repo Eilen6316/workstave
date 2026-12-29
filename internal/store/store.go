@@ -8,6 +8,8 @@ import (
 	"database/sql"
 	"fmt"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
 
 	_ "modernc.org/sqlite"
@@ -223,8 +225,9 @@ CREATE INDEX IF NOT EXISTS task_artifacts_by_task ON task_artifacts(task_id, cre
 
 // DB is an open store.
 type DB struct {
-	sql  *sql.DB
-	path string
+	sql    *sql.DB
+	path   string
+	custom []string
 }
 
 // Dir returns the directory containing the SQLite database file, or an empty string for
@@ -241,9 +244,16 @@ func (d *DB) Dir() string {
 // Databases created before versioning have user_version 0 and are stamped on first open.
 const schemaVersion = 17
 
-// IsSupportedHarness reports whether name is a recognized Harness identifier accepted at
-// store boundaries. Adding a Harness requires updating only this boundary and the adapter,
-// not SQLite table CHECK constraints.
+var harnessName = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,63}$`)
+
+// CustomHarnesses returns a copy of the additional identifiers for this owner.
+func (d *DB) CustomHarnesses() []string { return slices.Clone(d.custom) }
+
+func (d *DB) supportsHarness(name string) bool {
+	return IsSupportedHarness(name) || slices.Contains(d.custom, name)
+}
+
+// IsSupportedHarness recognizes the built-in execution adapters.
 func IsSupportedHarness(name string) bool {
 	switch name {
 	case "codex", "claude-code", "pi":
@@ -255,7 +265,14 @@ func IsSupportedHarness(name string) bool {
 
 // Open opens or creates the database at path and applies the schema. Every connection runs
 // with synchronous=FULL so a committed record survives a power loss, not only a process crash.
-func Open(ctx context.Context, path string) (*DB, error) {
+func Open(ctx context.Context, path string, additional ...string) (*DB, error) {
+	custom := slices.Clone(additional)
+	slices.Sort(custom)
+	for i, name := range custom {
+		if !harnessName.MatchString(name) || IsSupportedHarness(name) || (i > 0 && custom[i-1] == name) {
+			return nil, fmt.Errorf("store: invalid or duplicate custom harness %q", name)
+		}
+	}
 	dsn := "file:" + path + "?_txlock=immediate&_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)&_pragma=synchronous(FULL)"
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
@@ -305,7 +322,7 @@ func Open(ctx context.Context, path string) (*DB, error) {
 		_ = db.Close()
 		return nil, fmt.Errorf("store: stamp schema version: %w", err)
 	}
-	return &DB{sql: db, path: path}, nil
+	return &DB{sql: db, path: path, custom: custom}, nil
 }
 
 // OpenControl opens an existing current-schema database for a short control or message

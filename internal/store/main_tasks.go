@@ -67,7 +67,7 @@ func (d *DB) verifyTaskArtifactsForActions(ctx context.Context, actions []TaskAc
 // applyMainTaskProposalsTx validates and applies Main's task delegations and task actions
 // atomically inside CompleteMainRun. Any validation failure returns a non-empty detail string
 // so the caller can roll back the mutation savepoint and record a visible failure.
-func applyMainTaskProposalsTx(
+func (d *DB) applyMainTaskProposalsTx(
 	ctx context.Context,
 	tx *sql.Tx,
 	workID, sourceMessageID string,
@@ -110,7 +110,7 @@ func applyMainTaskProposalsTx(
 		if harness == "" && len(allowedWorkers) == 1 {
 			harness = allowedWorkers[0]
 		}
-		if title == "" || goal == "" || !IsSupportedHarness(harness) {
+		if title == "" || goal == "" || !d.supportsHarness(harness) {
 			return "invalid_task_delegation", nil
 		}
 		if !isHarnessAllowedByPolicy(allowedWorkers, harness) {

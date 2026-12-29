@@ -51,5 +51,5 @@ async function readTask(baseURL, token, taskID) {
 
 - 按原始 JSON 字段大小写读写。创建工作返回 `ID`，任务和事件使用 `work_id`。部分空列表可返回 `null`。
 - `schemas/main-reply.schema.json` 与内核共用同一份严格输出约束。它与 HTTP 创建任务的请求格式不同。
-- [行为用例](conformance.json) 的 `given`、`when`、`then` 是测试场景，不是可发送的请求。用例不含执行器。
+- [行为用例](conformance.json) 的 `given`、`when`、`then` 是测试场景，不是可发送的请求。在仓库根目录运行 `go test -v -count=1 ./conformance` 可验证全部场景，测试不调用付费执行器。
 - [Apache License 2.0](../LICENSE)

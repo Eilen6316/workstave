@@ -30,7 +30,10 @@ type Config struct {
 	MaxWorkers int
 	// ClaudeBudget sets the built-in Claude adapter's per-run USD cap (default "0.05").
 	ClaudeBudget string
-	// NewHarness can replace the built-ins for the supported names. It may be
+	// AdditionalHarnesses registers extra names for this runtime only. Supply
+	// NewHarness for every name the host intends to use, including built-ins.
+	AdditionalHarnesses []string
+	// NewHarness replaces the built-in factory. It may be
 	// called concurrently. Implementations must respect context cancellation.
 	NewHarness func(name string) (Harness, error)
 	// Logger receives recovery warnings and individual work and task failures.
@@ -72,7 +75,22 @@ func Start(ctx context.Context, cfg Config) (*Runtime, error) {
 		cfg.MaxWorkers = 4
 	}
 	if cfg.NewHarness == nil {
+		if len(cfg.AdditionalHarnesses) > 0 {
+			return nil, errors.New("workstave: additional harnesses require NewHarness")
+		}
 		cfg.NewHarness = builtins(cfg.ClaudeBudget)
+	} else {
+		factory := cfg.NewHarness
+		cfg.NewHarness = func(name string) (Harness, error) {
+			h, err := factory(name)
+			if err != nil {
+				return nil, err
+			}
+			if h == nil || h.Name() != name {
+				return nil, fmt.Errorf("workstave: factory did not return harness %q", name)
+			}
+			return h, nil
+		}
 	}
 
 	dir := filepath.Dir(path)
@@ -80,7 +98,7 @@ func Start(ctx context.Context, cfg Config) (*Runtime, error) {
 	if err != nil {
 		return nil, err
 	}
-	db, err := store.Open(ctx, path)
+	db, err := store.Open(ctx, path, cfg.AdditionalHarnesses...)
 	if err != nil {
 		return nil, errors.Join(err, owner.Release())
 	}

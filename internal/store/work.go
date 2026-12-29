@@ -105,7 +105,7 @@ func (d *DB) CreateWork(ctx context.Context, workID, mainSessionID string) error
 
 // CreateWorkWithHarness selects the Main Harness used for ordinary Conversation messages.
 func (d *DB) CreateWorkWithHarness(ctx context.Context, workID, mainSessionID, mainHarness, workingDir string) error {
-	if !IsSupportedHarness(mainHarness) {
+	if !d.supportsHarness(mainHarness) {
 		return fmt.Errorf("store: unsupported Main harness %q", mainHarness)
 	}
 	tx, err := d.sql.BeginTx(ctx, nil)
