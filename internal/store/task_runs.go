@@ -11,6 +11,7 @@ import (
 
 // TaskRunStart holds the persisted authorization fields for one Worker execution attempt.
 type TaskRunStart struct {
+	Context    *WorkerContext
 	TaskID     string
 	RunID      string
 	OpID       string
@@ -87,6 +88,11 @@ func (d *DB) BeginTaskRun(ctx context.Context, p TaskRunStart) (int64, error) {
 		return 0, fmt.Errorf("store: task %q input prerequisites are %s (%s)", p.TaskID, check.Status, strings.Join(check.Details, "; "))
 	}
 
+	if p.Context != nil {
+		if err := checkContext(ctx, tx, workID, p.TaskID, p.Context); err != nil {
+			return 0, err
+		}
+	}
 	var bindingID int64
 	if p.BindingID != 0 {
 		bindingID = p.BindingID
@@ -129,7 +135,7 @@ func (d *DB) BeginTaskRun(ctx context.Context, p TaskRunStart) (int64, error) {
 		return 0, fmt.Errorf("store: mark task %q running: %w", p.TaskID, err)
 	}
 	if err := appendWorkEventTx(ctx, tx, workID, "", p.TaskID, p.RunID, "task.dispatched", map[string]any{
-		"attempt": attempts + 1,
+		"attempt": attempts + 1, "context": p.Context,
 		"harness": harness,
 	}); err != nil {
 		return 0, err

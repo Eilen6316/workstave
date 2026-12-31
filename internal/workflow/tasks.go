@@ -85,11 +85,11 @@ func DelegateTask(ctx context.Context, db *store.DB, req DelegateRequest) (store
 // RunTask compiles a scoped Worker prompt from the Task Contract, confirmed Work facts, and
 // completed upstream Join dependencies, then executes one Worker Run on the Task's Harness.
 func RunTask(ctx context.Context, db *store.DB, taskID string, harness func(name string) (runner.Harness, error)) (runner.Execution, error) {
-	return RunTaskWithActivity(ctx, db, taskID, harness, nil)
+	return RunTaskWithActivity(ctx, db, taskID, harness, nil, ContextPolicy{})
 }
 
 // RunTaskWithActivity is RunTask with an optional ephemeral callback for live tool/command activity.
-func RunTaskWithActivity(ctx context.Context, db *store.DB, taskID string, harness func(name string) (runner.Harness, error), onActivity func(task store.Task, runID string, ev runner.ActivityEvent)) (runner.Execution, error) {
+func RunTaskWithActivity(ctx context.Context, db *store.DB, taskID string, harness func(name string) (runner.Harness, error), onActivity func(task store.Task, runID string, ev runner.ActivityEvent), policy ContextPolicy) (runner.Execution, error) {
 	task, err := db.Task(ctx, taskID)
 	if err != nil {
 		return runner.Execution{}, err
@@ -108,7 +108,7 @@ func RunTaskWithActivity(ctx context.Context, db *store.DB, taskID string, harne
 			return runner.Execution{}, err
 		}
 	}
-	prompt, err := compileWorkerPrompt(ctx, db, task)
+	prompt, snapshot, err := CompileWorkerContext(ctx, db, task, policy)
 	if err != nil {
 		return runner.Execution{}, err
 	}
@@ -144,7 +144,7 @@ func RunTaskWithActivity(ctx context.Context, db *store.DB, taskID string, harne
 		OpID:       opID,
 		WorkingDir: runDir,
 		Prompt:     prompt,
-		OnActivity: actFn,
+		OnActivity: actFn, Context: &snapshot,
 	})
 	if execErr == nil && execRes.Outcome == outcome.Completed && repoRoot != "" && execDir != "" {
 		if pinErr := pinWorktreeCommitArtifact(context.WithoutCancel(ctx), db, task, runID, repoRoot, execDir, baseCommit); pinErr != nil {
@@ -336,44 +336,4 @@ func ProcessRunnableTasks(ctx context.Context, db *store.DB, workID string, harn
 		}
 	}
 	return firstErr
-}
-
-func compileWorkerPrompt(ctx context.Context, db *store.DB, task store.Task) (string, error) {
-	facts, err := db.WorkFacts(ctx, task.WorkID)
-	if err != nil {
-		return "", err
-	}
-	var b strings.Builder
-	fmt.Fprintf(&b, "Task %s (%s) for Work %s.\n", task.ID, task.Title, task.WorkID)
-	fmt.Fprintf(&b, "Goal:\n%s\n", task.Goal)
-	if task.AcceptanceCriteria != "" {
-		fmt.Fprintf(&b, "Acceptance criteria:\n%s\n", task.AcceptanceCriteria)
-	}
-	if task.WorktreeBranch != "" {
-		fmt.Fprintf(&b, "Isolated Git worktree branch: %s (directory: %s)\n", task.WorktreeBranch, task.WorktreePath)
-	}
-	b.WriteString("Confirmed Work facts:\n")
-	hasFact := false
-	for _, fact := range facts {
-		if fact.Status != "confirmed" {
-			continue
-		}
-		hasFact = true
-		fmt.Fprintf(&b, "- %s %s (revision %d): %s\n", fact.Kind, fact.Key, fact.Revision, fact.Value)
-	}
-	if !hasFact {
-		b.WriteString("- none\n")
-	}
-	if len(task.DependsOn) > 0 {
-		b.WriteString("Completed upstream dependency results:\n")
-		for _, depID := range task.DependsOn {
-			dep, err := db.Task(ctx, depID)
-			if err != nil {
-				return "", err
-			}
-			fmt.Fprintf(&b, "- Task %s (%s) [%s]: %s\n", dep.ID, dep.Title, dep.State, dep.ResultSummary)
-		}
-	}
-	b.WriteString("Report what was completed, concrete artifact paths or versions, verification evidence, and any unresolved issues.")
-	return b.String(), nil
 }

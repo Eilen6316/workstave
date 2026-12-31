@@ -13,6 +13,7 @@ import (
 
 // TaskParams identifies one Worker execution attempt for a persisted Task Contract.
 type TaskParams struct {
+	Context    *store.WorkerContext
 	TaskID     string
 	RunID      string
 	OpID       string
@@ -60,7 +61,7 @@ func authorizeWorker(ctx context.Context, db *store.DB, h Harness, p TaskParams)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return assignment{}, err
 	}
-	start := store.TaskRunStart{
+	start := store.TaskRunStart{Context: p.Context,
 		TaskID:     p.TaskID,
 		RunID:      p.RunID,
 		OpID:       p.OpID,

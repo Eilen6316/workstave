@@ -21,6 +21,8 @@ import (
 // Config controls one runtime. Its zero values select the built-in adapters,
 // four concurrent workers and in-process access only. DBPath is required.
 type Config struct {
+	// WorkerContext selects optional facts and caps the Worker prompt.
+	WorkerContext ContextPolicy
 	// DBPath is a SQLite file in a dedicated state directory.
 	DBPath string
 	// ListenAddr enables authenticated HTTP and SSE, e.g. "127.0.0.1:0".
@@ -42,6 +44,7 @@ type Config struct {
 
 // Runtime owns the store, dispatch loop, in-flight executions and optional API.
 type Runtime struct {
+	policy ContextPolicy
 	db     *store.DB
 	active *runner.ActiveRuns
 	info   daemonapi.RuntimeInfo
@@ -56,6 +59,9 @@ type Runtime struct {
 func Start(ctx context.Context, cfg Config) (*Runtime, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
+	}
+	if cfg.WorkerContext.MaxTokens < 0 {
+		return nil, errors.New("workstave: negative context budget")
 	}
 	if strings.TrimSpace(cfg.DBPath) == "" {
 		return nil, errors.New("workstave: DBPath is required")
@@ -110,7 +116,7 @@ func Start(ctx context.Context, cfg Config) (*Runtime, error) {
 		return nil, errors.Join(fmt.Errorf("workstave: recover: %w", err), release())
 	}
 
-	rt := &Runtime{db: db, active: runner.NewActiveRuns(), done: make(chan struct{})}
+	rt := &Runtime{db: db, policy: cfg.WorkerContext, active: runner.NewActiveRuns(), done: make(chan struct{})}
 	var api *daemonapi.Server
 	var ln net.Listener
 	if cfg.ListenAddr != "" {

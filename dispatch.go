@@ -103,7 +103,7 @@ func (rt *Runtime) runTask(ctx context.Context, cfg Config, id string, activity 
 	defer cancel()
 	unregister := rt.active.Register(id, cancel)
 	defer unregister()
-	if _, err := workflow.RunTaskWithActivity(taskCtx, rt.db, id, cfg.NewHarness, activity); err != nil && taskCtx.Err() == nil {
+	if _, err := workflow.RunTaskWithActivity(taskCtx, rt.db, id, cfg.NewHarness, activity, cfg.WorkerContext); err != nil && taskCtx.Err() == nil {
 		cfg.Logger.Error("workstave: run task", "task", id, "err", err)
 	}
 

@@ -166,3 +166,19 @@ func (rt *Runtime) ReconcileTask(ctx context.Context, id, resolution, note strin
 func (rt *Runtime) RevalidateTask(ctx context.Context, id string, refs []TaskInputRef, reset bool, epoch int64) (Task, error) {
 	return rt.db.RevalidateTask(ctx, id, refs, reset, epoch)
 }
+
+// ContextPolicy controls the Worker prompt. Zero keeps all confirmed facts.
+type ContextPolicy = workflow.ContextPolicy
+type WorkerContext = store.WorkerContext
+type ContextFact = store.ContextFact
+type ContextDependency = store.ContextDependency
+
+// PreviewContext compiles the current task inputs without launching a Worker.
+// Worktree preparation or concurrent edits can change the eventual prompt.
+func (rt *Runtime) PreviewContext(ctx context.Context, taskID string) (string, WorkerContext, error) {
+	task, err := rt.db.Task(ctx, taskID)
+	if err != nil {
+		return "", WorkerContext{}, err
+	}
+	return workflow.CompileWorkerContext(ctx, rt.db, task, rt.policy)
+}
