@@ -1,17 +1,20 @@
 package procgroup
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"strconv"
 	"strings"
+	"syscall"
 )
 
 // StartTime returns the boot identity and /proc start tick. Including the boot identity
 // prevents a persisted PID and tick from matching a process after a machine restart.
 func StartTime(pid int) (string, error) {
 	stat, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/stat")
-	if os.IsNotExist(err) {
+	// Linux may return ESRCH on read when the process exits after open.
+	if os.IsNotExist(err) || errors.Is(err, syscall.ESRCH) {
 		return "", errProcessNotFound
 	}
 	if err != nil {
