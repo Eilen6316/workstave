@@ -24,8 +24,20 @@ type ActivityEvent struct {
 	Detail  string
 }
 
+// ExecutionToken identifies the durable authorization for one Worker attempt.
+// It carries no secret. A remote executor must additionally fence its own leases.
+type ExecutionToken struct {
+	WorkID     string
+	TaskID     string
+	RunID      string
+	OpID       string
+	IntentHash string
+}
+
 // Request is one prompt for one native session.
 type Request struct {
+	// Worker is zero for Main and direct session calls.
+	Worker   ExecutionToken
 	Dir      string
 	NativeID string
 	Model    string // optional explicit model override; empty uses adapter/user config default
@@ -53,11 +65,16 @@ type Execution struct {
 	Usage   store.RunUsage
 }
 
+// Executor consumes a request after its dispatch authorization was persisted.
+type Executor interface {
+	Execute(ctx context.Context, req Request, onAcknowledged func(id string)) (Execution, error)
+}
+
 // Harness is the execution surface needed by create and resume.
 type Harness interface {
 	Name() string
 	NewNativeID() string
-	Execute(ctx context.Context, req Request, onAcknowledged func(id string)) (Execution, error)
+	Executor
 }
 
 // Params identifies one first run. OpID is the stable operation identity of this request.
@@ -243,7 +260,7 @@ func ProcessMainMessage(ctx context.Context, db *store.DB, h Harness, p MainPara
 	return execution, runErr
 }
 
-func executeAuthorized(ctx context.Context, db *store.DB, h Harness, bindingID int64, runID string, req Request) (Execution, error) {
+func executeAuthorized(ctx context.Context, db *store.DB, h Executor, bindingID int64, runID string, req Request) (Execution, error) {
 	execution, runErr := runHarness(ctx, db, h, bindingID, runID, req)
 	if runErr != nil || execution.Outcome == "" {
 		execution.Outcome = outcome.Unknown
@@ -254,7 +271,7 @@ func executeAuthorized(ctx context.Context, db *store.DB, h Harness, bindingID i
 	return execution, runErr
 }
 
-func runHarness(ctx context.Context, db *store.DB, h Harness, bindingID int64, runID string, req Request) (Execution, error) {
+func runHarness(ctx context.Context, db *store.DB, h Executor, bindingID int64, runID string, req Request) (Execution, error) {
 	var idErr error
 	recordCtx := context.WithoutCancel(ctx)
 	ctx, cancel := context.WithCancel(ctx)

@@ -15,23 +15,25 @@ import (
 // Public records share the kernel's types. Mutating a returned value never
 // writes to the store. Use Runtime operations to commit a transition.
 type (
-	Work          = store.Work
-	WorkFact      = store.WorkFact
-	WorkStatus    = store.WorkQueueStatus
-	WorkEvent     = store.WorkEvent
-	MailboxItem   = store.MailboxItem
-	Message       = store.Message
-	TaskRequest   = workflow.DelegateRequest
-	Task          = store.Task
-	TaskInputRef  = store.TaskInputRef
-	TaskRun       = store.TaskRunRecord
-	TaskArtifact  = store.TaskArtifact
-	Harness       = runner.Harness
-	Request       = runner.Request
-	Execution     = runner.Execution
-	ActivityEvent = runner.ActivityEvent
-	RunUsage      = store.RunUsage
-	Outcome       = outcome.Outcome
+	Work           = store.Work
+	WorkFact       = store.WorkFact
+	WorkStatus     = store.WorkQueueStatus
+	WorkEvent      = store.WorkEvent
+	MailboxItem    = store.MailboxItem
+	Message        = store.Message
+	TaskRequest    = workflow.DelegateRequest
+	Task           = store.Task
+	TaskInputRef   = store.TaskInputRef
+	TaskRun        = store.TaskRunRecord
+	TaskArtifact   = store.TaskArtifact
+	Harness        = runner.Harness
+	Executor       = runner.Executor
+	ExecutionToken = runner.ExecutionToken
+	Request        = runner.Request
+	Execution      = runner.Execution
+	ActivityEvent  = runner.ActivityEvent
+	RunUsage       = store.RunUsage
+	Outcome        = outcome.Outcome
 )
 
 // Outcomes describe one execution attempt. A completed worker still needs acceptance.

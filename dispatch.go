@@ -30,36 +30,6 @@ func builtins(budget string) func(string) (Harness, error) {
 	}
 }
 
-// The store enforces durable eligibility. These reservations also cover the
-// interval between launching a goroutine and persisting its Run.
-type reservations struct {
-	mu     sync.Mutex
-	mains  map[string]bool
-	tasks  map[string]bool
-	counts map[string]int
-}
-
-func (r *reservations) claim(task store.Task, limit, global int) bool {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if r.tasks[task.ID] || r.counts[task.WorkID] >= limit || (global > 0 && len(r.tasks) >= global) {
-		return false
-	}
-	r.tasks[task.ID] = true
-	r.counts[task.WorkID]++
-	return true
-}
-
-func (r *reservations) release(task store.Task) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	delete(r.tasks, task.ID)
-	r.counts[task.WorkID]--
-	if r.counts[task.WorkID] == 0 {
-		delete(r.counts, task.WorkID)
-	}
-}
-
 func (rt *Runtime) dispatch(ctx context.Context, cfg Config, api *daemonapi.Server) error {
 	var workers sync.WaitGroup
 	defer workers.Wait()
@@ -108,29 +78,14 @@ func (rt *Runtime) dispatch(ctx context.Context, cfg Config, api *daemonapi.Serv
 			})
 		}
 
-		tasks, err := rt.db.DispatchableTasks(ctx, "", cfg.MaxWorkers)
-		if err != nil {
-			if ctx.Err() != nil {
-				return nil
-			}
-			return fmt.Errorf("workstave: list dispatchable tasks: %w", err)
-		}
-		for _, task := range tasks {
-			work, err := rt.db.Work(ctx, task.WorkID)
-			if err != nil {
-				if ctx.Err() != nil {
-					return nil
-				}
-				cfg.Logger.Error("workstave: load task owner", "work", task.WorkID, "err", err)
-				continue
-			}
-			if !r.claim(task, work.EffectiveMaxConcurrentWorkers(), cfg.MaxWorkers) {
-				continue
-			}
+		err = r.schedule(ctx, rt.db, cfg, func(task store.Task) {
 			workers.Go(func() {
 				defer r.release(task)
 				rt.runTask(ctx, cfg, task.ID, onWorker)
 			})
+		})
+		if err != nil {
+			return err
 		}
 		select {
 		case <-ctx.Done():

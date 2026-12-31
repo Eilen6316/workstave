@@ -25,12 +25,27 @@ type TaskParams struct {
 // Harness lifecycle, process identity capture, redaction, and terminal-event classification as
 // Main Runs.
 func RunWorkerTask(ctx context.Context, db *store.DB, h Harness, p TaskParams) (Execution, error) {
-	task, err := db.Task(ctx, p.TaskID)
+	a, err := authorizeWorker(ctx, db, h, p)
 	if err != nil {
 		return Execution{}, err
 	}
+	return a.execute(ctx, db, h)
+}
+
+// A single in-process assignment pairs the durable identity with local callbacks.
+// Only the store can authorize a new attempt, including after a retry.
+type assignment struct {
+	bindingID int64
+	req       Request
+}
+
+func authorizeWorker(ctx context.Context, db *store.DB, h Harness, p TaskParams) (assignment, error) {
+	task, err := db.Task(ctx, p.TaskID)
+	if err != nil {
+		return assignment{}, err
+	}
 	if task.Harness != h.Name() {
-		return Execution{}, fmt.Errorf("runner: task %q requires harness %q, not %q", p.TaskID, task.Harness, h.Name())
+		return assignment{}, fmt.Errorf("runner: task %q requires harness %q, not %q", p.TaskID, task.Harness, h.Name())
 	}
 	dir := p.WorkingDir
 	if dir == "" {
@@ -43,7 +58,7 @@ func RunWorkerTask(ctx context.Context, db *store.DB, h Harness, p TaskParams) (
 	}
 	binding, err := db.ActiveBinding(ctx, task.WorkerSessionID)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return Execution{}, err
+		return assignment{}, err
 	}
 	start := store.TaskRunStart{
 		TaskID:     p.TaskID,
@@ -61,18 +76,24 @@ func RunWorkerTask(ctx context.Context, db *store.DB, h Harness, p TaskParams) (
 	}
 	intentHash, err := intentFingerprint("worker_task", task.WorkID, p.TaskID, h.Name(), req.Dir, req.NativeID, fmt.Sprint(req.Resume), p.Prompt)
 	if err != nil {
-		return Execution{}, err
+		return assignment{}, err
 	}
 	start.IntentHash = intentHash
 	bindingID, err := db.BeginTaskRun(ctx, start)
 	if err != nil {
-		return Execution{}, err
+		return assignment{}, err
 	}
-	execution, runErr := runHarness(ctx, db, h, bindingID, p.RunID, req)
+	req.Worker = ExecutionToken{WorkID: task.WorkID, TaskID: p.TaskID, RunID: p.RunID, OpID: p.OpID, IntentHash: intentHash}
+	return assignment{bindingID, req}, nil
+}
+
+func (a assignment) execute(ctx context.Context, db *store.DB, h Executor) (Execution, error) {
+	token := a.req.Worker
+	execution, runErr := runHarness(ctx, db, h, a.bindingID, token.RunID, a.req)
 	if runErr != nil || execution.Outcome == "" {
 		execution.Outcome = outcome.Unknown
 	}
-	finishErr := db.CompleteTaskRun(context.WithoutCancel(ctx), p.TaskID, p.RunID, execution.Outcome, execution.Text)
+	finishErr := db.CompleteTaskRun(context.WithoutCancel(ctx), token.TaskID, token.RunID, execution.Outcome, execution.Text)
 	if finishErr != nil {
 		return Execution{Outcome: outcome.Unknown}, errors.Join(runErr, finishErr)
 	}
