@@ -8,6 +8,8 @@ import (
 	"time"
 
 	ws "github.com/Eilen6316/workstave"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/trace"
 )
 
 // Handler owns a single execution, including the choice of workspace and
@@ -17,36 +19,68 @@ type Handler func(ctx context.Context, l Lease, ack func(string)) (ws.Execution,
 
 // Worker consumes one attempt at a time. Run one Serve loop per slot.
 type Worker struct {
+	// Tracer is optional. The host supplies the exporter and sampling policy.
+	Tracer      trace.Tracer
 	ID, Harness string
 	Handle      Handler
 }
 
-func (q *Queue) consume(ctx context.Context, w Worker) error {
-	tick := time.NewTicker(q.poll)
+func consume(ctx context.Context, w Worker, queues []*Queue) error {
+	poll := queues[0].poll
+	for _, q := range queues {
+		poll = min(poll, q.poll)
+	}
+	tick := time.NewTicker(poll)
 	defer tick.Stop()
+	cursor := 0
 	for ctx.Err() == nil {
-		l, err := q.claim(ctx, w.ID, w.Harness)
-		if errors.Is(err, sql.ErrNoRows) {
+		served := false
+		for range queues {
+			q := queues[cursor]
+			cursor = (cursor + 1) % len(queues)
+			l, err := q.claim(ctx, w.ID, w.Harness)
+			if errors.Is(err, sql.ErrNoRows) {
+				continue
+			}
+			if err != nil {
+				return fmt.Errorf("cluster: claim: %w", err)
+			}
+			served = true
+			if err := q.tracedRun(ctx, w, l); err != nil && !errors.Is(err, ErrFenced) {
+				return err
+			}
+			break
+		}
+		if !served {
 			select {
 			case <-ctx.Done():
 				return ctx.Err()
 			case <-tick.C:
-				continue
 			}
-		}
-		if err != nil {
-			return fmt.Errorf("cluster: claim: %w", err)
-		}
-		if err = q.run(ctx, l, w.Handle); err != nil && !errors.Is(err, ErrFenced) {
-			return err
 		}
 	}
 	return ctx.Err()
 }
 
+func (q *Queue) tracedRun(ctx context.Context, w Worker, l Lease) error {
+	if w.Tracer == nil {
+		return q.run(ctx, l, w.Handle)
+	}
+	ctx, span := w.Tracer.Start(ctx, "workstave.worker", trace.WithAttributes(attribute.String("workstave.run", l.Token.RunID), attribute.Int64("workstave.epoch", l.Epoch)))
+	defer span.End()
+	err := q.run(ctx, l, w.Handle)
+	span.SetAttributes(attribute.Bool("workstave.fenced", errors.Is(err, ErrFenced)), attribute.Bool("workstave.settled", err == nil))
+	return err
+}
+
 func (q *Queue) run(ctx context.Context, l Lease, handle Handler) error {
 	if err := q.start(ctx, l); err != nil {
 		return err
+	}
+	if l.limits.Timeout > 0 {
+		var end context.CancelFunc
+		ctx, end = context.WithTimeout(ctx, l.limits.Timeout)
+		defer end()
 	}
 	exec, cancel := context.WithCancel(ctx)
 	defer cancel()

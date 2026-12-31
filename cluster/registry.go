@@ -12,6 +12,30 @@ import (
 // Serve registers a unique live slot. A replacement process must wait for
 // the previous registration to expire. Job leases independently fence writes.
 func (q *Queue) Serve(ctx context.Context, w Worker) (err error) {
+	return ServeFair(ctx, w, []*Queue{q})
+}
+
+// ServeFair rotates a trusted slot across tenants after each assignment.
+// All tenants share its handler, which must distinguish Lease.Tenant().
+func ServeFair(ctx context.Context, w Worker, queues []*Queue) error {
+	if len(queues) == 0 {
+		return errors.New("cluster: no queues")
+	}
+	var register func(context.Context, int) error
+	register = func(ctx context.Context, i int) error {
+		if i == len(queues) {
+			return consume(ctx, w, queues)
+		}
+		q := queues[i]
+		if q == nil {
+			return errors.New("cluster: nil queue")
+		}
+		return q.register(ctx, w, func(child context.Context) error { return register(child, i+1) })
+	}
+	return register(ctx, 0)
+}
+
+func (q *Queue) register(ctx context.Context, w Worker, next func(context.Context) error) (err error) {
 	if w.ID == "" || w.Harness == "" || w.Handle == nil {
 		return errors.New("cluster: missing worker id, harness or handler")
 	}
@@ -59,7 +83,7 @@ func (q *Queue) Serve(ctx context.Context, w Worker) (err error) {
 			}
 		}
 	}()
-	err = q.consume(child, w)
+	err = next(child)
 	cancel(err)
 	<-joined
 	return context.Cause(child)

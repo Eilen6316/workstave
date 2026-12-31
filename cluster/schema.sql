@@ -52,3 +52,17 @@ CREATE TABLE IF NOT EXISTS workstave_checkpoints (
     PRIMARY KEY(tenant,run_id,sequence),
     FOREIGN KEY (tenant,run_id) REFERENCES workstave_jobs ON DELETE CASCADE
 );
+
+CREATE TABLE IF NOT EXISTS workstave_limits (
+    tenant text PRIMARY KEY,
+    policy bytea NOT NULL
+);
+CREATE TABLE IF NOT EXISTS workstave_budget (
+    tenant text NOT NULL,
+    run_id text NOT NULL,
+    tokens bigint NOT NULL DEFAULT 0,
+    cost_micros bigint NOT NULL DEFAULT 0,
+    tools bigint NOT NULL DEFAULT 0,
+    PRIMARY KEY(tenant,run_id),
+    FOREIGN KEY(tenant,run_id) REFERENCES workstave_jobs ON DELETE CASCADE
+);

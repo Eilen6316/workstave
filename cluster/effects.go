@@ -17,6 +17,9 @@ var ErrUnconfirmed = errors.New("cluster: external effect needs verification")
 // owned locks the exact live attempt for a short metadata mutation. Never
 // hold this transaction open across a tool call or workspace I/O.
 func (q *Queue) owned(ctx context.Context, l Lease, apply func(*sql.Tx) error) error {
+	if l.queue != q {
+		return ErrFenced
+	}
 	tx, err := q.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -57,7 +60,10 @@ func (q *Queue) Effect(ctx context.Context, l Lease, operation, intent string, c
 			return err
 		}
 		n, err := res.RowsAffected()
-		if err != nil || n == 1 {
+		if err == nil && n == 1 {
+			return q.charge(ctx, tx, l, 0, 0, 1)
+		}
+		if err != nil {
 			return err
 		}
 		var existing string

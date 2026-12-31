@@ -69,6 +69,8 @@ type Assignment struct {
 // Lease binds an assignment to one holder. Epoch increases even if the same
 // worker reclaims an attempt after losing a pre-start reservation.
 type Lease struct {
+	limits Limits
+	queue  *Queue
 	Assignment
 	Worker string
 	Epoch  int64
@@ -110,21 +112,43 @@ func (q *Queue) claim(ctx context.Context, worker, harness string) (Lease, error
 	var l Lease
 	var raw []byte
 	l.Worker = worker
-	err := q.db.QueryRowContext(ctx, `WITH candidate AS (
+	l.queue = q
+	// Lock only a configured tenant's admission row, and count in a later
+	// READ COMMITTED statement so concurrent admissions become visible.
+	tx, err := q.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
+	if err != nil {
+		return Lease{}, err
+	}
+	defer tx.Rollback()
+	var limits []byte
+	err = tx.QueryRowContext(ctx, "SELECT policy FROM workstave_limits WHERE tenant=$1 FOR UPDATE", q.tenant).Scan(&limits)
+	if err == nil {
+		if err = json.Unmarshal(limits, &l.limits); err != nil {
+			return Lease{}, err
+		}
+	} else if !errors.Is(err, sql.ErrNoRows) {
+		return Lease{}, err
+	}
+	err = tx.QueryRowContext(ctx, `WITH occupied AS MATERIALIZED (
+ SELECT work_id FROM workstave_jobs WHERE tenant=$1 AND state IN ('started','leased')
+ AND lease_until>clock_timestamp() AND owner_until>clock_timestamp()
+ ),candidate AS (
  SELECT run_id FROM workstave_jobs WHERE tenant=$1 AND harness=$2
  AND owner_until>clock_timestamp() AND (state='queued' OR (state='leased' AND lease_until<=clock_timestamp()))
+ AND ($5::int=0 OR (SELECT count(*) FROM occupied)<$5)
+ AND ($6::int=0 OR (SELECT count(*) FROM occupied o WHERE o.work_id=workstave_jobs.work_id)<$6)
  ORDER BY created_at,run_id FOR UPDATE SKIP LOCKED LIMIT 1)
  UPDATE workstave_jobs j SET worker=$3,epoch=j.epoch+1,state='leased',
  lease_until=clock_timestamp()+$4 * interval '1 millisecond'
  FROM candidate c WHERE j.tenant=$1 AND j.run_id=c.run_id RETURNING j.payload,j.epoch`,
-		q.tenant, harness, worker, q.ttl.Milliseconds()).Scan(&raw, &l.Epoch)
+		q.tenant, harness, worker, q.ttl.Milliseconds(), l.limits.Active, l.limits.PerWork).Scan(&raw, &l.Epoch)
 	if err != nil {
 		return Lease{}, err
 	}
 	if err = json.Unmarshal(raw, &l.Assignment); err != nil {
 		return Lease{}, fmt.Errorf("cluster: decode assignment: %w", err)
 	}
-	return l, nil
+	return l, tx.Commit()
 }
 
 func (q *Queue) update(ctx context.Context, l Lease, from, change string, params ...any) error {

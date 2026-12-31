@@ -15,7 +15,7 @@ import (
 	ws "github.com/Eilen6316/workstave"
 )
 
-func queue(t *testing.T) *Queue {
+func queue(t testing.TB) *Queue {
 	t.Helper()
 	dsn := os.Getenv("WORKSTAVE_TEST_POSTGRES")
 	if dsn == "" {
@@ -32,11 +32,13 @@ func queue(t *testing.T) *Queue {
 		defer cancel()
 		_, err := db.ExecContext(ctx, "DELETE FROM workstave_jobs WHERE tenant=$1", q.tenant)
 		check(t, err)
+		_, err = db.ExecContext(ctx, "DELETE FROM workstave_limits WHERE tenant=$1", q.tenant)
+		check(t, err)
 	})
 	return q
 }
 
-func check(t *testing.T, err error) {
+func check(t testing.TB, err error) {
 	t.Helper()
 	if err != nil {
 		t.Fatal(err)

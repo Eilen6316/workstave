@@ -65,3 +65,46 @@ Restore creates a private directory owned by the caller. Capture excludes
 hidden paths, permissions and native session state. The snapshot is limited
 to 4 MiB of file data and 6 MiB encoded. Use external storage for large
 artifacts. Do not treat text redaction as protection for binary snapshots.
+
+## Admission, budgets and offline tools
+
+Call Configure before serving to store a tenant policy. Active and PerWork
+count unexpired reservations and executions. A tenant admission lock protects
+both checks in one transaction. ServeFair rotates a shared slot across the
+specified queues. Give the handler independent credentials and workspace
+mappings per Lease.Tenant(). Do not run mutually untrusted tenants with shared
+database credentials.
+
+    err := q.Configure(ctx, cluster.Limits{
+        Active: 8, PerWork: 2, Timeout: 15*time.Minute,
+        Tokens: 50000, CostMicros: 2000000, Tools: 40,
+    })
+
+Tokens, cost in millionths of a billing unit, and tool calls are ceilings per
+run. Zero disables the corresponding limit. Call Lease.Queue().Reserve with
+an upper bound before every model call and enforce it at the provider gateway.
+Effect charges new operations once. Tool charges each offline invocation.
+A handler calling external services directly bypasses these budgets. Timeout
+cancels the handler context. It cannot forcibly terminate arbitrary Go code.
+Pass an OpenTelemetry tracer to Worker.Tracer to collect execution spans.
+The embedding service owns exporting and sampling.
+
+Tool runs host-selected WASI modules with no host files, network or inherited
+environment. Supply module bytes, MemoryMiB, OutputBytes and Timeout on
+Sandbox. Each invocation gets a new interpreter and receives only the supplied
+stdin bytes. This limits guest linear memory and wall time. Use a separate
+OS boundary for native harnesses, aggregate CPU and resident memory limits,
+and mutually untrusted workloads.
+
+To exercise the sandbox and database tests together, set WORKSTAVE_TEST_POSTGRES
+to a disposable PostgreSQL database, then from the repository root run
+
+```sh
+out=$(mktemp -d)
+GOOS=wasip1 GOARCH=wasm go build -o "$out/offline.wasm" ./cluster/testdata/offline
+WORKSTAVE_TEST_WASM="$out/offline.wasm" go test -race -count=1 ./cluster
+go test -run '^$' -bench BenchmarkPostgresRoundTrip ./cluster
+```
+
+The benchmark measures one submit, claim, start and settlement in sequence.
+It excludes model execution, polling and external effects.

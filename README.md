@@ -4,6 +4,9 @@
 
 Workstave is an experimental collaboration protocol and embeddable Go runtime for agents. Independent conversations share a durable Work. A controller checks proposals against versioned facts, delegates tasks, and tracks execution separately from acceptance. Your application owns the interface and the process lifecycle.
 
+For opt-in remote Worker execution, see the [experimental PostgreSQL queue](cluster/README.md).
+The embedding host keeps SQLite ownership and acceptance decisions.
+
 ## Offline quick start
 
 From this checkout, run `go test -v -count=1 ./examples/...`. The [five examples](examples/) run the actual kernel with local scripted adapters and temporary databases. No model account is needed. Run `go test -v -count=1 ./conformance` for the protocol scenarios.
@@ -61,6 +64,8 @@ The [protocol directory](protocol/) contains the independent specification, [exa
 ## 简体中文
 
 Workstave 是一套实验性的多助手协作协议和可嵌入的 Go 内核。多个对话可以共享同一个 Work 下的事实和任务，各自保留独立历史。控制器校验提案、版本与权限，执行成功后还要单独验收。
+
+如需把已授权的 Worker 任务派发到其他进程，可使用[实验性 PostgreSQL 队列](cluster/README.md)。本地宿主仍独占 SQLite 状态并负责验收。队列支持租约、跨执行核对、检查点、配额和可选的 WASI 离线工具沙箱。
 
 ### 快速体验
 
