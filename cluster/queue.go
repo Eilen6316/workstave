@@ -157,5 +157,12 @@ func (q *Queue) finish(ctx context.Context, l Lease, e ws.Execution) error {
 	if err != nil {
 		return err
 	}
-	return q.update(ctx, l, "started", "state='finished',result=$6", payload)
+	// Even a reported success cannot override an unverified tool operation.
+	return q.owned(ctx, l, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `UPDATE workstave_jobs SET state=CASE WHEN EXISTS(
+ SELECT 1 FROM workstave_effects WHERE tenant=$1 AND work_id=$3 AND task_id=$4 AND receipt IS NULL
+ ) THEN 'unknown' ELSE 'finished' END, result=$5
+ WHERE tenant=$1 AND run_id=$2`, q.tenant, l.Token.RunID, l.Token.WorkID, l.Token.TaskID, payload)
+		return err
+	})
 }

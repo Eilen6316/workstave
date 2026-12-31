@@ -46,6 +46,9 @@ func TestTaskReconcileRevalidateAndNotifications(t *testing.T) {
 			t.Fatal(err)
 		}
 
+		if _, err := db.ConfirmRun(ctx, tc.id, "another-run", "verified", 1); err == nil {
+			t.Fatal("accepted another Run's evidence")
+		}
 		// Stale controller epoch rejected.
 		if _, err := db.ReconcileTask(ctx, tc.id, tc.resolution, "checked", 99); err == nil {
 			t.Fatalf("stale epoch allowed reconciliation for %s", tc.id)

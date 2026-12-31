@@ -151,6 +151,12 @@ func (rt *Runtime) CancelTask(ctx context.Context, id string) (Task, error) {
 	return task, err
 }
 
+// ConfirmRun moves the exact unknown attempt to pending acceptance after
+// external verification. It never accepts, retries, or rewrites Run history.
+func (rt *Runtime) ConfirmRun(ctx context.Context, taskID, runID, note string, epoch int64) (Task, error) {
+	return rt.db.ConfirmRun(ctx, taskID, runID, note, epoch)
+}
+
 // ReconcileTask records a verified resolution: retry, cancel or pending_acceptance.
 func (rt *Runtime) ReconcileTask(ctx context.Context, id, resolution, note string, epoch int64) (Task, error) {
 	return rt.db.ReconcileTask(ctx, id, resolution, note, epoch)

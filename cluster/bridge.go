@@ -96,3 +96,28 @@ func (q *Queue) wait(ctx context.Context, id string, ack func(string)) (e ws.Exe
 		}
 	}
 }
+
+// RecoverCompleted handles the window between remote settlement and local
+// commit. Only a matching durable terminal success can request acceptance.
+// This cannot issue a retry, import a workspace, or mark the Task completed.
+func (q *Queue) RecoverCompleted(ctx context.Context, rt *ws.Runtime, taskID, runID string, epoch int64) (ws.Task, error) {
+	task, err := rt.Task(ctx, taskID)
+	if err != nil {
+		return ws.Task{}, err
+	}
+	var payload []byte
+	err = q.db.QueryRowContext(ctx, `SELECT result FROM workstave_jobs
+ WHERE tenant=$1 AND work_id=$2 AND task_id=$3 AND run_id=$4 AND state='finished'`,
+		q.tenant, task.WorkID, taskID, runID).Scan(&payload)
+	if err != nil {
+		return ws.Task{}, err
+	}
+	var e ws.Execution
+	if err = json.Unmarshal(payload, &e); err != nil {
+		return ws.Task{}, err
+	}
+	if e.Outcome != ws.Completed {
+		return ws.Task{}, errors.New("cluster: no completed execution")
+	}
+	return rt.ConfirmRun(ctx, taskID, runID, "Verified completed remote run "+runID, epoch)
+}

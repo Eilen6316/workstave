@@ -25,6 +25,19 @@ type WorkNotification struct {
 // Supported resolutions: "retry" (reset to pending for a fresh attempt), "cancel", or
 // "pending_acceptance" (when external verification confirmed the work succeeded).
 func (d *DB) ReconcileTask(ctx context.Context, taskID, resolution, note string, controllerEpoch int64) (Task, error) {
+	return d.reconcile(ctx, taskID, "", resolution, note, controllerEpoch)
+}
+
+// ConfirmRun guards against a second Unknown attempt replacing the one whose
+// terminal evidence was retrieved while the controller stayed unchanged.
+func (d *DB) ConfirmRun(ctx context.Context, taskID, runID, note string, epoch int64) (Task, error) {
+	if runID == "" || strings.TrimSpace(note) == "" {
+		return Task{}, fmt.Errorf("store: run and evidence required")
+	}
+	return d.reconcile(ctx, taskID, runID, "pending_acceptance", note, epoch)
+}
+
+func (d *DB) reconcile(ctx context.Context, taskID, expectedRun, resolution, note string, controllerEpoch int64) (Task, error) {
 	if resolution != "retry" && resolution != "cancel" && resolution != "pending_acceptance" {
 		return Task{}, fmt.Errorf("store: unsupported reconciliation resolution %q (want retry, cancel, or pending_acceptance)", resolution)
 	}
@@ -45,6 +58,9 @@ func (d *DB) ReconcileTask(ctx context.Context, taskID, resolution, note string,
 	}
 	if controllerEpoch != currentEpoch {
 		return Task{}, fmt.Errorf("store: stale controller epoch %d for Work %q (current %d)", controllerEpoch, workID, currentEpoch)
+	}
+	if expectedRun != "" && currentRunID != expectedRun {
+		return Task{}, fmt.Errorf("store: reconciliation evidence belongs to another Run")
 	}
 	if state != TaskNeedsReconciliation {
 		return Task{}, fmt.Errorf("store: task %q is %s, not needs_reconciliation", taskID, state)

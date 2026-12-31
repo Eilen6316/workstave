@@ -30,3 +30,25 @@ CREATE TABLE IF NOT EXISTS workstave_slots (
     until_at timestamptz NOT NULL,
     PRIMARY KEY (tenant,worker)
 );
+
+CREATE TABLE IF NOT EXISTS workstave_effects (
+    tenant text NOT NULL,
+    work_id text NOT NULL,
+    task_id text NOT NULL,
+    operation text NOT NULL,
+    intent text NOT NULL,
+    run_id text NOT NULL,
+    receipt text,
+    PRIMARY KEY (tenant,work_id,task_id,operation),
+    FOREIGN KEY (tenant,run_id) REFERENCES workstave_jobs ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS workstave_checkpoints (
+    tenant text NOT NULL,
+    run_id text NOT NULL,
+    sequence bigint NOT NULL CHECK (sequence>0),
+    revision text NOT NULL,
+    progress bytea NOT NULL,
+    PRIMARY KEY(tenant,run_id,sequence),
+    FOREIGN KEY (tenant,run_id) REFERENCES workstave_jobs ON DELETE CASCADE
+);

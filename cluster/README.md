@@ -41,3 +41,27 @@ native session migration is provided.
 Run the integration suite with WORKSTAVE_TEST_POSTGRES pointing to a disposable
 database and run `go test -count=1 ./cluster`. The tests create tables there.
 They exercise real SQL and scripted handlers, without paid model calls.
+
+## Recovery
+
+If a host crashed after a remote completion, call RecoverCompleted with the
+exact task, run and current controller epoch. It verifies the retained result
+and moves a matching unknown task only to pending acceptance. Independently
+verify files and business effects before accepting. For other unknown runs,
+first establish that old execution has stopped and inspect provider state.
+
+Inside a handler, wrap side effects with Effect. Supply a globally unique,
+stable operation key and a digest of the intended action. A missing receipt
+blocks replay across attempts. VerifyEffect requires a read-only lookup that
+checks that same key and intent with the external provider. Never return
+a receipt on ambiguous or missing evidence. Unresolved effects prevent a
+successful result. Only operations routed through this API are tracked.
+Keep job rows as long as their effects might be replayed.
+
+Use Checkpoint.Capture with an allowlist of non-secret regular files from a
+quiescent workspace, then Save with an increasing sequence. On a separately
+authorized attempt Load by source run ID and compatible input revision.
+Restore creates a private directory owned by the caller. Capture excludes
+hidden paths, permissions and native session state. The snapshot is limited
+to 4 MiB of file data and 6 MiB encoded. Use external storage for large
+artifacts. Do not treat text redaction as protection for binary snapshots.
