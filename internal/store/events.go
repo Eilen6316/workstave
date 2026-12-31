@@ -199,3 +199,13 @@ func (d *DB) WorkQueueStatus(ctx context.Context, workID string) (WorkQueueStatu
 	}
 	return status, nil
 }
+
+// EventHead fixes a replay boundary before a reader starts paging.
+func (d *DB) EventHead(ctx context.Context, workID string) (int64, error) {
+	var last int64
+	err := d.sql.QueryRowContext(ctx, `SELECT COALESCE((SELECT MAX(cursor) FROM work_events WHERE work_id=works.id),0) FROM works WHERE id=?`, workID).Scan(&last)
+	if err != nil {
+		return 0, fmt.Errorf("store: read event head of %q: %w", workID, err)
+	}
+	return last, nil
+}

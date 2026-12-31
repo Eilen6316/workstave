@@ -46,6 +46,9 @@ func TestTaskReconcileRevalidateAndNotifications(t *testing.T) {
 			t.Fatal(err)
 		}
 
+		if _, err := db.RevalidateTask(ctx, tc.id, nil, true, 1); err == nil {
+			t.Fatal("revalidation bypassed reconciliation")
+		}
 		if _, err := db.ConfirmRun(ctx, tc.id, "another-run", "verified", 1); err == nil {
 			t.Fatal("accepted another Run's evidence")
 		}

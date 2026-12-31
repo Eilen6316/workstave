@@ -136,6 +136,10 @@ func (d *DB) RevalidateTask(ctx context.Context, taskID string, newRefs []TaskIn
 	if controllerEpoch != currentEpoch {
 		return Task{}, fmt.Errorf("store: stale controller epoch %d for Work %q (current %d)", controllerEpoch, workID, currentEpoch)
 	}
+	// Refreshing facts is not evidence about an external side effect.
+	if state == TaskNeedsReconciliation && resetToPending {
+		return Task{}, fmt.Errorf("store: reconcile task %q before resetting it", taskID)
+	}
 	for _, ref := range newRefs {
 		if (ref.Kind != "requirement" && ref.Kind != "decision") || ref.Key == "" || ref.FactRevision <= 0 {
 			return Task{}, fmt.Errorf("store: invalid input ref %+v", ref)
