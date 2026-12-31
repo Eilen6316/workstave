@@ -162,3 +162,28 @@ func TestRevokeActiveWorker(t *testing.T) {
 		t.Fatalf("lost revocation: %v", err)
 	}
 }
+
+func TestOwnerLossBlocksLaunchAndLateResults(t *testing.T) {
+	q := queue(t)
+	ctx := t.Context()
+	check(t, q.submit(ctx, sample("queued")))
+	l, err := q.claim(ctx, "slot", "codex")
+	check(t, err)
+	activeLease := active(t, q, "started")
+	_, err = q.db.ExecContext(ctx, "UPDATE workstave_jobs SET owner_until=clock_timestamp() WHERE tenant=$1", q.tenant)
+	check(t, err)
+	if !errors.Is(q.start(ctx, l), ErrFenced) {
+		t.Fatal("ownerless lease started")
+	}
+	if !errors.Is(q.finish(ctx, activeLease, ws.Execution{Outcome: ws.Completed}), ErrFenced) {
+		t.Fatal("ownerless write accepted")
+	}
+	n, err := q.Sweep(ctx)
+	check(t, err)
+	if n != 2 {
+		t.Fatalf("swept %d", n)
+	}
+	if _, err = q.claim(ctx, "other", "codex"); !errors.Is(err, sql.ErrNoRows) {
+		t.Fatal("orphan reissued", err)
+	}
+}

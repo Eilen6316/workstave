@@ -78,7 +78,7 @@ func Start(ctx context.Context, cfg Config) (*Runtime, error) {
 		if len(cfg.AdditionalHarnesses) > 0 {
 			return nil, errors.New("workstave: additional harnesses require NewHarness")
 		}
-		cfg.NewHarness = builtins(cfg.ClaudeBudget)
+		cfg.NewHarness = BuiltinHarnesses(cfg.ClaudeBudget)
 	} else {
 		factory := cfg.NewHarness
 		cfg.NewHarness = func(name string) (Harness, error) {

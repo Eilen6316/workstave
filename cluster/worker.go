@@ -112,13 +112,15 @@ func (q *Queue) run(ctx context.Context, l Lease, handle Handler) error {
 		}
 	}()
 	var ackErr error
+	acknowledged := l.NativeID
 	result, err := handle(exec, l, func(id string) {
 		if ackErr != nil {
 			return
 		}
-		if id == "" || (l.NativeID != "" && l.NativeID != id) {
+		if id == "" || (acknowledged != "" && acknowledged != id) {
 			ackErr = errors.New("cluster: invalid acknowledgement")
 		} else {
+			acknowledged = id
 			ackErr = q.update(exec, l, "started", "native_id=$6", id)
 		}
 		if ackErr != nil {
@@ -131,6 +133,16 @@ func (q *Queue) run(ctx context.Context, l Lease, handle Handler) error {
 	}
 	if err != nil || ackErr != nil || exec.Err() != nil {
 		result.Outcome = ws.Unknown
+		if result.Text == "" {
+			switch {
+			case ackErr != nil:
+				result.Text = "Worker could not confirm the native session."
+			case exec.Err() != nil:
+				result.Text = "Worker lost observation during cancellation or timeout."
+			default:
+				result.Text = "Worker handler reported an error without a verified outcome."
+			}
+		}
 	}
 	finish, end := context.WithTimeout(context.WithoutCancel(ctx), q.ttl/3)
 	defer end()

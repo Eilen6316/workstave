@@ -12,7 +12,9 @@ import (
 	"github.com/Eilen6316/workstave/internal/workflow"
 )
 
-func builtins(budget string) func(string) (Harness, error) {
+// BuiltinHarnesses returns the standard local factory for hosts that wrap
+// selected harnesses. An empty Claude budget uses the runtime default.
+func BuiltinHarnesses(budget string) func(string) (Harness, error) {
 	if budget == "" {
 		budget = "0.05"
 	}

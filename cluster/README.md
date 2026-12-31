@@ -5,6 +5,11 @@ and acceptance. Different hosts can share execution capacity. Never point
 multiple hosts at the same SQLite directory. The queue carries authorized
 Worker runs only. It does not replicate SQLite or elect a new Main.
 
+A tenant groups Works that share capacity. For one team, use one stable
+queue name on the host and workers and call Serve. Use ServeFair only for
+sharing slots across multiple queues. The embedded runtime has no tenant
+configuration and needs no PostgreSQL database.
+
 Use a dedicated PostgreSQL database for trusted consumers. This package
 registers the postgres database/sql driver. Use an authenticated, encrypted
 connection and keep the DSN outside the repository. All consumers with table
@@ -108,3 +113,37 @@ go test -run '^$' -bench BenchmarkPostgresRoundTrip ./cluster
 
 The benchmark measures one submit, claim, start and settlement in sequence.
 It excludes model execution, polling and external effects.
+
+## Connecting a native harness
+
+The following host factory delegates Worker calls and keeps Main local.
+
+```go
+local := workstave.BuiltinHarnesses(cfg.ClaudeBudget)
+cfg.NewHarness = func(name string) (workstave.Harness, error) {
+    h, err := local(name)
+    if err != nil { return nil, err }
+    return q.Route(h), nil
+}
+```
+
+In the separate trusted worker process, open the queue for the same tenant.
+For a shared workspace, supply a resolve function that maps a lease to an
+authorized absolute directory on this worker. Verify session affinity before
+returning a path for a resume. Reject assignments if the files or native
+session are unavailable. The operating system paths may differ between hosts.
+
+```go
+h, err := workstave.BuiltinHarnesses("")("codex")
+if err != nil { return err }
+return q.Serve(ctx, cluster.Worker{
+    ID: slotID, Harness: h.Name(),
+    Handle: cluster.Adapt(h, resolve),
+})
+```
+
+Adapt runs a native CLI under the worker's own configuration. Real runs may
+incur charges. This adapter refuses assignments with model or tool budgets
+because it cannot intercept the CLI's internal calls. Provide a custom
+Handler for metered execution or checkpoint integration. If no matching slot
+is available, queued work waits until cancellation or owner loss.
