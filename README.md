@@ -9,7 +9,7 @@ The embedding host keeps SQLite ownership and acceptance decisions.
 
 ## Offline quick start
 
-From this checkout, run `go test -v -count=1 ./examples/...`. The [five examples](examples/) run the actual kernel with local scripted adapters and temporary databases. No model account is needed. Run `go test -v -count=1 ./conformance` for the protocol scenarios.
+From this checkout, run `go test -v -count=1 ./examples/...`. The [six examples](examples/) run the actual kernel with local scripted adapters and temporary databases. No model account is needed. Run `go test -v -count=1 ./conformance` for the protocol scenarios.
 
 ## Embed in Go
 
@@ -69,7 +69,7 @@ Workstave 是一套实验性的多助手协作协议和可嵌入的 Go 内核。
 
 ### 快速体验
 
-在仓库根目录运行 `go test -v -count=1 ./examples/...`，可在没有 API Key 的情况下体验[五个示例](examples/)。第一次使用需要下载 Go 依赖。运行 `go test -v -count=1 ./conformance` 验证 [20 个协议场景](protocol/conformance.json)。
+在仓库根目录运行 `go test -v -count=1 ./examples/...`，可在没有 API Key 的情况下体验[六个示例](examples/)。第一次使用需要下载 Go 依赖。运行 `go test -v -count=1 ./conformance` 验证 [20 个协议场景](protocol/conformance.json)。
 
 `rt.Ask(ctx, conversationID, messageID, body)` 把提交与等待合并为一次调用。超时只结束等待，可凭原 ID 调用 `WaitMessage`。`WaitTask` 在任务需要批准、重验、验收、核对或已经结束时返回，宿主仍需核对具体状态。建议为等待操作设置截止时间。
 
