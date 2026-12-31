@@ -42,6 +42,8 @@ func (s Sandbox) validate() error {
 	return nil
 }
 
+var errOutputLimit = errors.New("cluster: sandbox output too large")
+
 type limitedOutput struct {
 	data     bytes.Buffer
 	max      int
@@ -51,7 +53,7 @@ type limitedOutput struct {
 func (o *limitedOutput) Write(p []byte) (int, error) {
 	if len(p) > o.max-o.data.Len() {
 		o.overflow = true
-		return 0, errors.New("cluster: sandbox output overflow")
+		return 0, errOutputLimit
 	}
 	return o.data.Write(p)
 }
@@ -68,7 +70,7 @@ func (s Sandbox) execute(ctx context.Context, input []byte) (result []byte, err 
 	output := limitedOutput{max: s.OutputBytes}
 	_, err = rt.InstantiateWithConfig(ctx, s.Module, wazero.NewModuleConfig().WithStdin(bytes.NewReader(input)).WithStdout(&output))
 	if output.overflow {
-		return nil, errors.New("cluster: sandbox output too large")
+		return nil, errOutputLimit
 	}
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
