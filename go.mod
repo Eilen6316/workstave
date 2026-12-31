@@ -3,6 +3,7 @@ module github.com/Eilen6316/workstave
 go 1.26.11
 
 require (
+	github.com/lib/pq v1.12.3
 	golang.org/x/sys v0.49.0
 	modernc.org/sqlite v1.63.0
 )

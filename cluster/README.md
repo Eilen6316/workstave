@@ -1,0 +1,43 @@
+# PostgreSQL Worker queue (experimental)
+
+The embedding host owns its local Work, Main, task transitions, Git worktree
+and acceptance. Different hosts can share execution capacity. Never point
+multiple hosts at the same SQLite directory. The queue carries authorized
+Worker runs only. It does not replicate SQLite or elect a new Main.
+
+Use a dedicated PostgreSQL database for trusted consumers. This package
+registers the postgres database/sql driver. Use an authenticated, encrypted
+connection and keep the DSN outside the repository. All consumers with table
+access can see assignments (including prompts, paths and native IDs).
+Use separate credentials and databases across trust boundaries. Establish a
+retention policy before enabling real workloads.
+
+    db, err := sql.Open("postgres", os.Getenv("WORKSTAVE_POSTGRES"))
+    if err != nil { return err }
+    defer db.Close()
+    q, err := cluster.New(db, "project-a", 30*time.Second)
+    if err != nil { return err }
+    if err := q.Install(ctx); err != nil { return err }
+
+On the host wrap the configured harness with q.Route(local) inside
+workstave.Config.NewHarness. Main still uses local. On each worker call
+q.Serve(ctx, cluster.Worker{ID: slotID, Harness: name, Handle: handler}).
+Use a unique slot per concurrent handler. Keep host and worker lease settings
+consistent. The handler receives the assignment, a cancellation context
+and an acknowledgement callback. It must resolve the workspace and verify
+native resume support on that node. Never interpret an arbitrary host path
+as permission to access the local disk. Only report completion after a
+terminal event. Supply the same clock-independent logical operation ID to
+external providers across retries when applicable.
+
+Registration, owner presence and run leases use database time. The queue
+can reassign a lease lost before start. After start, expiry stops further
+writes and returns unknown. Run Sweep periodically for abandoned hosts.
+Inspect by run ID for evidence before explicitly reconciling a task. A fence
+cannot undo external effects. Cancellation propagates on renewal and depends
+on the handler actually stopping. No live console forwarding or automatic
+native session migration is provided.
+
+Run the integration suite with WORKSTAVE_TEST_POSTGRES pointing to a disposable
+database and run `go test -count=1 ./cluster`. The tests create tables there.
+They exercise real SQL and scripted handlers, without paid model calls.
